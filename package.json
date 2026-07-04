@@ -62,6 +62,6 @@
     "provenance": true
   },
   "dependencies": {
-    "smol-toml": "^1.6.1"
+    "smol-toml": "^1.7.0"
   }
 }
