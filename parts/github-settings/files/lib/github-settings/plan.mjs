@@ -26,7 +26,8 @@ const pick = (object, keys) =>
 export function makePlan(gh, target) {
   const { settings } = target;
   const api = `repos/${target.github}`;
-  const plan = { steps: [], waiting: [], notOffered: [], kept: [], missing: [], warnings: [] };
+  const plan = { steps: [], waiting: [], notOffered: [],
+    paid: [], kept: [], missing: [], warnings: [] };
   const repo = gh.get(api);
   if (!repo.permissions?.admin) {
     throw new Error(`the sign-in of gh has no admin role on ${target.github}, so it cannot read the settings`);
@@ -72,8 +73,12 @@ function mergeSettings(gh, api, repo, { repository = {} }, step) {
 }
 
 function security(gh, api, repo, { security: wanted = {} }, plan, step) {
-  const scanning = ["secret_scanning", "secret_scanning_push_protection"].filter((key) => wanted[key] !== undefined);
   const analysis = repo.security_and_analysis;
+  // GitHub can bill these for a private repository, so the file must say yes to the cost.
+  const paid = (key) => repo.private && wanted[key] === true && !wanted.pay_in_a_private_repository && analysis?.[key]?.status !== "enabled";
+  const named = ["secret_scanning", "secret_scanning_push_protection"].filter((key) => wanted[key] !== undefined);
+  plan.paid.push(...named.filter(paid).map((key) => `security.${key}`));
+  const scanning = named.filter((key) => !paid(key));
   if (scanning.length > 0 && !analysis) plan.notOffered.push(...scanning.map((key) => `security.${key}`));
   else {
     const changes = scanning

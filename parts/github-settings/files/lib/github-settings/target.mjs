@@ -32,6 +32,7 @@ const KEYS = {
     "secret_scanning_push_protection",
     "dependabot_alerts",
     "dependabot_security_updates",
+    "pay_in_a_private_repository",
     "private_vulnerability_reporting",
   ],
   ruleset: [

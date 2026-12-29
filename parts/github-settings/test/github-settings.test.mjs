@@ -107,7 +107,7 @@ test("a plan with no rulesets and no private reports is reported, and is not an 
     root,
     SETTINGS,
     `{
-      "security": { "secret_scanning": true, "private_vulnerability_reporting": true, "dependabot_alerts": true },
+      "security": { "secret_scanning": true, "pay_in_a_private_repository": true, "private_vulnerability_reporting": true, "dependabot_alerts": true },
       "ruleset": { "name": "main", "block_deletion": true },
       "environments": { "prod": { "branches": ["main"] } }
     }`,
@@ -119,6 +119,22 @@ test("a plan with no rulesets and no private reports is reported, and is not an 
   has(out, "not offered: security.secret_scanning", "not offered: environments.prod");
   has(out, "wrote: security.dependabot_alerts");
   assert.equal(gh.state().alerts, true);
+});
+
+test("what can cost money in a private repository is listed and not written, until the file accepts the cost", () => {
+  const github = newGitHub();
+  github.repo.private = true;
+  const root = newRepository();
+  const gh = withGh(github);
+  const { code, out } = run(root, gh, "apply", "--yes");
+  assert.equal(code, 0, out);
+  assert.match(out, /Can cost money in a private repository[^]*security\.secret_scanning\n[^]*security\.secret_scanning_push_protection/);
+  assert.equal(gh.state().repo.security_and_analysis.secret_scanning.status, "disabled");
+  gh.change(() => {});
+  has(run(root, gh, "apply", "--yes").out, "No difference to write.");
+
+  write(root, SETTINGS, '{ "security": { "secret_scanning": true, "pay_in_a_private_repository": true } }');
+  has(run(root, gh, "plan").out, "security.secret_scanning: false -> true");
 });
 
 test("an API error stops the run before the next write", () => {
@@ -174,6 +190,7 @@ test("the names that workflows use and GitHub does not have are listed, and the 
     ".github/workflows/ship.yml",
     [
       "# secrets.IN_A_COMMENT",
+      "  - run: test -f secrets.toml",
       "steps:",
       "  - uses: other/tool@v1",
       "  - uses: someone/shared/.github/workflows/a.yml@v1",

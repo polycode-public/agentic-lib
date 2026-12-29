@@ -26,7 +26,13 @@ export function readWorkflows(checkout) {
       .split("\n")
       .filter((line) => !line.trim().startsWith("#"));
     for (const line of lines) {
-      for (const [, context, name] of line.matchAll(/\b(secrets|vars)\.([A-Za-z_][A-Za-z0-9_]*)/g)) {
+      // `if:` reads a variable with no ${{ }}. A secret is always in one, and secrets.toml is the name of a file.
+      const expressions = [...line.matchAll(/\$\{\{(.*?)\}\}/g)].map(([, text]) => text).join(" ");
+      const names = [
+        ...expressions.matchAll(/(?<![\w.-])(secrets)\.([A-Za-z_][A-Za-z0-9_]*)/g),
+        ...line.matchAll(/(?<![\w.-])(vars)\.([A-Za-z_][A-Za-z0-9_]*)/g),
+      ];
+      for (const [, context, name] of names) {
         if (name === "GITHUB_TOKEN") continue;
         const map = context === "secrets" ? secrets : variables;
         map.set(name, (map.get(name) ?? new Set()).add(where));

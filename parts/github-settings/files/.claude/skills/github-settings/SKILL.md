@@ -31,6 +31,7 @@ A ruleset that requires a check with no run stops each merge. That is why the na
 |---|---|---|
 | to change | `now -> wanted`, written by `apply` | Is GitHub wrong, or is the file wrong? Correct the file first |
 | Waits | A required check that has not passed on `main` | Fix or run the check, then apply again. A wrong name waits each time |
+| Can cost money | GitHub can bill the entry for a private repository, for each person who commits | Tell the person the price from GitHub's page. Only their yes puts `pay_in_a_private_repository` to true |
 | Not offered | The plan, the visibility or the organisation does not give it | Leave it, or delete the entry from the file |
 | On GitHub and not in the file | Nothing changes it | Add it to the file, or remove it in the web page |
 | Secrets and variables | A workflow reads a name that GitHub does not have | A person sets the value. Never ask for it in the chat |
