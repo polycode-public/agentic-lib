@@ -8,6 +8,7 @@ import { readState } from "./disk.mjs";
 import { FACTS_FILE } from "./facts.mjs";
 import { MERGES } from "./merge/index.mjs";
 import { VERSION } from "./package.mjs";
+import { withRequired } from "./parts.mjs";
 import { PIN_FILE } from "./pin.mjs";
 
 function causeOf(target, path, laid) {
@@ -35,6 +36,8 @@ export function check(target, pin) {
       `${PIN_FILE}: it pins ${pin.version}, and this command is ${VERSION}. Run update, or run the pinned version`,
       ...causes,
     ];
+  const absent = withRequired(pin.parts).filter((name) => !pin.parts.includes(name));
+  if (absent.length > 0) causes.push(`${PIN_FILE}: a part here requires ${absent.join(", ")}. Run update`);
   const { desired, missingFacts } = desiredFiles({ target, parts: pin.parts, pin });
   causes.push(...missingFacts);
   if (missingFacts.length > 0) return causes;

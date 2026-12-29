@@ -15,13 +15,23 @@ const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => 
 
 function git(target, ...args) {
   if (!existsSync(join(target, ".git"))) return undefined;
-  const { status, stdout } = spawnSync("git", ["-C", target, ...args], { encoding: "utf8", env: clean });
+  const { status, stdout } = spawnSync("git", ["-C", target, ...args], {
+    encoding: "utf8",
+    env: clean,
+    maxBuffer: 2 ** 28,
+  });
   return status === 0 ? stdout.trim() : undefined;
 }
 
 // The owner and the name of the remote `origin`, as "owner/name".
 export const originOf = (target) =>
   git(target, "remote", "get-url", "origin")?.match(/[:/]([^:/]+\/[^:/]+?)(?:\.git)?$/)?.[1];
+
+// Every file that git has or that it could take, as paths; undefined when the target is not the root of a repository.
+export function filesOf(target) {
+  const paths = git(target, "ls-files", "-z", "--cached", "--others", "--exclude-standard");
+  return paths === undefined ? undefined : [...new Set(paths.split("\0").filter(Boolean))].sort();
+}
 
 // Points git at the hooks that the kit laid. The setting is not in git, so each clone needs it. A repository that has
 // hooks in another folder keeps them. Gives the line to print, if there is one.

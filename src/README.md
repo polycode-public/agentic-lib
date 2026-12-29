@@ -12,6 +12,7 @@ The command lays a versioned set of files in a repository, records them, moves t
 | `kit/`                | The files that `init` lays, and `kit.toml`                        |
 | `kit/test/`           | The tests of the kit's files. `init` lays them at `test/`         |
 | `parts/<name>/`       | One part: `part.toml`, `files/` and `test/`                       |
+| `parts/README.md`     | The catalogue of the parts. `npm run catalogue` writes it         |
 | `seeds/`, `missions/` | The masters of the part `engine`                                  |
 
 ## The commands
@@ -21,11 +22,15 @@ The command lays a versioned set of files in a repository, records them, moves t
 | `init`                                                                   | Lays the kit in a repository that has no pin                                                                                |
 | `update`                                                                 | Moves the repository from the pinned version to the version that runs. It also lays a new value of a fact                   |
 | `check`                                                                  | Compares the repository with its pin and with the package                                                                   |
+| `list`                                                                   | Prints one line for each part: its name, "added" or "-", its summary and what it requires                                   |
+| `add <part>...`                                                          | Lays each part, and each part that it requires. It needs a pin at the version that runs                                     |
+| `remove <part>...`                                                       | Takes each part away. It stops, with the names, when a part that stays requires one of them                                 |
+| `index`                                                                  | Writes `.agentic-lib/INDEX.md`. `--check` ends with 1 when it is behind or when a thing has no description                  |
 | `add engine`                                                             | Lays the engine. In a repository with a pin it is a part. With no pin it lays the seeds as version 8 did, and writes no pin |
 | `init --purge`, `reset`, `init --mission <name>`, `init --list-missions` | The engine's, as in version 8                                                                                               |
 
 - `--target <dir>` names the repository. The default is the current folder.
-- `--dry-run` prints each write and writes nothing.
+- `--dry-run` prints each write and writes nothing (`init`, `update`, `add`, `remove`, `index`).
 - `--adopt` (`init`, `update`, `add`) replaces files and values that the command did not lay. It does not replace a kit file that the repository changed: `update` stops there with and without it.
 
 **Exit codes.** 0: done. 1: the command refused, or the check failed. 2: wrong usage.
@@ -36,7 +41,7 @@ The command lays a versioned set of files in a repository, records them, moves t
 
 **The hooks of git.** When the kit or a part has files in `.githooks/`, `init`, `update` and `add` set `core.hooksPath` to that folder. A repository that already has another value keeps it, and the command prints the value.
 
-`init --purge` replaces `package.json` as a whole. In a repository with a pin, run `update` after it.
+`init --purge` replaces `package.json` and `.mcp.json` as a whole. In a repository with a pin, it then puts the merged values of the pin back.
 
 ## How to add a file to the kit
 
@@ -80,27 +85,87 @@ A fragment is the kit's or a part's file at a path of `[merge]`. The fragments o
 - An item that is an object must have the kit's keys and values exactly. A list inside it can hold more items. So the repository can add its own hook to the list of a matcher that the kit laid.
 - A list has no order. Do not use `keys` for a list whose order matters.
 - When the repository has another value for a claimed key, `init`, `update` and `add` stop and show both values. `--adopt` takes the kit's.
-- Two fragments with two values for one key are a defect of the package, and stop each command. The part `engine` claims `engines.node`, `type` and the script `test`, so the kit must have the same values or not claim them.
+- Two fragments with two values for one key are a defect of the package, and stop each command.
 - Claim few keys. A claimed key is one that the repository cannot change.
 - A write formats the JSON file with its own indent.
 
 ## Parts
 
-A part has the same mechanism. `part.toml` has the keys `once`, `verbatim`, `[rename]` and `[merge]` of `kit.toml`, and two more:
+A part has the same mechanism. `part.toml` has the keys `once`, `verbatim`, `[rename]` and `[merge]` of `kit.toml`, and these:
 
-| Key       | What it is                                                                                                  |
-| --------- | ----------------------------------------------------------------------------------------------------------- |
-| `summary` | One sentence for the catalogue                                                                              |
-| `[from]`  | `"path in the repository" = "path in this package"`, for a file or a folder whose master is not in `files/` |
+| Key              | Required | What it is                                                                                                  |
+| ---------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
+| `summary`        | yes      | What the part gives, in one sentence                                                                        |
+| `suits`          | yes      | A list of the signs in an intent that the part suits. Each one completes "an intent with ..."               |
+| `proof`          | yes      | How a person sees that the part works, in one sentence                                                      |
+| `requires`       | no       | A list of the parts that `add` lays with this one                                                           |
+| `needs.cost`     | yes      | The cost for a month in words, with its unit, or `None.`                                                    |
+| `needs.accounts` | no       | A list of the accounts that a person must have                                                              |
+| `needs.secrets`  | no       | A list of texts in the form `NAME: what it is for`. It never holds a value                                  |
+| `needs.tools`    | no       | A list of the tools that must be on the machine                                                             |
+| `needs.person`   | no       | A list of the steps that only a person can do                                                               |
+| `[from]`         | no       | `"path in the repository" = "path in this package"`, for a file or a folder whose master is not in `files/` |
+
+The skills of a part are not a key: the catalogue finds them in its `.claude/skills/`. An unknown key and a value of the wrong type stop the command. `npm test` names each part that has no value for a required key.
+
+A key at the top level stands before the first table, or TOML puts it in that table. An example with every key:
+
+```toml
+summary = "Tests in a browser that follow a person through the pages, on the laptop and on the live site."
+suits = ["a page that a person uses", "a form or a sign-in"]
+proof = "The same journey passes against the laptop and against the live site."
+requires = ["github-settings"]
+
+once = ["behaviour/example.behaviour.js"]
+verbatim = []
+
+[needs]
+accounts = ["a GitHub account"]
+secrets = ["TEST_USER_PASSWORD: the password of the user that the journeys sign in as"]
+tools = ["the browsers of Playwright, about 500 MB"]
+cost = "None. GitHub Actions is free for a public repository, for any number of minutes in a month."
+person = ["make the test user"]
+
+[rename]
+"gitignore" = ".gitignore"
+
+[merge]
+"playwright.json" = "keys"
+
+[from]
+"docs/example.md" = "seeds/example.md"
+```
 
 A path that the kit merges is a fragment in each part with no entry in `part.toml`. Two sets cannot lay one other path, but for a `once` file, where the first set wins. The kit comes first, then the parts in the order in which they were added.
 
-**What the next lane builds.** `src/commands/add.mjs` adds any part by name, one at a time. `remove`, what a part requires, and the catalogue are open:
+**Add and remove.** `init`, `update`, `add` and `remove` are one step, `change()` in `src/change.mjs`: from the pin to the list of parts that the repository must have. A part that leaves the list goes with its files, its claims, and its `once` files that nobody changed. What the repository had before the part came stays. So `add` and then `remove` give the same tree, and `npm test` proves it for each part.
 
-- `change()` in `src/change.mjs` is the one step of `init`, `update`, `add` and `remove`. Give it the target, the pin and the list of parts that the repository must have. A part that is in the pin and not in the list goes: its files, its claims, and its `once` files that nobody changed. What the repository had before the part came stays.
-- `readPart(name)`, `partNames()` and `readKit()` in `src/sets.mjs` read the declarations. A new key of `part.toml` goes in `PART_KEYS`, and in what `readSet` returns.
-- A new command is a file in `src/commands/` with `run(args)` and `help`. The dispatcher finds it.
-- `remove engine` in a repository with no pin has no record to work from. Refuse it with the reason.
+- A part goes after the parts that it requires. `update` also adds a part that a new version requires.
+- `remove` keeps a part that came only because another required it, and says so. The pin does not record who asked for a part.
+- `remove engine` with no pin is refused, because nothing records what `add engine` laid there.
+
+**The part `engine`.** The engine takes `npm test` as its proof, so the part claims the script `test`, which runs vitest on `tests/unit/`, and `type`. It does not claim `engines.node`, because the kit has it. So the kit must leave the script `test` alone: its own tests have the script `test:kit`. When the kit claims another `test`, each `add engine` stops, and `npm test` of this package fails. A repository that has its own script `test` moves it to another name, or gives `--adopt`. With no pin, `add engine` writes the scripts of `seeds/package.json`.
+
+## The catalogue
+
+The manifests are its one source. It has two forms, and nobody edits them:
+
+| File                                       | For                                                     | What keeps it true                                                           |
+| ------------------------------------------ | ------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `parts/README.md`                          | A reader of this package                                | `npm run catalogue` writes it, and `npm test` fails when it is behind        |
+| `.agentic-lib/PARTS.md` in each repository | The first session, and each session that chooses a part | `init`, `update`, `add` and `remove` write it, and `check` fails on a change |
+
+The second one has every part, under "Added here" or "On offer", and the command that adds one at the version of the pin.
+
+## The index
+
+`agentic-lib index` writes `.agentic-lib/INDEX.md`: the skills, agents, workflows, hooks, programs and npm scripts that the repository has. It is a command and not a file of the kit, so that one copy serves each repository and none holds the code.
+
+- It reads git's files, also new ones that git does not ignore. A program is a script in `bin/`, `scripts/` or a folder of hooks, or a script with its executable bit. A test is not a program.
+- It needs no special header. The text is the first comment of a program or a workflow, with no licence line, or the `description` of a skill, an agent or an action.
+- A file that says nothing is under "With no description", and the command names it.
+- A line ends with `(kit)` or `(part <name>)` when the command laid the file.
+- `check` does not read the index. A repository that wants the index to be complete runs `agentic-lib index --check` in its CI.
 
 ## The pin
 
@@ -127,14 +192,14 @@ A path that the kit merges is a fragment in each part with no entry in `part.tom
 
 `sha256` is of the file as laid, with the facts filled. A merged file has its claims instead, because the rest of it is the repository's. `created` says that the file came from the command. `found` is the claims that the repository had before the command came, and they stay when a part goes.
 
-`check` gives one line for each cause: a laid file that changed, is missing or lost its executable bit; a claim that does not hold; a missing fact; a pin of another version; a pin that differs from what the package lays. The last one also shows a fact with a new value.
+`check` gives one line for each cause: a laid file that changed, is missing or lost its executable bit; a claim that does not hold; a missing fact; a pin of another version; a part that another part requires and that is absent; a pin that differs from what the package lays. The last one also shows a fact with a new value.
 
 ## How to test
 
-| Command            | What it runs                                                                                                                     |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `npm test`         | `tests/kit.test.js`: the commands, on a fixture kit. `tests/kit-package.test.js`: the kit and each part, from the packed tarball |
-| `npm run test:kit` | `node --test` on `kit/test/**/*.test.mjs`, `kit/.claude/hooks/*.test.mjs` and `parts/*/test/**/*.test.mjs`                       |
+| Command            | What it runs                                                                                                                                                                                                                                          |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`         | `tests/kit.test.js`: the commands, on a fixture kit. `tests/parts.test.js`: the manifests, the catalogue, `list`, `add` and `remove`. `tests/inventory.test.js`: `index`. `tests/kit-package.test.js`: the kit and each part, from the packed tarball |
+| `npm run test:kit` | `node --test` on `kit/test/**/*.test.mjs`, `kit/.claude/hooks/*.test.mjs` and `parts/*/test/**/*.test.mjs`                                                                                                                                            |
 
 To try the kit by hand, make an empty folder and run `node bin/agentic-lib.js init --target <folder>`, then `check`.
 

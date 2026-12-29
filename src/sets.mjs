@@ -18,7 +18,9 @@ export const PARTS = join(ROOT, "parts");
 // The keys of the two files. A key that is not here is an error, so that a wrong spelling cannot pass.
 const LAY_KEYS = ["once", "verbatim", "merge", "rename", "from"];
 const KIT_KEYS = [...LAY_KEYS, "leave"];
-const PART_KEYS = [...LAY_KEYS, "summary"];
+const PART_KEYS = [...LAY_KEYS, "summary", "suits", "proof", "requires", "needs"];
+const NEED_KEYS = ["accounts", "secrets", "tools", "cost", "person"];
+const TEXTS = ["summary", "proof", "cost"];
 
 // npm leaves these names out of a package, and a .gitignore in a folder of this repository acts on that folder.
 const UNSAFE = [".gitignore", ".npmignore", ".npmrc"];
@@ -37,6 +39,11 @@ function filesUnder(folder) {
 
 const isLeft = (path, leave) => leave.some((entry) => (entry.endsWith("/") ? path.startsWith(entry) : path === entry));
 
+function refuseUnknown(where, table, keys) {
+  const unknown = Object.keys(table).filter((key) => !keys.includes(key));
+  if (unknown.length > 0) throw defect(where, `unknown keys ${unknown.join(", ")}`);
+}
+
 function readDeclaration(file, keys) {
   const where = file.slice(ROOT.length + 1);
   let declared;
@@ -45,8 +52,7 @@ function readDeclaration(file, keys) {
   } catch (error) {
     throw defect(where, error.message);
   }
-  const unknown = Object.keys(declared).filter((key) => !keys.includes(key));
-  if (unknown.length > 0) throw defect(where, `unknown keys ${unknown.join(", ")}`);
+  refuseUnknown(where, declared, keys);
   for (const [path, by] of Object.entries(declared.merge ?? {})) {
     if (!Object.hasOwn(MERGES, by))
       throw defect(where, `${path} has no merge "${by}". Use ${Object.keys(MERGES).join(" or ")}.`);
@@ -70,7 +76,7 @@ function sourcesOf(folder, { leave = [], rename = {}, from = {} }, where) {
 }
 
 function readSet(name, folder, declared, where) {
-  const { once = [], verbatim = [], merge = {}, summary } = declared;
+  const { once = [], verbatim = [], merge = {} } = declared;
   const files = new Map();
   for (const [path, source] of sourcesOf(folder, declared, where)) {
     if (files.has(path)) throw defect(where, `two files go to ${path}`);
@@ -86,7 +92,7 @@ function readSet(name, folder, declared, where) {
   }
   const lost = [...once, ...verbatim].find((path) => !files.has(path));
   if (lost) throw defect(where, `it names ${lost}, and has no file for it`);
-  return { name, summary, merge, files };
+  return { name, merge, files };
 }
 
 export function readKit() {
@@ -98,11 +104,24 @@ export function readKit() {
 export const partNames = () =>
   (existsSync(PARTS) ? readdirSync(PARTS) : []).filter((name) => existsSync(join(PARTS, name, "part.toml"))).sort();
 
+// What a session reads to choose a part. A key that is absent stays absent here: tests/parts.test.js names it.
+function readChoice({ summary, suits = [], proof, requires = [], needs = {} }, where) {
+  refuseUnknown(`${where} [needs]`, needs, NEED_KEYS);
+  const isText = (value) => typeof value === "string" && value.trim() !== "";
+  for (const [key, value] of Object.entries({ summary, suits, proof, requires, ...needs })) {
+    if (value === undefined || (TEXTS.includes(key) ? isText(value) : Array.isArray(value) && value.every(isText)))
+      continue;
+    throw defect(where, `${key} must be ${TEXTS.includes(key) ? "a text" : "a list of texts"}, and none is empty`);
+  }
+  return { summary, suits, proof, requires, needs };
+}
+
 export function readPart(name) {
   if (!partNames().includes(name))
     throw new Refusal(`There is no part "${name}". The parts are: ${partNames().join(", ") || "none"}.`);
-  const file = join(PARTS, name, "part.toml");
-  return readSet(name, join(PARTS, name, "files"), readDeclaration(file, PART_KEYS), `parts/${name}/part.toml`);
+  const where = `parts/${name}/part.toml`;
+  const declared = readDeclaration(join(PARTS, name, "part.toml"), PART_KEYS);
+  return { ...readSet(name, join(PARTS, name, "files"), declared, where), ...readChoice(declared, where) };
 }
 
 function mergesOf(sets) {

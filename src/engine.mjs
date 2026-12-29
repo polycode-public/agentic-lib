@@ -7,7 +7,9 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { execSync } from "node:child_process";
+import { MERGES } from "./merge/index.mjs";
 import { ROOT } from "./package.mjs";
+import { readPin } from "./pin.mjs";
 import { Refusal } from "./refusal.mjs";
 
 const seedsDir = resolve(ROOT, "seeds");
@@ -92,6 +94,19 @@ function seedPackageJson() {
   if (!job.dryRun) writeFileSync(dst, JSON.stringify(merged, null, 2) + "\n");
   console.log("  MERGE: package.json (scripts + devDependencies + engines)");
   job.changes++;
+}
+
+// A purge writes package.json and .mcp.json as a whole. In a repository with a pin, the values that the kit and the
+// parts merged in them go back, so that `check` still passes.
+function holdClaims() {
+  if (job.dryRun) return;
+  for (const path of ["package.json", ".mcp.json"]) {
+    const laid = readPin(job.target)?.files[path];
+    if (laid?.kind !== "merge") continue;
+    const file = resolve(job.target, path);
+    const { text } = MERGES[laid.by].merge(readFileSync(file, "utf8"), { want: laid.claims, adopt: true, path });
+    writeFileSync(file, text);
+  }
 }
 
 function resolveMission(name) {
@@ -196,6 +211,7 @@ export function runEngine({ target, dryRun = false, purge = false, mission = "" 
       "tests/behaviour/homepage.test.js",
     );
     removeDeliveredExtras();
+    holdClaims();
     initPurgeGitHub();
   }
 

@@ -4,11 +4,12 @@
 // What the running package lays in one target: the files of the kit and of the parts, with the facts filled.
 
 import { readFileSync } from "node:fs";
+import { CATALOGUE_FILE, repositoryCatalogue } from "./catalogue.mjs";
 import { readState, sha256 } from "./disk.mjs";
 import { FACTS_FILE, Filler, firstFacts, parseFacts } from "./facts.mjs";
 import { MERGES } from "./merge/index.mjs";
 import { Refusal } from "./refusal.mjs";
-import { combine, readKit, readPart } from "./sets.mjs";
+import { combine, KIT, readKit, readPart } from "./sets.mjs";
 
 // The facts come from the target. A target that never had the file gets the kit's template of it, and its facts are
 // those of the filled template.
@@ -65,5 +66,8 @@ export function desiredFiles({ target, parts, pin }) {
     const bytes = contentOf(entry, filler);
     desired.set(path, { path, kind, set, executable, bytes, sha256: sha256(bytes) });
   }
+  const bytes = Buffer.from(repositoryCatalogue(parts));
+  const catalogue = { path: CATALOGUE_FILE, kind: "whole", set: KIT, executable: false, bytes, sha256: sha256(bytes) };
+  desired.set(CATALOGUE_FILE, catalogue);
   return { desired, missingFacts: filler.causes(), facts: filler.values };
 }

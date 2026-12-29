@@ -3,7 +3,26 @@
 
 summary = "Issues and INTENT.md become draft pull requests in GitHub Actions, by one `claude -p` run for each trigger."
 
+suits = [
+  "a library, a command or a small page in Node.js that one run can build from one issue",
+  "a wish that work goes on with no session open",
+]
+proof = "An issue with the label `ready` becomes a draft pull request whose text has `fixes #N`."
+
 once = ["agentic-lib.toml", "INTENT.md"]
+
+[needs]
+accounts = ["an Anthropic API account, or an AWS account with Amazon Bedrock and a role for GitHub OIDC"]
+secrets = [
+  "ANTHROPIC_API_KEY: the key of the Anthropic API",
+  "AWS_OIDC_ROLE: the ARN of the role, in place of the key, with the variables CLAUDE_CODE_USE_BEDROCK and ANTHROPIC_MODEL",
+]
+cost = "About 3 to 7 USD a month for the daily pass, and 0.10 to 0.24 USD for each delivery, with Claude Haiku 4.5."
+person = [
+  "make the secret in the settings of the repository",
+  "in the settings of GitHub Actions, let workflows create pull requests",
+  "review and merge each draft pull request",
+]
 
 # The master of these files is seeds/, which `init --purge` also reads.
 [from]

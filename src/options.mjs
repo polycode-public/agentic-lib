@@ -10,14 +10,15 @@ import { Refusal, WrongUsage } from "./refusal.mjs";
 
 const COMMON = { target: { type: "string" } };
 
-export function readOptions(args, options = {}, names = []) {
+// `names` says what the names beside the options are. A command that gives none takes no names.
+export function readOptions(args, options = {}, names = undefined) {
   let read;
   try {
-    read = parseArgs({ args, options: { ...COMMON, ...options }, allowPositionals: names.length > 0 });
+    read = parseArgs({ args, options: { ...COMMON, ...options }, allowPositionals: names !== undefined });
   } catch (error) {
     throw new WrongUsage(error.message);
   }
-  if (read.positionals.length !== names.length) throw new WrongUsage(`Give ${names.join(" and ")}.`);
+  if (names && read.positionals.length === 0) throw new WrongUsage(`Give ${names}.`);
   const target = resolve(read.values.target ?? process.cwd());
   if (!existsSync(target)) throw new Refusal(`Target directory does not exist: ${target}`);
   return { ...read.values, target, names: read.positionals, dryRun: read.values["dry-run"] === true };

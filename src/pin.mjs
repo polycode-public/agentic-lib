@@ -5,6 +5,7 @@
 
 import { isAbsolute } from "node:path";
 import { readState } from "./disk.mjs";
+import { VERSION } from "./package.mjs";
 import { Refusal } from "./refusal.mjs";
 
 export const PIN_FILE = ".agentic-lib/kit.json";
@@ -38,6 +39,15 @@ export function readPin(target) {
 export function requirePin(target) {
   const pin = readPin(target);
   if (!pin) throw new Refusal(`${PIN_FILE} is missing: the kit is not laid here. Run init.`);
+  return pin;
+}
+
+// `add` and `remove` change the parts and nothing else, so the kit must already be at the version that runs.
+export function requireCurrentPin(target) {
+  const pin = readPin(target);
+  if (!pin) throw new Refusal(`${PIN_FILE} is missing: the kit is not laid here. Run init first.`);
+  if (pin.version !== VERSION)
+    throw new Refusal(`${PIN_FILE} pins ${pin.version}, and this command is ${VERSION}. Run update first.`);
   return pin;
 }
 

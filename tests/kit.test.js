@@ -5,7 +5,20 @@ import { spawnSync } from "child_process";
 import { chmodSync, existsSync, mkdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "fs";
 import { join } from "path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { GUARD, KIT, newFolder, newPackage, read, readJson, removeFolders, run, tree, write } from "./kit-world.js";
+import { VERSION } from "../src/package.mjs";
+import {
+  GUARD,
+  KIT,
+  newFolder,
+  newPackage,
+  read,
+  readJson,
+  removeFolders,
+  ROOT,
+  run,
+  tree,
+  write,
+} from "./kit-world.js";
 
 const PIN = ".agentic-lib/kit.json";
 let lib;
@@ -43,6 +56,7 @@ describe("init", () => {
     expect(Object.keys(tree(repo))).toEqual(
       [
         PIN,
+        ".agentic-lib/PARTS.md",
         ".github/workflows/x.yml",
         ".gitignore",
         ".npmrc",
@@ -58,7 +72,7 @@ describe("init", () => {
     const answer = check();
     expect(answer.code).toBe(0);
     expect(answer.lines).toHaveLength(1);
-    expect(answer.out).toContain("10 files and 7 merged values hold");
+    expect(answer.out).toContain("11 files and 7 merged values hold");
   });
 
   it("fills the facts, and leaves a GitHub expression and a verbatim file as they are", () => {
@@ -415,6 +429,7 @@ describe("update", () => {
 
 describe("a part", () => {
   const add = (...args) => run(lib, "add", ...args, "--target", repo);
+  const remove = (...args) => run(lib, "remove", ...args, "--target", repo);
 
   it("lays its files and its keys, and check covers them", () => {
     init();
@@ -427,18 +442,16 @@ describe("a part", () => {
     expect(check().out).toContain("extra/run: missing");
   });
 
-  it("goes with no trace, and leaves what the consumer had or changed", async () => {
-    const { change: move } = await import(join(lib, "src/change.mjs"));
+  it("goes with no trace, and leaves what the consumer had or changed", () => {
     write(repo, { "package.json": { name: "mine", devDependencies: { extra: "1.0.0" } } });
     init();
     const before = tree(repo);
-    const step = (parts) => move({ target: repo, pin: readJson(repo, PIN), parts });
-    step(["extra"]);
-    step([]);
+    add("extra");
+    expect(remove("extra").code).toBe(0);
     expect(tree(repo)).toEqual(before);
-    step(["extra"]);
+    add("extra");
     writeFileSync(join(repo, "extra.toml"), "a = 2\n");
-    step([]);
+    remove("extra");
     expect(read(repo, "extra.toml")).toBe("a = 2\n");
     expect(check().code).toBe(0);
   });
@@ -484,9 +497,40 @@ describe("add engine", () => {
     expect(tree(repo)).toEqual({});
   });
 
-  it("has a fragment of package.json that equals the seed", () => {
-    const { type, scripts, devDependencies, engines } = readJson(lib, "seeds/package.json");
-    expect(readJson(lib, "parts/engine/files/package.json")).toEqual({ type, scripts, devDependencies, engines });
+  it("has the seed's package.json, but for what the kit has and does, at the major version that runs", () => {
+    const { type, scripts, devDependencies } = readJson(lib, "seeds/package.json");
+    const own = Object.entries(scripts).filter(([name]) => !["init", "init:dry"].includes(name));
+    const major = `#v${VERSION.split(".")[0]} `;
+    expect(readJson(lib, "parts/engine/files/package.json")).toEqual({
+      type,
+      scripts: Object.fromEntries(own.map(([name, command]) => [name, command.replace(/#v\d+ /, major)])),
+      devDependencies,
+    });
+  });
+
+  it("runs the engine's unit tests in `npm test`, beside a kit that has tests of its own", () => {
+    const kit = { "package.json": { engines: { node: ">=24.0.0" }, scripts: { "test:kit": "node --test" } } };
+    const from = newPackage({ kit });
+    run(from, "init", "--target", repo);
+    expect(run(from, "add", "engine", "--target", repo).code).toBe(0);
+    symlinkSync(join(ROOT, "node_modules"), join(repo, "node_modules"));
+    const npmTest = (value) => {
+      const test = `import { expect, it } from "vitest";\nit("a", () => expect(1).toBe(${value}));\n`;
+      write(repo, { "tests/unit/a.test.js": test });
+      return spawnSync("npm", ["test"], { cwd: repo, encoding: "utf8" }).status;
+    };
+    expect(npmTest(1)).toBe(0);
+    expect(npmTest(2)).not.toBe(0);
+    expect(readJson(repo, "package.json").scripts["test:kit"]).toBe("node --test");
+  });
+
+  it("keeps the values of the pin through a purge", () => {
+    init();
+    run(lib, "add", "engine", "--target", repo, "--adopt");
+    expect(run(lib, "reset", "--target", repo).code).toBe(0);
+    expect(readJson(repo, "package.json").name).toBe("repo");
+    expect(readJson(repo, "package.json").scripts.kit).toBe("bin/tool");
+    expect(check().code).toBe(0);
   });
 });
 

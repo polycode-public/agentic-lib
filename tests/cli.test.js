@@ -17,7 +17,8 @@ describe("bin/agentic-lib.js", () => {
 
   it("help mentions each command and the mission library", () => {
     const help = run(["--help"]);
-    for (const name of ["init", "update", "check", "add engine", "reset"]) expect(help).toContain(`  ${name}`);
+    for (const name of ["init", "update", "check", "add engine", "remove", "list", "index", "reset"])
+      expect(help).toContain(`  ${name}`);
     expect(help).toMatch(/--mission/);
   });
 

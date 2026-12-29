@@ -9,6 +9,7 @@ import { desiredFiles } from "./desired.mjs";
 import { useHooks } from "./git.mjs";
 import { MERGES } from "./merge/index.mjs";
 import { VERSION } from "./package.mjs";
+import { withRequired } from "./parts.mjs";
 import { PIN_FILE, pinBytes } from "./pin.mjs";
 import { Refusal } from "./refusal.mjs";
 
@@ -37,7 +38,8 @@ class Plan {
   once(want) {
     const { path } = want;
     const old = this.before.get(path);
-    if (old?.kind === "once") this.files.set(path, old);
+    // The set is the one that has the file now: the set that laid it can have gone, and another part can name it too.
+    if (old?.kind === "once") this.files.set(path, { ...old, set: want.set });
     if (!want.bytes) return;
     this.writes.push({ path, action: "add", bytes: want.bytes, executable: want.executable });
     this.files.set(path, recordOf(want));
@@ -133,8 +135,10 @@ class Plan {
   }
 }
 
-// Gives the writes, in order, and the new pin's files. With `dryRun` it writes nothing.
-export function change({ target, pin, parts, adopt = false, dryRun = false }) {
+// Gives the writes, in order, the new pin's files, and the parts with those that they require. With `dryRun` it writes
+// nothing.
+export function change({ target, pin, parts: asked, adopt = false, dryRun = false }) {
+  const parts = withRequired(asked);
   const { desired, missingFacts, facts } = desiredFiles({ target, parts, pin });
   const plan = new Plan({ target, pin, adopt });
   for (const want of desired.values()) {
@@ -157,7 +161,7 @@ export function change({ target, pin, parts, adopt = false, dryRun = false }) {
   if (!disk.bytes?.equals(bytes))
     plan.writes.push({ path: PIN_FILE, action: disk.absent ? "add" : "replace", bytes, executable: false });
   if (!dryRun) applyWrites(target, plan.writes);
-  return { writes: plan.writes, files: plan.files, facts, hooks: useHooks(target, plan.files, dryRun) };
+  return { writes: plan.writes, files: plan.files, parts, facts, hooks: useHooks(target, plan.files, dryRun) };
 }
 
 export function printChange({ writes, files, hooks }, { dryRun, before }) {

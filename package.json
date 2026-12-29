@@ -11,6 +11,7 @@
     "linting-fix": "eslint --fix",
     "lint:workflows": "node scripts/validate-workflows.js",
     "security": "npm audit --audit-level=high",
+    "catalogue": "node scripts/catalogue.mjs",
     "test": "vitest --run",
     "test:kit": "node --test \"kit/test/**/*.test.mjs\" \"kit/.claude/hooks/*.test.mjs\" \"parts/*/test/**/*.test.mjs\"",
     "start": "echo \"agentic-lib is a workflow SDK — see README.md\""

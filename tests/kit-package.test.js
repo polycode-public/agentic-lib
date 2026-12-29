@@ -4,11 +4,13 @@
 // The kit as npm delivers it: `npm pack`, unpack, and run the command from there.
 
 import { execFileSync, spawnSync } from "child_process";
-import { cpSync, mkdirSync, readdirSync } from "fs";
+import { cpSync, mkdirSync } from "fs";
 import { join } from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { newFolder, newPackage, readJson, removeFolders, ROOT, run, tree } from "./kit-world.js";
+import { partNames } from "../src/sets.mjs";
+import { newFolder, newPackage, readJson, removeFolders, ROOT, run, tree, write } from "./kit-world.js";
 
+const PARTS = partNames();
 const filesUnder = (folder) => Object.keys(tree(folder)).filter((path) => !path.endsWith(".DS_Store"));
 
 // Gives the folder of the unpacked package, with its one runtime dependency beside it.
@@ -62,14 +64,43 @@ describe("this package", () => {
     expect(filesUnder(join(from, folder))).toEqual(filesUnder(join(ROOT, folder)));
   });
 
+  const pinned = (repo) => readJson(repo, ".agentic-lib/kit.json").parts;
+  const OWN = {
+    "package.json": { name: "mine", scripts: { mine: "mine" }, devDependencies: { mine: "1.0.0" } },
+    ".gitignore": "/mine\n",
+    ".claude/settings.json": { permissions: { allow: ["Bash(mine:*)"], deny: ["Bash(mine:*)"] } },
+  };
+
+  describe.each([
+    ["the source folder", () => ROOT],
+    ["the packed tarball", () => from],
+  ])("from %s", (_name, folder) => {
+    it.each(PARTS)("adds and removes the part %s, and the tree is the same as before", (name) => {
+      const repo = newFolder();
+      write(repo, OWN);
+      const step = (...args) => {
+        const { code, out } = run(folder(), ...args, "--target", repo);
+        expect({ code, out: code === 0 ? "" : out }).toEqual({ code: 0, out: "" });
+      };
+      step("init", "--adopt");
+      const before = tree(repo);
+      step("add", name);
+      step("check");
+      expect(pinned(repo)).toContain(name);
+      step("remove", ...pinned(repo));
+      expect(tree(repo)).toEqual(before);
+      step("check");
+    });
+  });
+
   it("lays the kit in an empty repository, then each part, and check passes", () => {
     const repo = newFolder();
     expect(run(from, "init", "--target", repo).out).not.toContain("Defect");
     expect(run(from, "check", "--target", repo).code).toBe(0);
-    for (const name of readdirSync(join(from, "parts")).filter((entry) => !entry.includes("."))) {
+    for (const name of PARTS) {
       expect(run(from, "add", name, "--target", repo).out).toContain("agentic-lib ");
       expect(run(from, "check", "--target", repo).out).toContain("hold");
-      expect(readJson(repo, ".agentic-lib/kit.json").parts).toContain(name);
+      expect(pinned(repo)).toContain(name);
     }
   });
 

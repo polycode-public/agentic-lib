@@ -100,8 +100,8 @@ const PART = {
   "files/settings.json": { permissions: { deny: ["extra"] } },
 };
 
-// `kit` and `part` change the fixture: a path with undefined is left out.
-export function newPackage({ version = "9.0.0", kit = {}, part = {} } = {}) {
+// `kit` and `part` change the fixture: a path with undefined is left out. `parts` adds parts, each with its files.
+export function newPackage({ version = "9.0.0", kit = {}, part = {}, parts = {} } = {}) {
   const folder = newFolder("agentic-lib-package-");
   for (const path of ["bin", "src", "seeds", "missions", ".npmignore", ".gitignore"])
     cpSync(join(ROOT, path), join(folder, path), { recursive: true });
@@ -110,6 +110,7 @@ export function newPackage({ version = "9.0.0", kit = {}, part = {} } = {}) {
   write(folder, { "package.json": { ...readJson(ROOT, "package.json"), version } });
   write(join(folder, "kit"), present({ ...KIT, ...kit }));
   write(join(folder, "parts/extra"), present({ ...PART, ...part }));
+  for (const [name, files] of Object.entries(parts)) write(join(folder, "parts", name), files);
   cpSync(join(ROOT, "parts/engine"), join(folder, "parts/engine"), { recursive: true });
   for (const path of ["kit/bin/tool", "parts/extra/files/extra/run"]) {
     if (existsSync(join(folder, path))) chmodSync(join(folder, path), 0o755);

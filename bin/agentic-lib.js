@@ -26,7 +26,7 @@ Exit codes: 0 done, 1 refused or the check failed, 2 wrong usage.
 
 async function showHelp() {
   const modules = await Promise.all(names.map(load));
-  const lines = modules.flatMap(({ help }) => help).map(([usage, text]) => `  ${usage.padEnd(23)} ${text}`);
+  const lines = modules.flatMap(({ help }) => help).map(([usage, text]) => `  ${usage.padEnd(24)} ${text}`);
   console.log(
     [
       "@polycode-public/agentic-lib — the software factory's kit, and the intentïon delivery engine\n",
