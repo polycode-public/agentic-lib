@@ -11,8 +11,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 workspace="$(dirname "$here")"
-core="$(awk -F'"' '/^\[/ { folder = "" } /^folder = / { folder = $2 } /^core = "yes"$/ { print folder }' "$here/repositories.toml")"
-repos="$(sed -nE 's/^folder = "(.*)"$/\1/p' "$here/repositories.toml")"
+core="$(awk -F'"' '/^\[/ { folder = ""; own = ($0 == "[supervisor]") } /^folder = / && !own { folder = $2 } /^core = "yes"$/ && folder { print folder }' "$here/repositories.toml")"
+repos="$(awk -F'"' '/^\[/ { own = ($0 == "[supervisor]") } /^folder = / && !own { print $2 }' "$here/repositories.toml")"
 
 claude_args=()
 for arg in "$@"; do
@@ -22,7 +22,7 @@ done
 add_dirs=()
 for repo in $repos; do
   dir="$workspace/$repo"
-  if [ "$dir" != "$here" ] && [ -d "$dir" ]; then add_dirs+=(--add-dir "$dir"); fi
+  if [ -d "$dir" ]; then add_dirs+=(--add-dir "$dir"); fi
 done
 
 unset CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD

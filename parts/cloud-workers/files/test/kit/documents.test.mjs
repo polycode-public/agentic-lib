@@ -72,7 +72,7 @@ test("next is the document with most named files changed after it, and never one
 });
 
 test("the documents that no worker writes again", () => {
-  for (const file of ["CLAUDE.md", "mcp/CLAUDE.md", ".claude/skills/x/SKILL.md", "PLAN_A.md", "plans/x.md", "NEXT.md", "decisions/1.md", "LICENSING.md", "TRADEMARKS.md", "SECURITY.md", "RUNBOOK_X.md", "web/marketing/launch/devto.md", "app/unit-tests/fixtures/x.md"]) {
+  for (const file of ["CLAUDE.md", "mcp/CLAUDE.md", ".claude/skills/x/SKILL.md", "PLAN_A.md", "plans/x.md", "NEXT.md", "decisions/1.md", "LICENSING.md", "TRADEMARKS.md", "SECURITY.md", "RUNBOOK_X.md", "web/marketing/launch/devto.md", ".agentic-lib/INDEX.md", "worker/WORKER.md", "app/unit-tests/fixtures/x.md"]) {
     assert.ok(neverWritten(file), file);
   }
   for (const file of ["PASSES.md", "README.md", "mcp/README.md", "GITHUB_SETUP.md"]) assert.equal(neverWritten(file), null, file);

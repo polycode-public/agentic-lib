@@ -15,19 +15,19 @@ Five passes over `NEXT.md`, in the main context with no sub-agents, then the wri
 
 ```bash
 git fetch -q origin && git pull -q --ff-only origin main && git log --oneline -1 # this repository
-git -C ../<folder> fetch -q origin && git -C ../<folder> pull -q --ff-only origin main && git -C ../<folder> log --oneline -1
+git -C <checkout> fetch -q origin && git -C <checkout> pull -q --ff-only origin main && git -C <checkout> log --oneline -1
 ```
 
-`<folder>` is the folder of the row's repository in `repositories.toml`.
+`<checkout>` is `.` when the row's repository is this one (`supervisor`), and `../<folder>` for one beside it, with its `folder` in `repositories.toml`.
 
-Every check runs against those commits. A path in a row with no `../` starts at the folder of the row's repository. A plan, a wave set and `NEXT.md` start here. Act on each `[unread]` block of `~/.claude/inboxes/{{folder}}.md`, when this machine has it.
+Every check runs against those commits. A path in a row with no `../` starts at the root of the row's repository. A plan, a wave set and `NEXT.md` start here. Act on each `[unread]` block of `~/.claude/inboxes/{{folder}}.md`, when this machine has it.
 
 ## Pass 1: references
 
 Check every path, symbol, line number, run id, issue number, plan section and external fact of every row.
 
-- **Paths exist.** Loop over every backtick path, with the repository's folder in front. A missing file has usually moved: `find ../<folder> -name '<basename>' -not -path '*/node_modules/*'`.
-- **Line numbers match.** Check each with `sed -n '<n>p' ../<folder>/<file>`. A row names the anchor text with the line. Correct the number, never the anchor.
+- **Paths exist.** Loop over every backtick path, with `<checkout>/` in front. A missing file has usually moved: `find <checkout> -name '<basename>' -not -path '*/node_modules/*'`.
+- **Line numbers match.** Check each with `sed -n '<n>p' <checkout>/<file>`. A row names the anchor text with the line. Correct the number, never the anchor.
 - **Symbols exist.** `grep` each function, constant, variable, workflow job and input. Replace an old label of a row with the command or file that it stood for (`git log -S'<label>' -- NEXT.md # this repository`).
 - **Counts are current.** Run each quoted count again and replace the number.
 - **External state is current:** alerts, issue timelines, run jobs. Read-only reads need no approval. A cleared blocker moves the row up a section.
@@ -87,7 +87,7 @@ Record the removed blockers, broken cycles and splits in the commit message.
 
 ## Write-back
 
-Put `NEXT.md` in board order (in flight, machine-only, machine-ask, human-driven, blocked; in a section by size, fewest files first). Run `bin/in supervisor npm test`. Make one commit whose message gives the corrections, decisions and splits, and push it (`git push origin main # this repository`). Then run `/board`.
+Put `NEXT.md` in board order (in flight, machine-only, machine-ask, human-driven, blocked; in a section by size, fewest files first). Run `node --test test/kit/next-shape.test.mjs`. Make one commit whose message gives the corrections, decisions and splits, and push it (`git push origin main # this repository`). Then run `/board`.
 
 ## Required checks
 

@@ -28,15 +28,17 @@ is refused. It reads the same gates by REST (`lib/state/merge.mjs`), so a change
 
 One run acts on one repository, `<repository>`, a short name of `repositories.toml`: `/auto-merge app`.
 With no name, run Parts 1 to 7 for each repository of that file that has an open pull request. Each
-repository gets its own tables, and the first line of its output names it.
+repository gets its own tables, and the first line of its output names it. A repository that stands alone is the one run,
+with no name.
 
 An archived repository (`archived = "yes"`) takes no merge. GitHub holds it read-only. Report its open pull
 requests and stop there.
 
-**Every command names its repository.** The session starts in the supervisor repository, where a bare
-command of git or gh answers for the wrong one with no error. `none` counts only from a command that names
-the repository. In each command below, `<folder>` and `<owner/name>` are the `folder` and the `github` of
-`<repository>` in `repositories.toml`. The GraphQL query takes the two halves of `<owner/name>`.
+**Every command names its repository.** The session starts at the root of this repository, where a bare
+command of git or gh answers for this one with no error. `none` counts only from a command that names
+the repository. In each command below, `<checkout>` is `.` when `<repository>` is this one (`supervisor`), and
+`../<folder>` for one beside it. `<folder>` and `<owner/name>` are its `folder` and its `github` in
+`repositories.toml`. The GraphQL query takes the two halves of `<owner/name>`.
 
 The gates are the same in each repository. The required checks on `main` differ:
 `gh api repos/<owner/name>/rules/branches/main` lists them, and a missing one blocks. With none listed,
@@ -61,10 +63,10 @@ a dry run, and of which repository, because the tables are otherwise indistingui
 Read, do not assume.
 
 ```bash
-git -C ../<folder> fetch --prune origin
-git -C ../<folder> worktree list
-git -C ../<folder> branch -vv
-git -C ../<folder> branch -r
+git -C <checkout> fetch --prune origin
+git -C <checkout> worktree list
+git -C <checkout> branch -vv
+git -C <checkout> branch -r
 gh pr list -R <owner/name> --state open --json number,title,headRefName,headRefOid,isDraft,mergeable,mergeStateStatus
 ```
 
@@ -87,7 +89,7 @@ For each worktree, `git -C <worktree> status --short`: its status **inside it**.
 and it vanishes when the worktree goes.
 
 For each local branch, whether it is ahead of its remote:
-`git -C ../<folder> log --oneline origin/<b>..<b>`. A
+`git -C <checkout> log --oneline origin/<b>..<b>`. A
 branch ahead of origin means the PR would merge something older than what exists locally — that is
 the "lost commits" case and it blocks the merge.
 
@@ -102,8 +104,9 @@ A `CHANGES_REQUESTED` review blocks. An unresolved review thread blocks. An outd
 thread still blocks — it was about code that moved, and nobody has said it is handled.
 
 Also check local `main` of `<repository>` for unpushed commits
-(`git -C ../<folder> log --oneline origin/main..main`). A commit that an agent made in the main
-checkout by mistake is invisible to every PR.
+(`git -C <checkout> log --oneline origin/main..main`). A commit that an agent made in the main
+checkout by mistake is invisible to every PR. In this repository, `main` also takes the commits of the board: push
+those before the merge, so that the update of `main` after it is a fast-forward.
 
 ## Part 2 — the inventory table
 
@@ -123,7 +126,9 @@ A PR is eligible for the workflow check only when **all** of these hold:
 2. No `CHANGES_REQUESTED` review and no unresolved review thread.
 3. Its head branch has no uncommitted changes in any worktree checked out to it.
 4. Its head branch is not ahead of origin — what is on the remote is what will merge.
-5. `mergeable` is not `CONFLICTING`.
+5. `mergeable` is not `CONFLICTING`. A `mergeStateStatus` of `BEHIND` stops the merge only when a rule of `main` asks
+   for a branch that is up to date. In this repository each board commit then puts the branch behind again: tell the
+   operator, who can turn that rule off.
 6. The PR's head SHA equals the branch tip on origin. A merge takes the head it was last updated
    against; anything pushed after that is left behind.
 
@@ -198,17 +203,17 @@ refuse a gated merge. Run the verification below as a separate call.
 
 ```bash
 gh api repos/<owner/name>/pulls/<n> --jq '"merged=\(.merged) head=\(.head.sha[0:8]) mergeCommit=\(.merge_commit_sha[0:8])"'
-git -C ../<folder> fetch origin
-git -C ../<folder> log --oneline origin/main..origin/<headRef>
+git -C <checkout> fetch origin
+git -C <checkout> log --oneline origin/main..origin/<headRef>
 ```
 
 The last command must be empty. Anything it lists was left behind by the merge and goes into the
 next batch immediately.
 
 After a verified merge: update local `main` of `<repository>`
-(`git -C ../<folder> pull --ff-only origin main`), then list the branch's worktree, its local branch
+(`git -C <checkout> pull --ff-only origin main`), then list the branch's worktree, its local branch
 and its origin branch for the operator in Part 7 as one fenced `!` command, each part with its
-`-C <folder>`; the removal of
+`-C <checkout>`; the removal of
 all three is the operator's, and none of them blocks anything.
 
 **Then look at the other open PRs, and leave them alone unless they need a rebase.** A rebase restarts
@@ -216,15 +221,15 @@ every run of the branch, and its deploy where the repository deploys branches. F
 the same repository, in the order they will merge:
 
 1. Read `mergeable` again and intersect its changed files with the merged PR's
-   (`git -C ../<folder> diff --name-only origin/main~1..origin/main` against
-   `git -C ../<folder> diff --name-only origin/main...origin/<headRef>`). Empty intersection and not
+   (`git -C <checkout> diff --name-only <merge commit>^1..<merge commit>` against
+   `git -C <checkout> diff --name-only origin/main...origin/<headRef>`). Empty intersection and not
    `CONFLICTING`: it merges as it stands on its next turn, no rebase. Record `left as is` in Part 6.
 2. File intersection misses a gate that the merged PR made stricter, because a stricter gate reaches every
-   file. Check the diff of `origin/main~1 origin/main` for a new or changed CI step (lint, format, test) and
+   file. Check the diff of `<merge commit>^1 <merge commit>` for a new or changed CI step (lint, format, test) and
    for a raised coverage threshold. For each gate that changed, and each remaining candidate, build a
    scratch worktree on the candidate's head merged with the new `main`, then run the gate's command in it.
    ```bash
-   git -C ../<folder> worktree add --detach <tmp> origin/<headRef>
+   git -C <checkout> worktree add --detach <tmp> origin/<headRef>
    git -C <tmp> merge --no-edit origin/main
    ```
    Run the gate's command with `<tmp>` as the working directory. A red result: report `gate <name> red on
@@ -232,7 +237,7 @@ the same repository, in the order they will merge:
    skill. Put `<tmp>` under the session's scratchpad, as an absolute path. Its removal is the operator's, so
    list it in Part 7's removal block.
 3. Conflicting, or overlapping files: rebase locally first. In its worktree (or a fresh one from
-   `git -C ../<folder> worktree add <absolute path> <headRef>`),
+   `git -C <checkout> worktree add <absolute path> <headRef>`),
    `git -C <worktree> fetch origin && git -C <worktree> rebase origin/main`, then run the change's blast
    radius there. A conflict aborts the rebase (`git -C <worktree> rebase --abort`) and is reported in Part 7 as
    work for a sub-agent; never resolve it inside this skill.

@@ -37,12 +37,12 @@ After a compaction:
 
 ## 2. Check each item
 
-Name the evidence for each item. The file's own words are not evidence. `<folder>` and `<owner/name>` are the names in `repositories.toml`.
+Name the evidence for each item. The file's own words are not evidence. `<checkout>` is `.` for this repository and `../<folder>` for one beside it, and `<owner/name>` is its `github`, by `repositories.toml`.
 
 | Section | Item | Evidence |
 |---|---|---|
 | 1. Running | A command, Monitor, sub-agent or wakeup | It ended with the old process. Read its log. When it finished, take the result. Otherwise start it again with its command, if still wanted |
-| 2. Batches | A branch | The report's line for it; `git -C ../<folder> log --oneline -1 <branch>` against the tip in the file |
+| 2. Batches | A branch | The report's line for it; `git -C <checkout> log --oneline -1 <branch>` against the tip in the file |
 | 2. Batches | A pull request or a run | `gh pr view <n> -R <owner/name> --json state,mergeStateStatus`; `gh run view <id> -R <owner/name> --json status,conclusion` |
 | 2. Batches | A wave set | The plan's Status and wave state lines |
 | 3. Operator steps | A step | Its row on `NEXT.md`, and a sign in the repository that it is done |
@@ -62,7 +62,7 @@ Each item is **current** (leave it), **stale** (remove it) or **corrected** (rew
 
 1. Delete from the file each part taken over and each stale item. Rewrite each corrected item. An empty section keeps its heading.
 2. When the file is in git, commit it with a message that lists the three groups, and push (`git push origin main # this repository`).
-3. For a `NEXT.md` row whose state changed, write it back, run `bin/in supervisor npm test`, commit and push.
+3. For a `NEXT.md` row whose state changed, write it back, run `node --test test/kit/next-shape.test.mjs`, commit and push.
 
 ## Output
 

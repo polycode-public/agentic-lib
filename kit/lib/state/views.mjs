@@ -33,7 +33,7 @@ const branchLine = ({ name, sha, date, ahead, state }) =>
 
 export function repositoriesView({ repositories }, now) {
   return Object.entries(repositories).flatMap(([name, { folder, github, fetch, worktrees, branches, pulls, runs, issues }]) => [
-    `## ${name}: git -C ../${folder}, gh -R ${github}`,
+    `## ${name}: git -C ${name === "supervisor" ? "." : `../${folder}`}, gh -R ${github}`,
     ...linesOf(fetch, "origin was not fetched, so the branches can be old", () => [], now),
     ...linesOf(worktrees, "the worktrees were not read", worktreeLines, now),
     ...linesOf(branches, "the branches were not read", (value) => value.map(branchLine), now),

@@ -1,6 +1,6 @@
 ---
 name: new-cloud-session
-description: Lease a work repository of one product (<workers>-<codename>) from its pool, or create the next one with Actions off, re-sync it from origin/main, put the worker's kit on it, and start or link a Claude Code cloud session on it. Holds the relay and credentials commands too. Invoke as /new-cloud-session --repo <repository> [codename] [--base <branch>], or when the operator asks for a new cloud session, a cloud worker, or another web Claude to hand tasks to.
+description: Lease a work repository (<workers>-<codename>) from the pool of this repository or of a product beside it, or create the next one with Actions off, re-sync it from origin/main, put the worker's kit on it, and start or link a Claude Code cloud session on it. Holds the relay and credentials commands too. Invoke as /new-cloud-session --repo <repository> [codename] [--base <branch>], or when the operator asks for a new cloud session, a cloud worker, or another web Claude to hand tasks to.
 ---
 
 <!-- SPDX-License-Identifier: MIT -->
@@ -8,9 +8,10 @@ description: Lease a work repository of one product (<workers>-<codename>) from 
 
 # new-cloud-session
 
-A worker is a cloud session on a private copy of one product. It works by `worker/WORKER.md`, the first file of the worker's
-kit. The loop that keeps the workers busy is the `collab-loop` skill. Every repository of `repositories.toml` with a `workers`
-line has a pool, so a worker can build for any product.
+A worker is a cloud session on a private copy of one repository, which this skill calls the product. It works by `worker/WORKER.md`, the
+first file of the worker's kit. The loop that keeps the workers busy is the `collab-loop` skill. Every repository of `repositories.toml`
+with a `workers` line has a pool. A repository that stands alone is its own product: its table is `[supervisor]`, and each command takes
+`--repo supervisor`.
 
 ## Run
 
@@ -19,7 +20,7 @@ bash .claude/skills/new-cloud-session/new-cloud-session.sh --repo <repository> -
 bash .claude/skills/new-cloud-session/new-cloud-session.sh --repo <repository> [codename] [--base <branch>]
 ```
 
-Run it from the root of this repository or of a worktree of it. `--repo` takes the short name of a product and has no default.
+Run it from the root of this repository or of a worktree of it. `--repo` takes a short name of `repositories.toml` and has no default.
 `--dry-run` runs each read and prints each write. Show the operator the output in full. `--base` names a local branch of the
 product's checkout; `PRODUCT_CHECKOUT=<folder>` names another checkout for one command. The other forms:
 
@@ -37,7 +38,7 @@ product's checkout; `PRODUCT_CHECKOUT=<folder>` names another checkout for one c
 
 ## The first pool
 
-1. Give the product its workers in `repositories.toml`. The value ends with `-cloud`, because a worker knows its own repository by
+1. Give the product its workers in its table of `repositories.toml`, which is `[supervisor]` for a repository that stands alone. The value ends with `-cloud`, because a worker knows its own repository by
    that word. `worker_setup` lists the paths that a worker reads once:
 
    ```toml
@@ -77,9 +78,12 @@ name. A rejected push stops the script with the lease held, and prints the relea
 
 Then it puts the kit on `collab`: `WORKER.md`, `environment-setup.sh`, the coordinator's public key when there is one, and `never-wait.mjs`, the
 hook that denies each question and permission prompt of a worker. `environment-setup.sh` holds a copy of the hook and installs it
-before the session starts. A `ready: <codename>, no hook` reply means that the environment has an older script. A product
-holds nothing of the workers, so a change of the kit is one commit here, then `kit <codename>` for each leased worker. A worker
-compares the kit's commit before each task and reads the file again when it moved.
+before the session starts. A `ready: <codename>, no hook` reply means that the environment has an older script. A worker reads the kit from
+`collab` alone, so a change of the kit is one commit here, then `kit <codename>` for each leased worker. A worker compares the kit's
+commit before each task and reads the file again when it moved.
+
+**What a worker of this repository has.** Its clone holds all that git holds here: the board, the plans, the skills, `CLAUDE.md` and a copy of
+`worker/`, each as it was at the branch that the worker builds on. `WORKER.md` says which of them it leaves alone.
 
 ## The cloud environment
 
@@ -104,12 +108,14 @@ starts the session by the first method that applies:
 | b. The `https://claude.ai/code/new` link | no terminal, which is the case under the Bash tool | The link fills in the message, the repository and the branch. The operator checks the environment and the model, and presses send. |
 | c. The steps | always printed | The same by hand. |
 
-- The first message tells the session to read `WORKER.md` from `collab`. It is plain words, because the product has no skill for it.
+- The first message tells the session to read `WORKER.md` from `collab`. It is plain words, because a product beside this repository has no
+  skill for it.
 - The script passes the model, the effort and the mode on the command line, because a start without them takes the coordinator's
   own. `--dry-run` prints them. `CLOUD_WORKER_MODEL` and `CLOUD_WORKER_EFFORT` change the first two. Methods b
   and c set no model: choose it in the form before sending.
-- The session's name is `<repository> <codename>`, and the coordinator finds it by that name. After method b or c, type
-  `/rename <repository> <codename>` in the session.
+- The session's name is `<repository> <codename>`, and the coordinator finds it by that name. For `supervisor` the first word is the `folder`
+  of this repository, because each repository that stands alone has that short name. After method b or c, type the `/rename` line that
+  the script prints in the session.
 - A cloud session reads the hooks and the `deny` and `ask` rules of its clone's `.claude/settings.json`, and ignores its `allow` rules.
 - A `SendMessage` of `/model ...` does not switch a running worker: it arrives as text. The operator types it in the session.
 

@@ -9,7 +9,8 @@
 #   collab-loop.sh --repo <repository> sync <codename> [<base>]  push origin/main and the base to the work repository, fast-forward only
 #   collab-loop.sh --repo <repository> fetch <codename> <row>    fetch claude/<codename>-<row> into refs/remotes/cloud-<codename>/
 #   collab-loop.sh load                                          the laptop's load, thermal limit and free memory, one line
-#   <repository> is a short name of repositories.toml that has `workers`. The checkout is the one beside this repository.
+#   <repository> is a short name of repositories.toml that has `workers`. The checkout is this one for
+#   `supervisor`, and one beside it for another.
 #
 # Bash 3.2 (macOS): no associative arrays. Reads only, except sync and fetch, which write no remote config.
 
@@ -103,5 +104,5 @@ case ${1:-} in
   sync) shift; cmd_sync "$@" ;;
   fetch) shift; cmd_fetch "$@" ;;
   load) shift; cmd_load "$@" ;;
-  *) sed -n '8,12p' "${BASH_SOURCE[0]}" | sed 's/^# *//' >&2; exit 2 ;;
+  *) sed -n '8,13p' "${BASH_SOURCE[0]}" | sed 's/^# *//' >&2; exit 2 ;;
 esac

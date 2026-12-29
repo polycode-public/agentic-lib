@@ -7,7 +7,7 @@
 //   bin/in app npm test
 //   bin/in site ./mvnw clean verify
 //
-// It refuses git and gh. They name their repository themselves (`git -C <folder>`, `gh ... -R <owner/name>`),
+// It refuses git and gh. They name their repository themselves (`git -C <folder>`, or `git` alone for this one, and `gh ... -R <owner/name>`),
 // so that the permission rules and the push guard read the whole command.
 
 // The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.

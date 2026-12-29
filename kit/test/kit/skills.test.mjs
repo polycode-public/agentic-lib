@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Polycode Limited
 
-// A session starts here, and its commands act on other repositories. From the wrong folder a command such
-// as `gh pr list` answers "none" with no error. So each command that a skill prints names its repository.
+// With products, a session starts here, and its commands act on other repositories. From the wrong folder a command such
+// as `gh pr list` answers "none" with no error. So each command that a skill prints names its repository. In a repository
+// that stands alone there is no wrong folder, and the rule does not hold.
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -16,9 +17,12 @@ const own = readRepositories();
 const repositories = Object.values(own);
 const OWN = /^(bin|lib|test|import|\.claude|sessions|plans)\//;
 
-// In a repository that stands alone a command of its own skills needs no name, so only the skills of the kit are read.
+// The skills of these sets act on each repository of the list. Those of the other parts act on the repository where they are
+// laid, so their commands need no name. With no pin this is the package itself, whose skills go to repositories of both forms.
 const PIN = join(HERE, ".agentic-lib/kit.json");
-const laid = existsSync(PIN) && isAlone(own) ? JSON.parse(readFileSync(PIN, "utf8")).files : null;
+const pinned = existsSync(PIN) ? JSON.parse(readFileSync(PIN, "utf8")).files : null;
+const FOR_EACH = ["kit", "board-page", "cloud-workers", "estate", "security", "tick"];
+export const mustName = (file, { files, alone }) => !files || (!alone && (!files[file] || FOR_EACH.includes(files[file].set)));
 
 // The commands of a document: each line of a fenced block, and each piece of inline code.
 export function commandsOf(markdown) {
@@ -39,7 +43,9 @@ export function commandsOf(markdown) {
 }
 
 // What is wrong with one command, or null. "# this repository" at its end marks a git command that is for this one.
-export function problemOf(text) {
+// Inline code that is a path alone is the name of a file.
+export function problemOf(text, { fenced = true } = {}) {
+  if (!fenced && !/\s/.test(text) && !text.startsWith("./")) return null;
   for (const part of text.replace(/\\$/, "").split(/&&|\|\||;|\||\$\(|(?<=\s)`/)) {
     const words = part.trim().replace(/^(\w+=\S*\s+)+/, "");
     if (/^gh (pr|run|issue|workflow|secret|variable|release|label|ruleset|cache)\s+\S/.test(words) && !/\s(-R|--repo)[ =]/.test(text)) {
@@ -64,12 +70,13 @@ export function problemOf(text) {
 const documents = (existsSync(SKILLS) ? readdirSync(SKILLS, { recursive: true }) : [])
   .filter((file) => file.endsWith(".md"))
   .map((file) => join(".claude/skills", file))
-  .filter((file) => !laid || laid[file]);
+  // In a repository that stands alone, a skill of its own can name what it wants.
+  .filter((file) => !pinned || !isAlone(own) || pinned[file]);
 
 for (const document of documents) {
-  test(`${document}: each command names its repository`, () => {
+  test(`${document}: each command names its repository`, { skip: !mustName(document, { files: pinned, alone: isAlone(own) }) && "its commands act on this repository" }, () => {
     const problems = commandsOf(readFileSync(join(HERE, document), "utf8"))
-      .map(({ line, text }) => ({ line, text, problem: problemOf(text) }))
+      .map(({ line, text, fenced }) => ({ line, text, problem: problemOf(text, { fenced }) }))
       .filter(({ problem }) => problem);
     assert.deepEqual(problems.map(({ line, text, problem }) => `${document}:${line} ${problem}: ${text.slice(0, 90)}`), []);
   });
@@ -89,6 +96,14 @@ for (const document of documents) {
     assert.deepEqual(unknown, []);
   });
 }
+
+// A path `../<folder>` is wrong for this repository, because its checkout can have any name.
+const NEUTRAL = ["kit", "cloud-workers", "tick"];
+test("a command of a skill names a checkout in one form, for this repository and for one beside it", () => {
+  const own = documents.filter((file) => !pinned || NEUTRAL.includes(pinned[file]?.set));
+  const wrong = own.flatMap((file) => commandsOf(readFileSync(join(HERE, file), "utf8")).filter(({ text }) => /\.\.\/<[a-z ]+>./.test(text)).map(({ line, text }) => `${file}:${line} ${text.slice(0, 90)}`));
+  assert.deepEqual(wrong, []);
+});
 
 test("every skill folder has its SKILL.md", () => {
   for (const { name } of (existsSync(SKILLS) ? readdirSync(SKILLS, { withFileTypes: true }) : []).filter((entry) => entry.isDirectory())) {
@@ -114,6 +129,19 @@ test("the check finds a command with no repository, and passes one that names it
     "npm",
   ];
   for (const command of right) assert.equal(problemOf(command), null, command);
+});
+
+test("a file that inline code names is no command, and a line of a block is one", () => {
+  const problems = commandsOf("See `infra/lib/x.mjs`, and run `infra/x.sh --all`.\n\n```bash\ninfra/x.sh\n```\n").map(({ text, fenced }) => Boolean(problemOf(text, { fenced })));
+  assert.deepEqual(problems, [false, true, true]);
+});
+
+test("a skill must name a repository in the package and beside products, and not in a repository that stands alone", () => {
+  const files = { kit: { set: "kit" }, tests: { set: "behaviour" }, tick: { set: "tick" } };
+  const of = (world) => ["kit", "tick", "tests", "own"].map((file) => mustName(file, world));
+  assert.deepEqual(of({ files: null, alone: true }), [true, true, true, true]);
+  assert.deepEqual(of({ files, alone: true }), [false, false, false, false]);
+  assert.deepEqual(of({ files, alone: false }), [true, true, false, true]);
 });
 
 test("the check reads inline code that goes over a line end", () => {

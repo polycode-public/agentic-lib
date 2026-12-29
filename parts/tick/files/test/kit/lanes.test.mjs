@@ -23,6 +23,7 @@ test("a set goes from its approval to its merge, and each command can run twice"
   for (const task of ["AB1", "AB2"]) assert.equal(world.lane("start", "heron", task).status, 0);
   assert.match(world.lane("start", "heron", "AB1").text, /was on main before/);
   assert.equal(sh(world.origins.factory, "show", "main:tasks/heron-ab1.md"), brief("AB1").trim());
+  assert.match(sh(world.origins.factory, "log", "-1", "--format=%B", "main"), /^\[skip ci\]$/m, "a task file starts a worker and no workflow");
 
   const first = world.lane("claim").text;
   assert.match(first, /^folder: .*\/shop\nbranch: claude\/heron-ab1\n\ntask: AB1\n/);

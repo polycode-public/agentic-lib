@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Polycode Limited
 
-// The hook that reads each push, in a workspace of its own: a supervisor with two repositories beside it.
+// The hook that reads each push, in a workspace of its own: a supervisor with two repositories beside it, and a repository
+// that stands alone.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -22,7 +23,10 @@ const git = (folder, ...args) =>
 const HOOK = ".claude/hooks/guard-push.mjs";
 const options = { skip: !existsSync(join(HERE, HOOK)) && `there is no ${HOOK}` };
 const supervisor = join(workspace, "factory");
-for (const file of [HOOK, "lib/repositories.mjs"]) if (existsSync(join(HERE, file))) cpSync(join(HERE, file), join(supervisor, file));
+// Its folder has another name than its table says, as a clone can have.
+const alone = join(workspace, "clone");
+for (const place of [supervisor, alone]) for (const file of [HOOK, "lib/repositories.mjs"]) if (existsSync(join(HERE, file))) cpSync(join(HERE, file), join(place, file));
+writeFileSync(join(alone, "repositories.toml"), '[supervisor]\nfolder = "alone"\ngithub = "org/alone"\ndirect_to_main = "docs"\n');
 writeFileSync(
   join(supervisor, "repositories.toml"),
   '[supervisor]\nfolder = "factory"\ngithub = "org/factory"\ndirect_to_main = "all"\n\n[app]\nfolder = "app"\ngithub = "org/app"\ndirect_to_main = "docs"\n\n[site]\nfolder = "site"\ngithub = "org/site"\ndirect_to_main = "docs"\n',
@@ -46,14 +50,15 @@ repository("app", "src/code.js");
 repository("site", "docs/page.md");
 repository("worktrees-app/ops-x", "src/code.js");
 
-function guard(command, cwd = supervisor) {
-  const { status, stdout, stderr } = spawnSync(process.execPath, [join(supervisor, HOOK)], {
+function answer(command, cwd = supervisor, home = supervisor) {
+  const { status, stdout, stderr } = spawnSync(process.execPath, [join(home, HOOK)], {
     input: JSON.stringify({ tool_input: { command }, cwd }),
     encoding: "utf8",
   });
   assert.equal(status, 0, stderr);
-  return stdout ? JSON.parse(stdout).hookSpecificOutput.permissionDecision : "none";
+  return stdout ? JSON.parse(stdout).hookSpecificOutput : { permissionDecision: "none" };
 }
+const guard = (...args) => answer(...args).permissionDecision;
 
 const APP = "../app";
 const SITE = "../site";
@@ -110,4 +115,32 @@ for (const [name, command] of Object.entries(untouched)) {
 test("reads the folder of the call when the command names none", options, () => {
   assert.equal(guard("git push origin main", join(workspace, "app")), "deny");
   assert.equal(guard("git push origin main", join(workspace, "site")), "allow");
+});
+
+test("reads the commit that a push puts on main, and not the one that is checked out", options, () => {
+  const site = join(workspace, "site");
+  git(site, "switch", "-q", "-c", "claude/x");
+  writeFileSync(join(site, "code.js"), "x");
+  git(site, "add", "code.js");
+  git(site, "commit", "-q", "-m", "code");
+  assert.equal(guard("git -C ../site push origin main"), "allow", "main has a document alone, and the branch has code");
+  git(site, "switch", "-q", "main");
+  assert.equal(guard("git -C ../site push origin claude/x:main"), "deny");
+  assert.equal(guard("git -C ../site push origin main claude/x:refs/heads/main"), "deny");
+});
+
+test("in a repository that stands alone, the board and the measures go to main, and code and the facts do not", options, () => {
+  const cases = { "NEXT.md": "allow", "measures/daily.jsonl": "allow", "measures/documents-checked.tsv": "allow", ".claude/skills/new-cloud-session/pool-supervisor.txt": "allow", "src/code.js": "deny", "facts.toml": "deny" };
+  repository("clone", "README.md");
+  for (const [file, expected] of Object.entries(cases)) {
+    git(alone, "reset", "-q", "--hard", "origin/main");
+    mkdirSync(dirname(join(alone, file)), { recursive: true });
+    writeFileSync(join(alone, file), "changed");
+    git(alone, "add", "-f", file);
+    git(alone, "commit", "-q", "-m", file);
+    for (const command of ["git push origin main", "git push origin main # this repository", "git -C . push origin HEAD:main"]) assert.equal(guard(command, alone, alone), expected, `${file}: ${command}`);
+    assert.equal(guard("git push -u origin claude/x", alone, alone), "none");
+  }
+  git(alone, "update-ref", "-d", "refs/remotes/origin/main");
+  assert.match(answer("git push origin main", alone, alone).permissionDecisionReason, /Run git fetch origin main first/);
 });

@@ -53,13 +53,15 @@ printf '%s' "$SESSION_ID" | shasum -a 256 | cut -d' ' -f1 | xxd -r -p | base64 |
 Tee each command to a scratchpad file before you filter it. A figure counts every repository of `repositories.toml` unless the text names one.
 
 ```bash
-awk -F'"' '/^folder = /{folder=$2} /^github = /{print folder, $2}' repositories.toml | while read -r folder github; do
-  echo "## $folder"
-  git -C "../$folder" log --since="<session start ISO>" --format='%h' --grep="<session id>" --no-merges | wc -l
+awk -F'"' '/^\[/{own=($0=="[supervisor]")} /^folder = /{checkout=own ? "." : "../"$2} /^github = /{print checkout, $2}' repositories.toml | while read -r checkout github; do
+  echo "## $github"
+  git -C "$checkout" log --since="<session start ISO>" --format='%h' --grep="<session id>" --no-merges | wc -l
   gh pr list -R "$github" --state merged --search "<session id>" --json number,title,mergedAt || echo "UNKNOWN: the pull requests were not read"
 done
-git -C ../<folder> diff --shortstat <main at session start>..<main now>
+git -C <checkout> diff --shortstat <main at session start>..<main now>
 ```
+
+`<checkout>` is `.` for this repository and `../<folder>` for one beside it, as the first line of the block makes it.
 
 - **Output:** commits, pull requests and hand-written lines. Count report documents and generated files apart. Board tasks closed are the removed rows in `git log -p --since=<start> -- NEXT.md # this repository`.
 - **Elapsed:** from the first agent dispatch to the live deploy or the last merge. A wave set has `hoursToProd`.

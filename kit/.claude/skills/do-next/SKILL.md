@@ -16,16 +16,20 @@ Plans are `PLAN_*.md` and wave sets are `WAVE_SET_*.md`, at the root of this rep
 
 ## The repository of a batch
 
-The session starts in the supervisor repository. A row names its repository in its `**Repository**` field. A batch is for one repository, `<repository>`. Its folder, GitHub name, check and deploy are in `repositories.toml`. Rows of two repositories are two batches, each with its own branch, worktrees, gate and pull request. In the forms below, `<folder>` and `<owner/name>` are its `folder` and `github`, and `app` is an example of a short name.
+The session starts at the root of this repository. A row names the repository of its change in its `**Repository**` field, by the short name of `repositories.toml`: `supervisor` is this one, and each other name is a folder beside it. In a repository that stands alone, each row says `supervisor`. A batch is for one repository, `<repository>`. Rows of two repositories are two batches, each with its own branch, worktrees, gate and pull request.
 
-A command names its repository:
+A command names its repository, and has the same form for this one and for one beside it:
+
+- `<checkout>` is `.` for `supervisor`, and `../<folder>` for another repository, with its `folder`.
+- `<owner/name>` is its `github`, and `<check>` its `check`. `app` is an example of a short name.
 
 | Command | Form |
 |---|---|
-| git in the main checkout | `git -C ../<folder> <command>` |
+| git in the main checkout | `git -C <checkout> <command>` |
 | git in a worktree | `git -C <worktree> <command>` |
 | gh | `gh <command> -R <owner/name>` |
 | A script, in the main checkout | `bin/in app <command>` |
+| The check, in a worktree | `(cd <worktree> && <check>)` |
 | An npm script, in a worktree | `bin/in app npm --prefix <worktree> run <script>` |
 | Maven, in a worktree | `bin/in app ./mvnw -f <worktree>/pom.xml <goal>` |
 | Python, in a worktree | `bin/in app uv run --directory <worktree> pytest` |
@@ -62,7 +66,7 @@ The batch branch is `claude/<codename>-<theme>`, from `origin/main` of `<reposit
 bin/worktree-add <repository> <codename>-<theme>
 ```
 
-The worktree is `../worktrees-<folder>/<codename>-<theme>`. Each sub-agent worktree branches from the batch branch, so that each wave builds on the last one. A worktree for an analysis or review agent branches from `origin/main` after a fetch, and the brief names that commit. You edit `NEXT.md` on `main` of this repository.
+It prints the path of the worktree. Each sub-agent worktree branches from the batch branch, so that each wave builds on the last one. A worktree for an analysis or review agent branches from `origin/main` after a fetch, and the brief names that commit.
 
 ### Naming the batch
 
@@ -71,9 +75,9 @@ The code names of batches and wave sets are in `.claude/skills/do-next/code-name
 The same names serve every repository. This finds the next one, from the root of this repository:
 
 ```bash
-folders() { awk -F'"' '/^folder = /{print $2}' repositories.toml; }
-used=$({ folders | while read -r f; do git -C "../$f" for-each-ref --format='%(committerdate:unix) %(refname:short) %(subject)' refs/heads refs/remotes/origin; done | sort -rn
-    folders | while read -r f; do git -C "../$f" log origin/main --merges --format='%ct %s' -n 400; done | sort -rn; } \
+checkouts() { awk -F'"' '/^\[/{own=($0=="[supervisor]")} /^folder = /{print own ? "." : "../"$2}' repositories.toml; }
+used=$({ checkouts | while read -r c; do git -C "$c" for-each-ref --format='%(committerdate:unix) %(refname:short) %(subject)' refs/heads refs/remotes/origin; done | sort -rn
+    checkouts | while read -r c; do git -C "$c" log origin/main --merges --format='%ct %s' -n 400; done | sort -rn; } \
   | grep -oE 'claude/[a-z]+-' | sed -e 's#claude/##' -e 's/-$//')
 names=$(grep -v '^#' .claude/skills/do-next/code-names.txt)
 last=$(printf '%s\n' "$used" | grep -xF "$names" | head -1)
@@ -82,7 +86,19 @@ printf '%s\n' "$names" | awk -v last="$last" 'NR==1{first=$0} hit{print; done=1;
 
 With no match, it prints the first name.
 
-**`NEXT.md` never travels on a batch branch.** The board is on `main` of this repository. When a merge brings a repository's own `NEXT.md` onto the batch, restore it to the branch point in the same commit.
+### The board stays on `main`
+
+`NEXT.md`, the plans and the wave sets of this repository change on its `main` alone, in the main checkout, and each change is pushed at once. This holds also while a batch of this repository is open. The batch branch then has the copy of its branch point, which nobody edits, so the merge keeps the one of `main`. A sub-agent reads its brief and not that copy. Before each push of a batch, this must print nothing. For a batch of another repository, name `NEXT.md` alone.
+
+```bash
+git -C <batch worktree> diff --name-only origin/main...HEAD -- NEXT.md 'PLAN_*.md' 'WAVE_SET_*.md'
+```
+
+Put a file that it prints back to the branch point, and commit:
+
+```bash
+git -C <batch worktree> restore --staged --worktree --source="$(git -C <batch worktree> merge-base origin/main HEAD)" -- <file>
+```
 
 ## Wave-set mode
 
@@ -138,9 +154,9 @@ Merge each workstream when its notification arrives.
 - `git -C <batch worktree> merge --squash <agent-branch>`, then one commit that names the item. Fold the agent's fixing commits into the task, and keep the body that explains why.
 - To rebuild a batch whose fixes landed after their tasks, make a new branch from the base. Cherry-pick each task's commits with `-n`, commit once for each task, then move the batch branch. Interactive rebase is denied.
 - Run the change's blast radius on the merged tree.
-- Update `NEXT.md` in the same turn, and name the repository's commit in the board's commit. Remove a row only when its checks pass. A defect that the agent found is the remainder of that item. Say so when it is separate work.
-- Prove that the content landed: `git -C ../<folder> diff <agent-branch> <batch> -- <its files>` is empty.
-- Then print the removal for the operator, in a fenced block with the `!` prefix, with `git -C <folder> worktree remove --force --force <path>` joined by `;`. Nothing waits on it.
+- Update `NEXT.md` in the same turn. The row stays under `## In flight` with its batch branch until the merge ("Merging the pull request"). A defect that the agent found is the remainder of that item. Say so when it is separate work.
+- Prove that the content landed: `git -C <checkout> diff <agent-branch> <batch> -- <its files>` is empty.
+- Then print the removal for the operator, in a fenced block with the `!` prefix, with `git -C <checkout> worktree remove --force --force <path>` joined by `;`. Nothing waits on it.
 
 **An edit of `NEXT.md` can lose rows.** Split on the row boundary, filter by row label and join again. Never replace the text between two markers without a check that they are adjacent. Count the rows before and after with `grep -c '^- \[ \] \*\*' NEXT.md`: the difference is the rows that you added less those that you removed.
 
@@ -148,7 +164,9 @@ Merge each workstream when its notification arrives.
 
 **Push once for each wave.** Check that each deploy workflow for the branch has finished, by its runs. Never push into a running deploy. When a dispatched run already covers the head, cancel the run that the push starts, in its first minute.
 
-Before the first push of a batch, run the check and every gate of the repository on a clean worktree of the batch branch, in the background. Fix every failure first.
+Before the first push of a batch, run the check and every gate of the repository on a clean worktree of the batch branch, in the background. Fix every failure first. Then run the proof of "The board stays on `main`".
+
+A push of the board is no push of the batch. It goes to `main` of this repository, and needs no gate but its own (`node --test test/kit/next-shape.test.mjs`).
 
 Open the pull request as soon as the branch runs. Its description says what each item turned out to be, including a wrong premise.
 
@@ -165,6 +183,12 @@ Check what changed outside the repository: a registry, another repository's `mai
 ## Merging the pull request
 
 Merge with `--merge`, never squash, through `/auto-merge <repository>`. First compare the head of the pull request with the branch tip: a merge takes the pushed head only. Put an orphaned commit into a new branch off the batch branch, with its own pull request.
+
+**Then close the rows,** on `main` of this repository, in the same turn:
+
+1. Bring `main` here up to date: `git pull --ff-only origin main # this repository`.
+2. Delete the row of each task whose proof holds, and mark the task done in its plan. A row whose proof waits for a deploy stays until the proof.
+3. Commit, with the merge commit in the message, and push: `git push origin main # this repository`.
 
 ## What not to do
 

@@ -10,7 +10,7 @@ description: A mode that slows new work and settles what is in flight, with the 
 
 Cool-down is a mode. It stays on until the operator lifts it in their own words. It changes which work is allowed. It is for a batch that adds rows faster than it lands them, with failing workflows and a board that is no longer true.
 
-The mode covers every repository that has work in flight. The marker, `PARKED.md`, the plans and the board are in this repository. Branches, worktrees and pull requests are in the repositories of `repositories.toml`. Each command names its repository.
+The mode covers every repository that has work in flight. The marker, `PARKED.md`, the plans and the board are in this repository. Branches, worktrees and pull requests are in the repositories of `repositories.toml`. Each command names its repository: `<checkout>` is `.` for this one and `../<folder>` for one beside it.
 
 Each rule has a **Waking** note. `/wake` reads them here.
 
@@ -49,7 +49,7 @@ Message each running agent: land the current piece, commit it, start nothing new
 
 **A green pull request stays open.** A merge starts a deploy, which is more work in flight. The one exception is a fix under rule 2.
 
-**Waking:** before any dispatch, check `git -C <worktree> status --short` in each worktree of each repository (`git -C ../<folder> worktree list`). Recover uncommitted work first. Never resume an agent whose worktree is gone: dispatch a fresh one with a brief from the board. Resume at the batch's normal width.
+**Waking:** before any dispatch, check `git -C <worktree> status --short` in each worktree of each repository (`git -C <checkout> worktree list`). Recover uncommitted work first. Never resume an agent whose worktree is gone: dispatch a fresh one with a brief from the board. Resume at the batch's normal width.
 
 ### 4. One branch at a time, proven locally before a push
 
@@ -64,7 +64,7 @@ Repeat until the branch is green. There is no cap on pushes.
 
 **Fix only what our commits broke.** A scheduled run that failed before this batch goes to `PARKED.md`, or to a row when it is a degradation. Check the workflow's history first.
 
-**A branch is settled only when nothing is committed after its last push:** `git -C ../<folder> log --oneline origin/<branch>..<branch>` prints nothing. A merge takes only what was pushed, with no warning. Check this before you tell the operator that a pull request is ready.
+**A branch is settled only when nothing is committed after its last push:** `git -C <checkout> log --oneline origin/<branch>..<branch>` prints nothing. A merge takes only what was pushed, with no warning. Check this before you tell the operator that a pull request is ready.
 
 **Waking:** the local proof rule stays. The one-branch rule lifts only when each branch open during cool-down is green or closed.
 

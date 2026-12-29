@@ -1,6 +1,6 @@
 ---
 name: collab-loop
-description: "Start or steer the /iterate delivery loop so that the cloud workers of every product do the compute, and the laptop only coordinates, lands and proves. Each tick rebuilds its state from git, so it is safe to run again after a compaction, a restart or mid-loop. Invoke as /collab-loop [<wave set name>], or when the operator says \"collab loop\", \"offload to the cloud sessions\" or \"keep the laptop light\"."
+description: "Start or steer the /iterate delivery loop so that the cloud workers of each repository do the compute, and the laptop only coordinates, lands and proves. Each tick rebuilds its state from git, so it is safe to run again after a compaction, a restart or mid-loop. Invoke as /collab-loop [<wave set name>], or when the operator says \"collab loop\", \"offload to the cloud sessions\" or \"keep the laptop light\"."
 ---
 
 <!-- SPDX-License-Identifier: MIT -->
@@ -16,8 +16,10 @@ Read both. This skill changes only where the work runs and how the loop survives
 
 In this skill `collab-loop.sh` is `.claude/skills/collab-loop/collab-loop.sh` and `new-cloud-session.sh` is
 `.claude/skills/new-cloud-session/new-cloud-session.sh`, both run from the root of this repository. Each command about a worker takes
-`--repo <repository>`, the short name of its product. The products do not depend on each other, so each has its own pool, wave branch and
-pull request, and one tick serves them all. In the git commands below, `<directory>` is the folder of the task's product.
+`--repo <repository>`, the short name of the repository that it builds, which this skill calls the product. A repository that stands alone is
+its own product, under the name `supervisor`. With several, the products do not depend on each other, so each has its own pool, wave branch and
+pull request, and one tick serves them all. In the git commands below, `<checkout>` is `.` for `supervisor` and `../<folder>` for a product
+beside this repository.
 
 Git is the channel, and the loop needs no other. Three parts of the kit add to it, and the text names each one where it matters:
 `relay` (a worker's message wakes the loop at once), `tick` (the lock and the commands of the board page) and `board-page` (the page).
@@ -34,7 +36,7 @@ Leave out each step of a part that is not here.
 | Signing a landing, `NEXT.md`, plans, pull requests, `/auto-merge` | laptop | the coordinator owns them; commits carry the operator's signature |
 | A read of AWS | a worker with `creds`, or the laptop | read-only, one hour |
 | An AWS write, a proof on a live site, Claude in Chrome, anything the operator signs in to | laptop | the operator's access |
-| A task in this repository | laptop, when it has no pool | `main` takes its files directly |
+| A task in this repository | a worker when `[supervisor]` has `workers`, and the laptop when it has none | a repository that stands alone has the pool, and a supervisor with products has little code of its own |
 | A local sub-agent | laptop, when no worker of the product is there | each one adds Node and browser processes |
 
 A task goes to the laptop only when its brief needs something in the laptop rows, or its product has no worker with a session. Say which.
@@ -67,7 +69,7 @@ bin/state workers --repo <repository> --base <batch-branch>
    <set>' NEXT.md`, then each row by its line number. Never read `NEXT.md` whole in the loop; a `/board` render still does. With none, the cycle is `/iterate`'s own, over the board's
    machine-only rows; `/wave-set` defines a set.
 2. `ListAgents`. A restarted worker keeps its old session's name, so send to the `[ref]` of the
-   newest live row of that name. A worker's session is named `<repository> <codename>`. A pool code name with no live peer has no session: print the
+   newest live row of that name. A worker's session is named `<repository> <codename>`, with the `folder` of this repository in place of `supervisor`. A pool code name with no live peer has no session: print the
    `/new-cloud-session --repo <repository> <codename> --base <batch>` command for the operator, who signs in to start
    it, and carry on with the workers there are.
 3. Run `bin/state workers --repo <repository>` for each pool in use. A worker whose `setup` is `needed` gets the setup task as the first
@@ -114,7 +116,7 @@ calls `ScheduleWakeup` (1200 to 1800 s) as the fallback. Without it the loop sta
    git -C <batch-worktree> reset -q -- .collab; git -C <batch-worktree> checkout -- .collab 2>/dev/null
    ```
    The commit uses this session's own trailers, never the worker's `Claude-Session`. Then the
-   content proof: `git -C ../<directory> diff <cloud-ref> <batch> -- <its files>` is empty. A `wip` tip is not
+   content proof: `git -C <checkout> diff <cloud-ref> <batch> -- <its files>` is empty. A `wip` tip is not
    landed. A `not-done` tip is read: give the cause to the next task, or move the row to the
    laptop when the cause is in the laptop column. When a `not-done` tip holds a question, answer it in
    that worker's next task, under a new task id, or ask the operator when the decision is theirs.
@@ -189,7 +191,7 @@ needs no landing between its rows.
 One worker holds the wave branch and nothing else. It builds no row.
 
 1. The coordinator pushes each `done` row to the integrator's repository under a wave name
-   (`git -C ../<directory> branch -f claude/<set>-<row> <fetched ref>`, then
+   (`git -C <checkout> branch -f claude/<set>-<row> <fetched ref>`, then
    `collab-loop.sh --repo <repository> sync <integrator> claude/<set>-<row>`) and appends one task to its queue: `task: integrate-<row>`, `base:` its own
    branch of the integration before it (the first one names the wave branch).
 2. For each row the integrator merges the row's branch onto its integration branch with one merge
@@ -201,7 +203,7 @@ One worker holds the wave branch and nothing else. It builds no row.
    the set as its own commit.
 5. **The laptop signs.** For each merge commit of the integrator's branch, in order, the
    coordinator reads the conflict notes, proves the row's content
-   (`git -C ../<directory> diff <row ref> <merge commit> -- <the row's own files>` is empty, or each difference is a
+   (`git -C <checkout> diff <row ref> <merge commit> -- <the row's own files>` is empty, or each difference is a
    named generated file), and makes the landing commit from that commit's tree, with
    this session's trailers and the row's why in its body:
    ```bash
@@ -241,8 +243,8 @@ The brief carries everything a local sub-agent's brief would: the evidence, the 
 licence-header rule, the comment and test-name rules, and that the worker never edits `NEXT.md`
 or a plan.
 
-The brief holds the whole text of the task, because the board and the plans are in this repository, and a worker has a clone of
-its product only. Put the row's own text and only the
+The brief holds the whole text of the task. A worker of a product beside this repository does not have the board or the plans. A worker of
+this repository has them as they were at its base, and never works from that copy. Put the row's own text and only the
 plan sections it cites in its brief, cut out with `sed -n '<start>,<end>p'`, or in one file per
 worker under `.collab/ref/` on its `collab` branch. Never send whole plans, reviews or `NEXT.md`. A task that needs AWS says "load AWS
 credentials", after `new-cloud-session.sh --repo <repository> creds <codename>` has pushed them.

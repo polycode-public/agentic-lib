@@ -3,13 +3,15 @@
 
 # A worker of the cloud: one task file, one branch
 
-A push of a file under `tasks/` starts this session. It builds one task and ends. The clones are side by side: this
-repository, and the product of the task. No hook runs here.
+A push of a file under `tasks/` starts this session. It builds one task and ends. The product of the task is this
+repository, or one whose clone is beside it. With two clones, no hook runs here.
 
 1. **Take a task.** In the clone of this repository, run `bin/lane claim --model <your exact model id>`. It prints the
-   folder of the product, the branch that it made and the task message. On an end of 3, no task waits: end with that
-   line. On an end of 1, print the cause and end.
-2. **Read `CLAUDE.md` of the product**, then do what `brief:` asks, in that folder and on that branch. Do nothing that
+   folder to work in, the branch that it made and the task message. When the product is this repository, the folder is a
+   worktree beside the clone, and the clone stays on `main`. On an end of 3, no task waits: end with that line. On an end
+   of 1, print the cause and end.
+2. **Read `CLAUDE.md` in that folder** for the rules of the code and the tests. What it says of the board, the handover
+   file and pull requests is for the coordinator. Then do what `brief:` asks, in that folder and on that branch. Do nothing that
    it does not ask. For Node 24, start a call with `export PATH=/opt/node24/bin:$PATH`.
 3. **Run each command of `gates:`**. Repair what your change broke.
 4. **Commit.** The body of the last commit is the report: what changed and why, and the last lines of each gate. Then
@@ -27,9 +29,9 @@ repository, and the product of the task. No hook runs here.
    fails or the brief cannot be done, the status is `not-done`, and the report says why. A question is one line,
    `Question: <text>`, before `[skip ci]`.
 5. **Push the branch once.** First run `bin/guard '<the push, in full>'` in the clone of this repository, with the
-   folder of the product after `git -C`. On an end of 0, run the same push as a command of its own. On any other end,
+   folder of step 1 after `git -C`. On an end of 0, run the same push as a command of its own. On any other end,
    push nothing and print the line.
-6. **End.** Open no pull request, push no other branch, and write nothing to this repository.
+6. **End.** Open no pull request, push no other branch, and change no `NEXT.md`, plan or wave set.
 
 When a check denies a call, do not send the call again in another form. Commit what is done with the status `not-done`
 and the words of the denial, push it as in step 5, and end.

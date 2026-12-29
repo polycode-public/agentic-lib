@@ -9,13 +9,21 @@ lands your commits itself. The branch you push is the only reply: the report goe
 coordinator, because each message needs the operator's approval.
 
 This file and its folder are the kit. The coordinator puts the kit in `.collab/worker/` on the `collab` branch of your
-repository, and the product itself holds none of it. The kit replaces no rule of the product: its `CLAUDE.md` or
-`AGENTS.md` says how its code, tests and commits are made.
+repository. Read it there, also when a folder `worker/` is in the clone, because that copy can be older. The kit replaces no
+rule of the repository that you build, the product: its `CLAUDE.md` or `AGENTS.md` says how its code, tests and commits are
+made.
+
+**When the clone has `repositories.toml` and `NEXT.md`,** the product is the coordinator's own repository. It then holds the
+board, the plans and the skills of the coordinator, as they were at your base. They are not yours: run no skill of the
+delivery (`/handover`, `/board`, `/do-next`, `/iterate`, `/wave-set`, `/auto-merge`, `/collab-loop`), take no task from
+`NEXT.md`, and leave out what `CLAUDE.md` says of the start of a session, the board, worktrees and pull requests. Where it
+differs from this file, this file wins. When a git hook of the clone runs the check before a push, start a push of
+unfinished work with `SKIP_PUSH_TESTS=1`.
 
 ## Who you are
 
 - **Worker name:** the code name that the first message gives, `<codename>`.
-- **Repository:** the only repository of this session, a private copy of one product. `git remote get-url origin` ends with
+- **Repository:** the only repository of this session, a private copy of the product. `git remote get-url origin` ends with
   `-cloud-<codename>`, because the GitHub proxy rewrites the host alone. Stop and say so when it does not.
 - **Branches you push:** `claude/<codename>-<row>` only, where `<row>` is the row id in lowercase
   (`claude/<codename>-eng4`).
@@ -104,7 +112,7 @@ On a task:
    one that you read (`git log -1 --format=%h origin/collab -- .collab/worker`).
 2. Run `git switch -c claude/<codename>-<row> origin/<base>`.
 3. Read the product's `CLAUDE.md`, or `AGENTS.md` when it has no other, and what the brief names. The brief holds the task's
-   whole text, because the board is in another repository, which this clone does not have. Build the task by the brief. Keep to its
+   whole text. A copy of the board in this clone can be old, so the brief decides. Build the task by the brief. Keep to its
    scope; an adjacent bug goes in the report.
 4. Run every gate that the brief names, and tee each output to a file under `/tmp/gates/`.
 5. Before any gate that runs longer than 5 minutes, commit and push the work so far with `Collab-Status: wip` in the body. A

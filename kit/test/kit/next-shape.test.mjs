@@ -3,13 +3,15 @@
 
 // NEXT.md carries five required headings in order, each occurring exactly once: In flight,
 // Machine-only, Machine-ask, Human-driven, Blocked. Every open row sits under one of those five. The
-// Discipline heading, which ends the board rows, comes after Blocked. With no NEXT.md there is nothing to check.
+// Discipline heading, which ends the board rows, comes after Blocked. Each row has a label of its own and names a
+// repository. With no NEXT.md there is nothing to check. The skills run this file alone after a change of the board.
 
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { HERE } from "../../lib/repositories.mjs";
+import { HERE, readRepositories } from "../../lib/repositories.mjs";
+import { parseBoard } from "../../lib/state/board.mjs";
 
 const NEXT = join(HERE, "NEXT.md");
 const REQUIRED = ["## In flight", "## Machine-only", "## Machine-ask", "## Human-driven", "## Blocked"];
@@ -36,6 +38,28 @@ export function shapeProblems(text) {
 
 test("NEXT.md has its five headings in order, with every open row under one of them", () => {
   if (existsSync(NEXT)) assert.deepEqual(shapeProblems(readFileSync(NEXT, "utf8")), []);
+});
+
+// Rows that a program cannot read, or that name no repository of the list.
+export function rowProblems(text, names) {
+  const { rows } = parseBoard(text);
+  const labels = rows.map(({ label }) => label);
+  return [
+    ...labels.filter((label, index) => labels.indexOf(label) !== index).map((label) => `${label} is on the board twice`),
+    ...rows.flatMap(({ label, repository }) => (repository ?? "").split(", ").filter((name) => !names.includes(name)).map((name) => `${label} names ${name ? `the repository ${name}, which is not in repositories.toml` : "no repository"}`)),
+  ];
+}
+
+test("each row of NEXT.md has a label of its own and names a repository of repositories.toml", () => {
+  if (existsSync(NEXT)) assert.deepEqual(rowProblems(readFileSync(NEXT, "utf8"), Object.keys(readRepositories())), []);
+});
+
+test("the check finds a row with no label, a label twice, and a repository that is not there or not named", () => {
+  const row = (label, repository) => `- [ ] **${label}. A task.** Text.${repository ? ` **Repository**: ${repository}.` : ""}\n`;
+  const problems = (...rows) => rowProblems(`## Machine-only\n${rows.join("")}`, ["supervisor", "app"]);
+  assert.deepEqual(problems(row("AB1", "supervisor"), row("AB2", "app, supervisor")), []);
+  assert.deepEqual(problems(row("AB1", "supervisor"), row("AB1", "shop"), row("AB2")), ["AB1 is on the board twice", "AB1 names the repository shop, which is not in repositories.toml", "AB2 names no repository"]);
+  assert.throws(() => problems("- [ ] a task\n"), /a row with no label/);
 });
 
 const board = [...REQUIRED.flatMap((heading, i) => [heading, `- [ ] **ROW${i}. A task.** Text.`]), END, "- A rule."];

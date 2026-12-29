@@ -79,14 +79,22 @@ environment_id() {
   esac
 }
 
+# The name of a worker's session: session_name app anvil. Each repository that stands alone has the short name
+# `supervisor`, so its folder is in the name of the session.
+session_name() {
+  local first=$1
+  [ "$1" != supervisor ] || first=$(repository_value supervisor folder) || return 1
+  echo "$first $2"
+}
+
 # Puts the command that starts a worker's session in the array WORKER_LAUNCH: worker_launch app anvil <model> <effort>.
 # Without the environment's id the CLI takes the person's own default, which can be another project's.
 worker_launch() {
-  local id
-  id=$(environment_id) || return 1
+  local id name
+  id=$(environment_id) && name=$(session_name "$1" "$2") || return 1
   WORKER_LAUNCH=(claude --model "$3" --effort "$4" --permission-mode auto)
   [ -z "$id" ] || WORKER_LAUNCH+=(--settings "{\"remote\":{\"defaultEnvironmentId\":\"$id\"}}")
-  WORKER_LAUNCH+=(--name "$1 $2" --cloud "$(worker_prompt "$2")")
+  WORKER_LAUNCH+=(--name "$name" --cloud "$(worker_prompt "$2")")
 }
 
 # Says what is wrong with the checkout that a pool is synced from, or nothing: product_problem app.

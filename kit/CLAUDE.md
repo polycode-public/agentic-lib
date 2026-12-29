@@ -20,6 +20,8 @@ Before you build anything new, read `.agentic-lib/INDEX.md`, which says what thi
 | `bin/in <repository> <command>` | Runs a command in the folder of a repository of `repositories.toml` |
 | `npm run test:kit` | Runs the tests of the kit |
 
+In these commands, in the skills and on the board, `supervisor` is the name of this repository, also when it stands alone. The `capabilities` skill says at which of six levels this repository works, and the one command that moves it up.
+
 ## At the start of a session, and after a compaction
 
 1. Run the `handover` skill. No file, or a file with headings alone, means that there is nothing to take over.
@@ -33,6 +35,8 @@ When you compact, keep each request of the operator with its status, the blocker
 ## The board
 
 `NEXT.md` holds open work only. When a task closes, delete its row in the same turn. When a part closes, delete that part. What is done is in `git log`.
+
+The board, the plans and the wave sets change on `main` alone, so the main checkout stays on `main`. Other work goes on a branch in a worktree, and never changes these files.
 
 ## Working model
 

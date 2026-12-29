@@ -47,6 +47,9 @@ export const productsOf = (repositories) => (isAlone(repositories) ? Object.keys
 // The products and the supervisor, each once.
 export const productsAndSupervisor = (repositories) => [...new Set([...productsOf(repositories), "supervisor"])];
 
+// How a command of the session names a repository to git. A session starts at the root of the supervisor.
+export const gitOf = ({ name, folder }) => (name === "supervisor" ? "git" : `git -C ../${folder}`);
+
 const real = (path) => {
   try {
     return realpathSync(path);

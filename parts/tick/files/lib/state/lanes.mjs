@@ -3,7 +3,8 @@
 
 // The lanes of a wave set that runs in the cloud. The set's document holds the task message of each task. A tick
 // commits one as a file under tasks/, and that push starts a worker. The worker answers with a branch of the product,
-// and a tick puts every answer on the set's branch, one commit for each task.
+// and a tick puts every answer on the set's branch, one commit for each task. In a repository that stands alone the
+// product is this repository, so the task files, the lanes and the set's branch are in one place.
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -126,7 +127,9 @@ async function commitTree(git, tree, parent, message) {
 
 const trailers = ({ model, session }) => ["Co-Authored-By: Claude <noreply@anthropic.com>", `Claude-Model: ${model}`, ...(session ? [`Claude-Session: https://claude.ai/code/${session}`] : [])].join("\n");
 
-// Writes the task file on main, in a push of its own, so that each push starts one worker.
+// Writes the task file on main, in a push of its own, so that each push starts one worker. No workflow of GitHub reads a
+// task file, and main can be the main of a product with a deploy. So the commit skips the workflows. The cloud task reads
+// the push itself, and still starts.
 export async function startLane(run, supervisor, { path, set, brief, by }) {
   if (brief.wrong) throw new Error(`the task message of ${brief.task}: ${brief.wrong}`);
   const file = taskFile(set, brief.key);
@@ -139,7 +142,7 @@ export async function startLane(run, supervisor, { path, set, brief, by }) {
     const blob = (await supervisor(["hash-object", "-w", "--stdin"], { input: brief.text })).trim();
     await supervisor(["update-index", "--add", "--cacheinfo", `100644,${blob},${file}`], { env });
     const tree = (await supervisor(["write-tree"], { env })).trim();
-    const commit = await commitTree(supervisor, tree, main, `${set}: ${brief.task} starts in the cloud\n\n${trailers(by)}\n`);
+    const commit = await commitTree(supervisor, tree, main, `${set}: ${brief.task} starts in the cloud\n\n[skip ci]\n\n${trailers(by)}\n`);
     await pushCommit(run, path, commit, "main");
     return { started: true, commit, file };
   } finally {
@@ -148,8 +151,9 @@ export async function startLane(run, supervisor, { path, set, brief, by }) {
 }
 
 // A worker takes the oldest task file that has no branch yet. The first commit of the branch is the claim: of two workers
-// that make it, GitHub takes one push and refuses the other.
-export async function claimLane(run, supervisor, repositories, { now, by }) {
+// that make it, GitHub takes one push and refuses the other. The checkout of this repository holds the board and stays on
+// main, so a lane of this repository gets a worktree.
+export async function claimLane(run, supervisor, repositories, { here, now, by }) {
   const files = (await supervisor(["ls-tree", "--name-only", "-z", MAIN, "--", "tasks/"])).split("\0").flatMap((file) => {
     const [, set, key] = file.match(/^tasks\/([a-z]+)-([a-z]+[0-9]+[a-z]?)\.md$/) ?? [];
     return set ? [{ file, set, key }] : [];
@@ -173,6 +177,10 @@ export async function claimLane(run, supervisor, repositories, { now, by }) {
       await fetchAll(product);
       if (await tipOfBranch(product, branch)) continue;
       throw error;
+    }
+    if (brief.repository === "supervisor") {
+      const path = (await run(join(here, "bin/worktree-add"), ["supervisor", `${set}-${key}`, claim], { seconds: 60 })).trim();
+      return { branch, path, text: brief.text };
     }
     await product(["switch", "-q", "-c", branch, claim]);
     return { branch, path: repository.path, text: brief.text };

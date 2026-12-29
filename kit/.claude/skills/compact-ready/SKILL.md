@@ -20,7 +20,7 @@ A person can register `.claude/hooks/compact-ready-at-limit.mjs` in `.claude/set
 
 ## 1. Gather
 
-Run `.claude/skills/compact-ready/gather.sh`. It reads every repository of `repositories.toml` and prints what is not quiet. That is uncommitted files, commits not on origin, worktrees, open pull requests, runs in progress and the state of the handover file. Read an `UNKNOWN` line again by hand. In the commands below, `<folder>` is the `folder` of a repository in that file.
+Run `.claude/skills/compact-ready/gather.sh`. It reads every repository of `repositories.toml` and prints what is not quiet. That is uncommitted files, commits not on origin, worktrees, open pull requests, runs in progress and the state of the handover file. Read an `UNKNOWN` line again by hand. In the commands below, `<checkout>` is `.` for this repository and `../<folder>` for one beside it, with its `folder` in that file.
 
 Then take from the session what no command shows:
 
@@ -34,11 +34,11 @@ Then take from the session what no command shows:
 | Found | Measure |
 |---|---|
 | Your own uncommitted files | Commit them, or name them in the handover file as left on purpose. Leave another session's files |
-| Commits on `main` not on origin | Push as its own command (`git -C ../<folder> push origin main`), when `direct_to_main` in `repositories.toml` allows the files |
+| Commits on `main` not on origin | Push as its own command (`git -C <checkout> push origin main`), when `direct_to_main` in `repositories.toml` allows the files |
 | A sub-agent in an edit | `SendMessage` it to commit and report |
-| A sub-agent's work not landed | Land it: one commit for each row, then `git -C ../<folder> diff <agent-branch> <batch> -- <files>` is empty |
+| A sub-agent's work not landed | Land it: one commit for each row, then `git -C <checkout> diff <agent-branch> <batch> -- <files>` is empty |
 | A merge between gates and verification | Finish it first |
-| A `NEXT.md` row whose state changed | Write it back, run `bin/in supervisor npm test`, commit, `git push origin main # this repository` |
+| A `NEXT.md` row whose state changed | Write it back, run `node --test test/kit/next-shape.test.mjs`, commit, `git push origin main # this repository` |
 | A request, decision, rule or source of the operator | Write it, in the operator's words, into its row, plan or memory |
 | A scratchpad file that a later step needs | Copy it under `target/` of this repository |
 
@@ -55,7 +55,7 @@ It is one file, rewritten in place. It holds ids and paths, so the `visibility` 
 # Handover
 
 Written <date>T<time>Z. It holds only what is live and has no board task.
-A path is from the root of the supervisor repository, unless it is absolute.
+A path is from the root of this repository, unless it is absolute.
 
 ## 1. Running
 <label, id, start in UTC, log, how its end shows, what to do then, the command that starts it again>

@@ -5,12 +5,13 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { HERE, isAlone, productsAndSupervisor, productsOf, readRepositories, repositoryOf } from "../../lib/repositories.mjs";
 
+const GATHER = ".claude/skills/compact-ready/gather.sh";
 const work = realpathSync(mkdtempSync(join(tmpdir(), "repositories-")));
 after(() => rmSync(work, { recursive: true, force: true }));
 
@@ -65,7 +66,8 @@ test("a line that is neither a table nor a string value is refused with its numb
 test("bin/in runs in the folder of the repository, and refuses git, gh and a name that is not there", () => {
   assert.equal(program(factory, "bin/in", "app", "pwd").out, app);
   assert.equal(program(alone, "bin/in", "supervisor", "pwd").out, alone);
-  assert.match(program(alone, "bin/in", "supervisor", "git", "status").err, /git -C \.\.\/clone .*-R org\/alone/);
+  assert.match(program(alone, "bin/in", "supervisor", "git", "status").err, /: git \.\.\., gh \.\.\. -R org\/alone/);
+  assert.match(program(factory, "bin/in", "app", "git", "status").err, /git -C \.\.\/app \.\.\., gh \.\.\. -R org\/app/);
   assert.match(program(factory, "bin/in", "shop", "pwd").err, /no repository "shop".*supervisor, app, site, old/);
 });
 
@@ -83,7 +85,26 @@ test("ccode adds the repositories that are there, and with --core those that say
   const added = (path, ...args) => program(path, "ccode", ...args).out.split("\n");
   assert.deepEqual(added(factory, "--model", "x"), ["claude", "--add-dir", app, "--add-dir", join(work, "many/site"), "--model", "x"]);
   assert.deepEqual(added(factory, "--core"), ["claude", "--add-dir", app]);
+  // A folder beside a clone can have the name that the clone's table gives, and it is another checkout.
+  mkdirSync(join(work, "one/alone"), { recursive: true });
   assert.deepEqual(added(alone), ["claude"]);
+});
+
+test("compact-ready reads the repository that stands alone from any name of its folder, and those beside a supervisor", { skip: !existsSync(join(HERE, GATHER)) && "there is no gather.sh" }, () => {
+  const gh = join(work, "programs/gh");
+  mkdirSync(join(work, "programs"));
+  writeFileSync(gh, "#!/bin/sh\nexit 0\n");
+  chmodSync(gh, 0o755);
+  const gather = (path) => {
+    cpSync(join(HERE, GATHER), join(path, GATHER), { recursive: true });
+    return execFileSync(join(path, GATHER), { encoding: "utf8", env: { ...process.env, PATH: `${join(work, "programs")}:${process.env.PATH}` } });
+  };
+  const own = gather(alone);
+  assert.ok(own.startsWith(`## supervisor\n- worktree ${alone}: main at`), own);
+  assert.doesNotMatch(own, /UNKNOWN/);
+  const many = gather(factory);
+  assert.ok(many.includes(`- worktree ${app}: main at`), many);
+  assert.match(many, /## old\n- UNKNOWN: no checkout at .*\/many\/old/);
 });
 
 test("bin/worktree-add in a repository with no remote starts from its commit, and its programs find their repositories", () => {

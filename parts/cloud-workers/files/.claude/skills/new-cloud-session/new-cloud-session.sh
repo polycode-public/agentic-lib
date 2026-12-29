@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Polycode Limited
 
-# Leases a work repository from the pool of one product, re-syncs it from origin/main, puts the worker's kit on it, and
+# Leases a work repository from the pool of one repository, re-syncs it from origin/main, puts the worker's kit on it, and
 # starts or links a Claude Code cloud session on it. The skill is .claude/skills/new-cloud-session/SKILL.md.
 #
 #   new-cloud-session.sh --repo <repository> [codename] [--base <branch>] [--coordinator <url>] [--no-launch] [--dry-run]
@@ -15,7 +15,8 @@
 #   new-cloud-session.sh relay-key | relay-url | relay-open [frame-file] | relay-ack <id>...
 #   new-cloud-session.sh environment <env_ id>
 #   <repository> is a short name of repositories.toml that has `workers`. The pool is pool-<repository>.txt, a work
-#   repository is <workers>-<codename>, and it is synced from the checkout beside this repository.
+#   repository is <workers>-<codename>, and it is synced from the checkout of <repository>: this one for
+#   `supervisor`, and one beside it for another.
 #
 # --dry-run runs every read and prints every write (repository create, push, clone, file append, workflow dispatch)
 # in its place. Bash 3.2 (macOS): no associative arrays, no mapfile, no ${var,,}.
@@ -352,7 +353,7 @@ cmd_environment() {
 }
 
 cmd_start() {
-  local cn="" base=main coordinator="" no_launch=0 state env_id="" env_note prompt deep_link dir repo url session_name source_main
+  local cn="" base=main coordinator="" no_launch=0 state env_id="" env_note prompt deep_link dir repo url session source_main
   while [ $# -gt 0 ]; do
     case $1 in
       --base) base=${2:?--base needs a branch}; shift 2 ;;
@@ -433,13 +434,13 @@ cmd_start() {
     env_note=${env_note:-the CLI fallback, the Anthropic-hosted Default environment (no environment.txt, no /remote-env pick)}
   fi
   prompt=$(worker_prompt "$cn")
-  session_name="$REPO_KIND $cn"
+  session=$(session_name "$REPO_KIND" "$cn")
   worker_launch "$REPO_KIND" "$cn" "$WORKER_MODEL" "$WORKER_EFFORT" || die "no launch command"
   deep_link="https://claude.ai/code/new?q=$(uri_encode "$prompt")&repo=$ORG%2F$PREFIX$cn&branch=main"
 
   echo
   echo "worker:       $cn"
-  echo "session name: $session_name"
+  echo "session name: $session"
   echo "repository:   https://github.com/$repo"
   echo "base branch:  $base"
   echo "coordinator:  $coordinator"
@@ -467,12 +468,12 @@ cmd_start() {
   echo "session: no terminal here, so the link is the start (method b)"
   echo "  b. Open this link, check that the environment is the work environment, and press send:"
   echo "     $deep_link"
-  echo "     The link sets no name and no model: before you press send, choose $WORKER_MODEL and effort $WORKER_EFFORT in the model picker; then type /rename $session_name as the session's next prompt."
+  echo "     The link sets no name and no model: before you press send, choose $WORKER_MODEL and effort $WORKER_EFFORT in the model picker; then type /rename $session as the session's next prompt."
   echo "  a. Or, in a terminal:"
   printf '     cd %q &&' "$dir"
   printf ' %q' "${WORKER_LAUNCH[@]}"
   printf '\n'
-  echo "  c. Or open https://claude.ai/code, choose $repo and branch main, choose the work environment, choose $WORKER_MODEL and effort $WORKER_EFFORT in the model picker, and type: $prompt, then /rename $session_name"
+  echo "  c. Or open https://claude.ai/code, choose $repo and branch main, choose the work environment, choose $WORKER_MODEL and effort $WORKER_EFFORT in the model picker, and type: $prompt, then /rename $session"
   echo "the session URL is the address of the new session in the browser, and in the claude.ai/code sidebar."
 }
 

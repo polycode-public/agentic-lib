@@ -92,7 +92,7 @@ An answer goes onto `NEXT.md` in the same turn:
 - Write an approval given ahead into the row that needs it, with date and scope. Remove it from the blocker and Owner lines, and from the plan.
 - An approval that the operator keeps makes that step human-driven. Split the machine part out.
 
-Run `bin/in supervisor npm test`, commit `NEXT.md` alone and push (`git push origin main # this repository`). A public repository names a security finding by its id only.
+Run `node --test test/kit/next-shape.test.mjs`, commit `NEXT.md` alone and push (`git push origin main # this repository`). A public repository names a security finding by its id only.
 
 ## Output
 

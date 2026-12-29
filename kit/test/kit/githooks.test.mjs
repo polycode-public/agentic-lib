@@ -84,8 +84,11 @@ test("a push runs the check of this repository, without git's own variables", ()
   assert.equal(spawnSync("cat", [join(work, "ran")], { encoding: "utf8" }).stdout, "dir=\n");
 });
 
-test("a push of Markdown alone, or of a deletion, runs no check", () => {
+test("a push of Markdown and measures alone, or of a deletion, runs no check", () => {
   commit("a.md", "x\n");
+  assert.equal(push().ok, true);
+  mkdirSync(join(here, "measures"));
+  commit("measures/daily.jsonl", "{}\n");
   assert.equal(push().ok, true);
   assert.equal(checksRun(), false);
   good("push", "-q", "origin", "main:refs/heads/old");

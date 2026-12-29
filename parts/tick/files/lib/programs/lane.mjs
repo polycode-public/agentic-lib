@@ -62,7 +62,7 @@ async function findSet() {
   await fetchTickAndMain(supervisor);
   return (await readCloudSets(supervisor)).find((one) => one.set === set) ?? end(3, `no document of a wave set ${set} has a task message under "## Briefs"`);
 }
-const hasClone = (name) => name !== "supervisor" && Object.hasOwn(repositories, name) && existsSync(repositories[name].path);
+const hasClone = (name) => Object.hasOwn(repositories, name) && existsSync(repositories[name].path);
 async function readProduct(cloudSet, name) {
   if (!hasClone(name)) end(3, `this session has no clone of ${name}${repositories[name] ? `: the cloud task needs ${repositories[name].github} as a source` : ""}`);
   const repository = repositories[name];
@@ -122,7 +122,7 @@ const VERBS = {
   },
   async claim() {
     await fetchTickAndMain(supervisor);
-    const { path, branch, text } = (await claimLane(run, supervisor, repositories, { now: new Date(), by })) ?? end(3, "no task file waits for a worker");
+    const { path, branch, text } = (await claimLane(run, supervisor, repositories, { here: HERE, now: new Date(), by })) ?? end(3, "no task file waits for a worker");
     end(0, `folder: ${path}\nbranch: ${branch}\n\n${text}`);
   },
   async land() {

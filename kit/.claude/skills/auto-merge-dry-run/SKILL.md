@@ -15,7 +15,8 @@ Dry-run mode is defined in that skill's "Dry-run mode" section. In short: gather
 every table, reach every verdict, and take no action. No merge, no commit, no push, no rebase, no branch or
 worktree deletion, no write to a tracked file, no PR comment or label, and no `/watch`.
 
-It takes the repository as that skill does: `/auto-merge-dry-run app`, or no name for each in turn.
+It takes the repository as that skill does: `/auto-merge-dry-run app`, or no name for each in turn. A repository that
+stands alone needs no name.
 
 Three things this skill adds, and nothing else.
 
@@ -23,7 +24,7 @@ Three things this skill adds, and nothing else.
 that line a reader cannot tell whether a PR merged or merely would have.
 
 **Print what the live run would have done**, as a full command in a fenced block prefixed with `!`,
-with its `-C <folder>` or its `-R <owner/name>`, so the operator can run any of it by hand. A row that would have merged reads **would merge**, never
+with its `-C <checkout>` or its `-R <owner/name>`, so the operator can run any of it by hand. A row that would have merged reads **would merge**, never
 **merged**.
 
 **A dry run that finds nothing ready is a useful result**, not a failed run. Report the blocking gate

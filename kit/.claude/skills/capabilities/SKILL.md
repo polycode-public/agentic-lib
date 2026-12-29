@@ -20,13 +20,13 @@ Use or extend what you find. Add a new mechanism only when nothing fits.
 
 Search in this order. Stop at the first place that does the job.
 
-1. **This repository.** The tables in `README.md`, then `bin/`, `lib/`, `.claude/skills/` and `.claude/hooks/`.
-2. **The repository that the task is in.** `<directory>` is its folder in `repositories.toml`.
+1. **This repository.** The tables in `README.md`, then `bin/`, `lib/`, `.claude/skills/` and `.claude/hooks/`. When it stands alone, it is the only place, and the commands below search it with `.` as `<checkout>`.
+2. **The repository that the task is in.** `<checkout>` is `../<folder>`, with its `folder` in `repositories.toml`.
 
    ```bash
-   git -C ../<directory> ls-files scripts bin .github/workflows .github/actions .claude/skills
-   grep -n -i '<word>' ../<directory>/README.md ../<directory>/CLAUDE.md ../<directory>/package.json
-   git -C ../<directory> grep -n -i '<word>'
+   git -C <checkout> ls-files scripts bin .github/workflows .github/actions .claude/skills
+   grep -n -i '<word>' <checkout>/README.md <checkout>/CLAUDE.md <checkout>/package.json
+   git -C <checkout> grep -n -i '<word>'
    ```
 
    The npm scripts are in `package.json`. A Python repository lists its commands in `pyproject.toml`.
@@ -43,3 +43,20 @@ Try the words of the task and their synonyms. Read the code before you rely on a
 - Nothing fits: build it, and add its line to the README of its repository in the same commit.
 
 Say in your report or PR body what you used, or that nothing fitted.
+
+## The level of this repository
+
+A repository works at one of six levels. It is at the highest one whose sign holds. A move changes nothing that is there.
+
+| Level | What it is | Sign | What it adds | Move here with |
+|---|---|---|---|---|
+| 1 | One session, and a sub-agent for each task | `.agentic-lib/kit.json` is there | `/board`, `/do-next`, `/watch`, `/auto-merge` | `init` |
+| 2 | The cycle runs with nobody at the computer, until the board is clear | the operator starts `/iterate`, and no longer `/do-next`: no file shows it | `/iterate`, `/refine`, `/unblock`, `/handover`, `/compact-ready` | `/iterate` |
+| 3 | Many tasks in one push and one deploy | a `WAVE_SET_*.md` at the root or in `plans/archive/` | `/wave-set`, `/plan-review-loop`, `/session-report` | `/wave-set` |
+| 4 | Cloud sessions build | a `pool-*.txt` in `.claude/skills/new-cloud-session/` | `/new-cloud-session`, `/collab-loop`, `/document-check` | `add cloud-workers`, then `/new-cloud-session` |
+| 5 | A supervisor, with the repositories that it builds beside it | a table beside `[supervisor]` in `repositories.toml` | `/repo-sync`, one `orient-*` skill for each | a table in `repositories.toml`, then `add estate` |
+| 6 | The supervisor runs in the cloud, steered from the board page | `tick` and `board-page` in the `parts` of `.agentic-lib/kit.json` | `/tick`, `/board-page` | `add tick board-page` |
+
+`init` and `add` are commands of agentic-lib ("Read first"). `.agentic-lib/PARTS.md` says what each part needs from a person.
+
+**When to move up.** To 2, when one batch of `/do-next` has reached `main` with no repair by hand. To 3, when a push or a deploy takes longer than the tasks that it carries. To 4, when tests on this computer fail on timeouts, or when work must go on while it sleeps. To 5, when a second product starts. To 6, when the commands must come from a phone. Levels 4, 5 and 6 each work without the ones between: a repository that stands alone can have cloud workers and a tick.

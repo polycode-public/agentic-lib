@@ -15,9 +15,9 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
-import { repositoryOf } from "../../lib/repositories.mjs";
+import { gitOf, repositoryOf } from "../../lib/repositories.mjs";
 
-const DOCS = /(\.md$|^\.claude\/|^ccode$)/;
+const DOCS = /(\.md$|^\.claude\/|^measures\/|^ccode$)/;
 const BEFORE_A_COMMAND = ["env", "command", "exec", "time", "sudo", "then", "do", "else", "!"];
 
 const decide = (permissionDecision, permissionDecisionReason) => {
@@ -104,11 +104,12 @@ function git(folder, ...args) {
   return status === 0 ? stdout.trim() : null;
 }
 
-function pushesToMain({ folder, args }) {
-  if (args.includes("--all") || args.includes("--mirror")) return true;
+// What a push puts on main: the name of each commit, or none when it leaves main alone.
+function sourcesOfMain({ folder, args }) {
+  if (args.includes("--all") || args.includes("--mirror")) return ["refs/heads/main"];
   const refs = args.filter((word) => !word.startsWith("-")).slice(1);
-  if (refs.length > 0) return refs.some((ref) => /^\+?(.*:)?(refs\/heads\/)?main$/.test(ref));
-  return git(folder, "rev-parse", "--abbrev-ref", "HEAD") === "main";
+  if (refs.length === 0) return git(folder, "rev-parse", "--abbrev-ref", "HEAD") === "main" ? ["HEAD"] : [];
+  return refs.filter((ref) => /^(.*:)?(refs\/heads\/)?main$/.test(ref)).map((ref) => (ref.includes(":") ? ref.slice(0, ref.lastIndexOf(":")) : "refs/heads/main"));
 }
 
 function checkPush(command, isAlone) {
@@ -117,25 +118,24 @@ function checkPush(command, isAlone) {
     deny("A forced push is refused. After a rebase of a branch, use --force-with-lease, and never on main.");
   }
   if (folder === null || args.some(unreadable)) {
-    deny("The guard cannot read this push. Write the folder and the branch in full: git -C ../<folder> push origin main");
+    deny("The guard cannot read this push. Write the folder and the branch in full, as in git -C <folder> push origin main. In this repository git push origin main is enough");
   }
   if (args.some((word) => word === "--delete" || word === "-d" || word.startsWith(":"))) {
     if (args.some((word) => /^:?(refs\/heads\/)?main$/.test(word))) deny("main is never deleted.");
     return;
   }
-  if (!pushesToMain(command)) return;
+  const sources = sourcesOfMain(command);
+  if (sources.length === 0) return;
   if (args.some((word) => word.startsWith("--force-with-lease"))) deny("A forced push to main is refused.");
   const repository = repositoryOf(folder);
   if (!repository) return;
   if (!isAlone) deny("A push to main is a command of its own: commit first, then push, so that the pushed files can be checked.");
   if (repository.direct_to_main === "all") decide("allow", `${repository.name} takes every file on main directly.`);
-  const files = git(folder, "diff", "--name-only", "origin/main..HEAD");
-  if (files === null) {
-    deny(`The files ahead of origin/main in ${repository.name} were not read. Run git -C ../${repository.folder} fetch origin main first.`);
-  }
-  const code = files.split("\n").filter((file) => file && !DOCS.test(file));
+  const files = sources.map((source) => git(folder, "diff", "--name-only", `origin/main..${source}`));
+  if (files.includes(null)) deny(`The files ahead of origin/main in ${repository.name} were not read. Run ${gitOf(repository)} fetch origin main first.`);
+  const code = files.flatMap((text) => text.split("\n")).filter((file) => file && !DOCS.test(file));
   if (code.length > 0) deny(`Push to main of ${repository.name} refused, because these files need a pull request: ${code.slice(0, 5).join(" ")}`);
-  decide("allow", `${repository.name}: every file ahead of origin/main is Markdown, under .claude/ or the launcher.`);
+  decide("allow", `${repository.name}: every file ahead of origin/main is Markdown, under .claude/ or measures/, or the launcher.`);
 }
 
 function check(line, cwd) {

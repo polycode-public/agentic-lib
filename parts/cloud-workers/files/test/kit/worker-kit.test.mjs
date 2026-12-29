@@ -99,6 +99,34 @@ test("a worker starts in the environment that the command keeps", () => {
   for (const name of ["start-workers.sh", "new-cloud-session.sh"]) assert.match(readFileSync(join(HERE, SKILL, name), "utf8"), /^ *worker_launch .*$[^]*"\$\{WORKER_LAUNCH\[@\]\}"/m, name);
 });
 
+test("a repository that stands alone has a pool of its own, and its sessions have the name of its folder", () => {
+  const alone = join(work, "clone");
+  for (const part of [SKILL, ".claude/skills/collab-loop/collab-loop.sh", "lib/pools.sh", "worker"]) cpSync(join(HERE, part), join(alone, part), { recursive: true });
+  writeFileSync(join(alone, "repositories.toml"), '[supervisor]\nfolder = "alone"\ngithub = "org/alone"\nworkers = "alone-cloud"\nworker_setup = "CLAUDE.md"\n');
+  writeFileSync(join(alone, SKILL, "pool-supervisor.txt"), "anvil\n");
+  writeFileSync(join(alone, "NEXT.md"), "## In flight\n");
+  git(alone, "init", "-q", "-b", "main");
+  git(alone, "add", "-A");
+  git(alone, "commit", "-q", "-m", "The first");
+  for (const name of ["alone", "alone-cloud-anvil"]) execFileSync("git", ["clone", "-q", "--bare", alone, join(work, `org/${name}.git`)], { env, stdio: "pipe" });
+  git(alone, "remote", "add", "origin", "git@github.com:org/alone.git");
+  git(alone, "fetch", "-q", "origin");
+  const from = (file, ...args) => spawnSync("bash", [join(alone, file), "--repo", "supervisor", ...args], { encoding: "utf8", env, cwd: work });
+  assert.match(from(`${SKILL}/new-cloud-session.sh`, "kit", "anvil").stdout, /^kit: \w+ on the collab branch of org\/alone-cloud-anvil/m);
+  assert.match(from(`${SKILL}/new-cloud-session.sh`, "anvil", "--dry-run").stdout, /^session name: alone anvil$/m);
+
+  // The board moves on main, the worker gets it, and the answer of the worker comes back to this checkout.
+  git(alone, "commit", "-q", "--allow-empty", "-m", "A row");
+  git(alone, "push", "-q", "origin", "main");
+  const loop = ".claude/skills/collab-loop/collab-loop.sh";
+  assert.match(from(loop, "sync", "anvil").stdout, /^synced anvil: main/);
+  const hub = join(work, "org/alone-cloud-anvil.git");
+  assert.equal(git(hub, "log", "-1", "--format=%s", "main"), "A row");
+  git(hub, "branch", "claude/anvil-ab1", "main");
+  assert.match(from(loop, "fetch", "anvil", "AB1").stdout, /^refs\/remotes\/cloud-anvil\/claude\/anvil-ab1 /);
+  assert.equal(git(alone, "branch", "--show-current"), "main");
+});
+
 test("a name of workers that a worker cannot know is refused", () => {
   const file = join(factory, "repositories.toml");
   const before = readFileSync(file, "utf8");

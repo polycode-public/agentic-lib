@@ -56,6 +56,7 @@ const NEVER_WRITTEN = [
   ["legal text", /(^|\/)[^/]*(LICEN[CS]|TRADEMARK|SECURITY|PRIVACY|TERMS|NOTICE)[^/]*$/],
   ["runbook", /(^|\/)runbooks?\/|(^|\/)RUNBOOK[^/]*$/i],
   ["text of a person", /(^|\/)marketing\//],
+  ["file of the kit", /^\.agentic-lib\/|^worker\/WORKER\.md$/],
   ["test data", /(^|\/)(fixtures|vendor|docs-out)\//],
 ];
 

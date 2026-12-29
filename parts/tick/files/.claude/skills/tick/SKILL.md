@@ -31,7 +31,7 @@ Each command of `bin/tick` ends with 0, 1 or 3:
    bin/tick lock && bin/tick commands && bin/state board
    ```
 
-   In the cloud, start each call of Bash in the clone of this repository, and add `&& bin/lane state` to this one.
+   In the cloud, start each call of Bash at the root of the clone of this repository, and add `&& bin/lane state` to this one.
 
    The lock lasts 20 minutes. On an end of 3, print the line and end the turn. In the cloud, first wait 90 seconds and
    try once more, because the push that started this tick can be one that the other tick did not read. On the laptop, with
@@ -42,7 +42,7 @@ Each command of `bin/tick` ends with 0, 1 or 3:
 4. **Do each command**, in the order of the list, by its verdict ("The verdicts", below).
 5. **On the laptop, run the steps of "One tick"** in `.claude/skills/collab-loop/SKILL.md`, when that skill is here. In the
    cloud, leave them ("What a cloud tick leaves for the laptop").
-6. **Write the state.** When a tracking document changed, run `bin/in supervisor npm test` and commit it. Ask the guard:
+6. **Write the state.** When a tracking document changed, run `node --test test/kit/next-shape.test.mjs` and commit it. Ask the guard:
    `bin/guard 'git push origin HEAD:main # this repository'`. On an end of 0, push as a command of its own:
    `git push origin HEAD:main # this repository`. When GitHub refuses the push because `main` moved, run
    `git pull --rebase origin main # this repository`, read the changed lines again, and push again. Never force a push.
@@ -144,14 +144,15 @@ prints, in its order, then run it once more. Give `start` and `land` the `--mode
 | It prints | Do |
 |---|---|
 | `bin/lane start <set> <task>` | Run it. It commits `tasks/<set>-<task>.md`, and the push starts a worker, which follows `.claude/skills/tick/worker.md` |
-| `bin/lane land <set> <repository>` | Read the report and the whole diff of each lane against its `brief:` (`git -C ../<product> diff origin/main...origin/claude/<set>-<task>`). A lane that does another thing than its brief is a question. Then run the command with `--why "<TASK>: <what it does and why>"` for each lane |
+| `bin/lane land <set> <repository>` | `<checkout>` is `.` for the repository `supervisor`, and `../<folder>` for one beside it. Read the report and the whole diff of each lane against its `brief:` (`git -C <checkout> diff origin/main...origin/claude/<set>-<task>`). A lane that does another thing than its brief is a question. Then run the command with `--why "<TASK>: <what it does and why>"` for each lane |
 | `bin/lane open <set> <repository>` | Run it. Then run `bin/tick unlock`, and `bin/lane wait <set> <repository>` with a timeout of 600000 ms. A wait has no lock |
 | `bin/lane merge <set> <repository>` | Take the lock again, with one more try after 90 seconds, and run it. After a merge, write the number and the commit in the State line of the wave, and push as in step 6 |
 | `question: <text>` | Write it on the board under Machine-ask, unless the board has it |
 
 `land` waits until every lane of the set is `done`, so that the set costs one run of the checks. It makes one commit for
 each task, with the trailers, and compares each file of the lane with the landing. The set's branch is
-`claude/<set>-set`, and a tick alone writes to it.
+`claude/<set>-set`, and a tick alone writes to it. The commit of a task file has `[skip ci]`, because its push starts a
+worker and must start no workflow: in a repository that stands alone, `main` is also the `main` of the product.
 
 `wait` and `merge` print each gate, and the first word is the answer:
 
@@ -173,25 +174,27 @@ and needs both:
    `main` now. Its task messages are the same in both. A set whose messages changed needs a new `start-set`.
 
 A `hold-set` stops a set at once, also before a tick reads it. Never write or change that line in a cloud tick. A set in two products is a question, because one read cannot judge two merges. So is a product with
-`own_merge_gate = "yes"` in `repositories.toml`. Never merge with another command.
+`own_merge_gate = "yes"` in `repositories.toml`. Never merge with another command. In a repository that stands alone the
+name is `supervisor`: `Merge in the cloud: supervisor`, and `bin/lane merge <set> supervisor`.
 
 **The document of such a set** has the form of `.claude/skills/wave-set/SKILL.md`, and under `## Briefs` a fenced block
 for each task, in this form:
 
 ```
 task: <label>
-repository: <the short name in repositories.toml>
+repository: <the short name in repositories.toml, and supervisor for this repository>
 base: main, or claude/<set>-<label in small letters> of the lane before it
 brief: <what to build, with its evidence and its files>
 gates: <the commands of the product's CLAUDE.md>
 report: the body of the last commit, with Collab-Status: done or not-done
 ```
 
-**The two cloud tasks** have the same two sources, this repository and the product, and no connectors. The tick starts
-on a push to `main` here under `commands/`, on a push of a branch `claude/*` in the product, and once an hour. The
-worker starts on a push to `main` here under `tasks/`.
+**The two cloud tasks** have the same sources, this repository and the product when it is another one, and no connectors.
+The tick starts on a push to `main` here under `commands/`, on a push of a branch `claude/*` in the product, and once an
+hour. The worker starts on a push to `main` here under `tasks/`.
 
-**The guard is a command there.** A session with two repositories loads no hook and no deny rule. `bin/tick lock` first
+**The guard is a command there.** A session with two repositories loads no hook and no deny rule. One with this repository
+alone loads both, and the same steps hold in it. `bin/tick lock` first
 asks the guard for lines that it must refuse, and gives no lock when one passes or when the guard is not there: end the
 tick then, with the line. `bin/lane` asks it before each push of its own. Before every other push, run
 `bin/guard '<the whole command line>'`, and push only on an end of 0.

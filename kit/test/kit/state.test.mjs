@@ -116,7 +116,7 @@ test("a full read holds each part, with no unknown", async () => {
 
 test("the view of the repositories", async () => {
   assert.deepEqual(repositoriesView(await read(), NOW), [
-    "## supervisor: git -C ../factory, gh -R org/factory",
+    "## supervisor: git -C ., gh -R org/factory",
     `- worktree ${here}      1234567 [main]`,
     `- worktree ${here}-two  89abcde [claude/a]`,
     "## garden: git -C ../garden, gh -R org/garden",

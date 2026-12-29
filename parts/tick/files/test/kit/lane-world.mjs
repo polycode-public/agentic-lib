@@ -2,13 +2,13 @@
 // Copyright (C) 2026 Polycode Limited
 
 // A world for the tests of a wave set in the cloud: two repositories as clones of bare origins, and a `gh` that is a
-// program and answers from a file. Its tests are in files of their own, because node runs files side by side.
+// program and answers from a file. With `alone` there is one repository, which is the factory and the product. Its tests are in files of their own, because node runs files side by side.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 import { after } from "node:test";
 import { HERE } from "../../lib/repositories.mjs";
 import { ALLOWED } from "../../lib/state/commands.mjs";
@@ -42,7 +42,7 @@ const [path, query = ""] = args[0].split("?");
 const body = method === "GET" ? null : JSON.parse(readFileSync(0, "utf8"));
 const say = (value) => console.log(typeof value === "string" ? value : JSON.stringify(value));
 if (path.endsWith("/activity")) say(hub.pushes.map((push) => JSON.stringify(push)).join("\\n"));
-else if (/factory\\/commits\\//.test(path)) say(args.join(" ").includes("verified") ? { committer: hub.committer, verified: true } : hub.author);
+else if (/factory\\/commits\\/\\w+$/.test(path)) say(args.join(" ").includes("verified") ? { committer: hub.committer, verified: true } : hub.author);
 else if (path.endsWith("/pulls") && method === "POST") { hub.pull = { number: 7, state: "open", merged: false, merged_at: null, draft: false, mergeable: true, mergeable_state: "clean", html_url: "https://example.com/7", ref: body.head, title: body.title }; hub.opened = (hub.opened ?? 0) + 1; say(hub.pull); }
 else if (path.endsWith("/pulls")) say(hub.pull ? [hub.pull] : []);
 else if (path.endsWith("/merge")) { const tree = git("merge-tree", "--write-tree", "main", body.sha); const sha = git("-c", "user.name=G", "-c", "user.email=g@example.com", "commit-tree", tree, "-p", "main", "-p", body.sha, "-m", "Merge"); git("update-ref", "refs/heads/main", sha); Object.assign(hub.pull, { state: "closed", merged: true, merged_at: "now" }); say({ sha }); }
@@ -61,28 +61,29 @@ if (body) writeFileSync(file, JSON.stringify(hub));
 export const PASSED = { workflow_id: 1, id: 1, name: "test", event: "pull_request", status: "completed", conclusion: "success" };
 
 let worlds = 0;
-export function makeWorld(text) {
+export function makeWorld(text, { alone = false } = {}) {
   const home = join(work, String(++worlds));
-  const [factory, shop] = ["factory", "shop"].map((name) => {
-    mkdirSync(join(home, `${name}.git`), { recursive: true });
-    sh(join(home, `${name}.git`), "init", "-q", "--bare", "-b", "main");
-    sh(home, "clone", "-q", join(home, `${name}.git`), name);
+  const originOf = (name) => join(home, "org", `${name}.git`);
+  const [factory, shop = factory] = (alone ? ["factory"] : ["factory", "shop"]).map((name) => {
+    mkdirSync(originOf(name), { recursive: true });
+    sh(originOf(name), "init", "-q", "--bare", "-b", "main");
+    sh(home, "clone", "-q", originOf(name), name);
     sh(join(home, name), "checkout", "-q", "-B", "main");
     return join(home, name);
   });
   for (const part of ["bin", "lib", ".claude/hooks"]) cpSync(join(HERE, part), join(factory, part), { recursive: true });
-  put(factory, "repositories.toml", '[supervisor]\nfolder = "factory"\ngithub = "org/factory"\ndirect_to_main = "all"\n\n[shop]\nfolder = "shop"\ngithub = "org/shop"\ndirect_to_main = "docs"\n');
+  put(factory, "repositories.toml", '[supervisor]\nfolder = "factory"\ngithub = "org/factory"\ndirect_to_main = ' + (alone ? '"docs"\n' : '"all"\n\n[shop]\nfolder = "shop"\ngithub = "org/shop"\ndirect_to_main = "docs"\n'));
   put(factory, ALLOWED, JSON.stringify({ people: ["olive"], skills: { run: [], ask: {} } }));
   put(factory, "NEXT.md", "## In flight\n");
   put(factory, "WAVE_SET_HERON.md", text);
   put(shop, "a.txt", "a\n");
   put(shop, "b.txt", "b\n");
   const file = join(home, "gh.json");
-  const hub = { shop: join(home, "shop.git"), author: "olive", committer: "web-flow", pushes: [], pull: null, reviews: [], comments: [], threads: [], runs: [PASSED] };
+  const hub = { shop: originOf(basename(shop)), author: "olive", committer: "web-flow", pushes: [], pull: null, reviews: [], comments: [], threads: [], runs: [PASSED] };
   put(home, "programs/gh.mjs", GH);
   put(home, "programs/gh", `#!/bin/sh\nexec "${process.execPath}" "${join(home, "programs/gh.mjs")}" "$@"\n`);
   chmodSync(join(home, "programs/gh"), 0o755);
-  const world = { home, factory, shop, origins: { factory: join(home, "factory.git"), shop: join(home, "shop.git") } };
+  const world = { home, factory, shop, origins: { factory: originOf("factory"), shop: originOf(basename(shop)) } };
   world.hub = () => JSON.parse(readFileSync(file, "utf8"));
   world.setHub = (values) => writeFileSync(file, JSON.stringify({ ...(existsSync(file) ? world.hub() : hub), ...values }));
   world.setHub({});
@@ -94,7 +95,7 @@ export function makeWorld(text) {
     sh(folder, "push", "-q", "origin", "HEAD");
     return { before, after: sh(folder, "rev-parse", "HEAD") };
   };
-  for (const folder of [factory, shop]) {
+  for (const folder of new Set([factory, shop])) {
     sh(folder, "add", "-A");
     sh(folder, "commit", "-q", "-m", "The first");
     sh(folder, "push", "-q", "origin", "main");

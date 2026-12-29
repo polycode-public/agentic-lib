@@ -12,26 +12,26 @@ One read-only pass over the repositories. It writes one file:
 weaknesses of public repositories. The newest audit in that folder is the model for the shape and the
 baseline for the trend. The first audit has neither.
 
-In this skill `<directory>` is a folder of `repositories.toml`, beside this repository, `<repository>` its
-short name for `bin/in`, and `<owner/name>` its GitHub name.
+In this skill `<repository>` is a short name of `repositories.toml` for `bin/in`, and `<owner/name>` its GitHub name.
+`<checkout>` is `.` for this repository (`supervisor`), and `../<folder>` for one beside it, with its `folder` in that file.
 
 The pass changes no file in any repository except the report. It writes nothing to GitHub,
 AWS or any service. All GitHub and AWS calls are reads.
 
 ## 0. Before the pass
 
-1. `git -C ../<directory> fetch -q origin && git -C ../<directory> pull -q --ff-only origin main` in each repository. Record each `main` head in the report.
+1. `git -C <checkout> fetch -q origin && git -C <checkout> pull -q --ff-only origin main` in each repository. Record each `main` head in the report.
 2. Read the previous audit, the newest `REPORT_TECH_DEBT_AUDIT_*.md`. Copy its **Decisions** table. A task that the operator declined is not proposed again. Its finding stays in the figures, marked "declined".
 3. Read `NEXT.md` for the open TD tasks. Take the next free TD number from `NEXT.md` and from its history: `git log -S'**TD' -- NEXT.md # this repository`. Use rank order as the label order, and one numbering only.
 4. Read each repository's `CLAUDE.md`. Judge each repository against its own rules.
 
 ## 1. Scope
 
-Each repository of `repositories.toml`: code, tests, workflows and docs. The supervisor: the board, the
-plans, skills, hooks, `bin/`, `lib/` and tests. An archived repository (`archived = "yes"`) takes no fix:
+Each repository of `repositories.toml`: code, tests, workflows and docs. This repository also has the board, the
+plans, skills and hooks. The files that `.agentic-lib/kit.json` names are the kit's: a finding in one is for the kit. An archived repository (`archived = "yes"`) takes no fix:
 read only the live references to it from the others, and what of it still runs.
 
-Read tracked files only (`git -C ../<directory> ls-files`). Never read `node_modules/`, `target/`,
+Read tracked files only (`git -C <checkout> ls-files`). Never read `node_modules/`, `target/`,
 `cdk.out/`, `build/` or `.claude/worktrees/`. A count over the file system counts every worktree again.
 
 ## 2. How to run it
@@ -64,27 +64,27 @@ repository's code: `js|mjs|java|py|yml|css|html`.
 
 | Ref | Measure | Command |
 |---|---|---|
-| A-1 | Tracked files | `git -C ../<directory> ls-files \| wc -l` |
-| A-3 | Hotspots | `git -C ../<directory> log --format= --name-only --since=12.months \| grep -E '\.(js\|mjs\|java\|py\|yml\|css\|html)$' \| grep -v -E 'node_modules\|bundle\|package-lock' \| sort \| uniq -c \| sort -rn \| head -40`, then `wc -l` and the deepest leading-space count per file with `awk` |
-| A-4 | Largest code files | `git -C ../<directory> ls-files \| grep -E '\.(js\|mjs\|java\|py)$' \| (cd ../<directory> && xargs wc -l) \| sort -rn \| head` |
+| A-1 | Tracked files | `git -C <checkout> ls-files \| wc -l` |
+| A-3 | Hotspots | `git -C <checkout> log --format= --name-only --since=12.months \| grep -E '\.(js\|mjs\|java\|py\|yml\|css\|html)$' \| grep -v -E 'node_modules\|bundle\|package-lock' \| sort \| uniq -c \| sort -rn \| head -40`, then `wc -l` and the deepest leading-space count per file with `awk` |
+| A-4 | Largest code files | `git -C <checkout> ls-files \| grep -E '\.(js\|mjs\|java\|py)$' \| (cd <checkout> && xargs wc -l) \| sort -rn \| head` |
 | A-5 | Longest function | `grep -n -E '^(export )?(async )?function \|^ *def ' <file>` and the gap to the next match |
 | A-6 | Delivery | `gh run list -R <owner/name> --created ">=$(date -u -v-30d +%F)" --limit 1000 --json conclusion,workflowName,createdAt,updatedAt`, grouped by `workflowName`; duration = `updatedAt − createdAt` |
 | A-7 | Dependabot alerts | `gh api "repos/<owner/name>/dependabot/alerts?state=open&per_page=100" --paginate --jq '.[] \| "\(.security_advisory.severity) \(.dependency.scope)"'` |
 | A-8 | Outdated packages | `bin/in <repository> npm outdated --json` where `node_modules` exists; major = the first version segment differs. In a Python repository, `bin/in <repository> uv tree --outdated` |
-| A-9 | Pinned actions | `git -C ../<directory> grep -h -E '^\s*-?\s*uses:\s+[^./ "'"'"']' -- .github`, then count the lines with `@[0-9a-f]{40}` |
-| A-10 | Lint state | `git -C ../<directory> grep -c 'eslint-disable' -- '*.js' '*.mjs'`; `git -C ../<directory> grep -I -n -E '\b(TODO\|FIXME\|HACK\|XXX)\b'` |
-| A-11 | Skipped tests | `git -C ../<directory> grep -E '\b(it\|test\|describe)\.(skip\|fixme\|todo)\b' -- '*.js' '*.mjs'`; `@Disabled`; `pytest.mark.skip` |
-| A-12 | Test shape | `git -C ../<directory> ls-files <dir> \| grep -E '\.(test\|spec)\.(js\|mjs)$\|Test\.java$\|test_.*\.py$'` and the line count per test directory |
+| A-9 | Pinned actions | `git -C <checkout> grep -h -E '^\s*-?\s*uses:\s+[^./ "'"'"']' -- .github`, then count the lines with `@[0-9a-f]{40}` |
+| A-10 | Lint state | `git -C <checkout> grep -c 'eslint-disable' -- '*.js' '*.mjs'`; `git -C <checkout> grep -I -n -E '\b(TODO\|FIXME\|HACK\|XXX)\b'` |
+| A-11 | Skipped tests | `git -C <checkout> grep -E '\b(it\|test\|describe)\.(skip\|fixme\|todo)\b' -- '*.js' '*.mjs'`; `@Disabled`; `pytest.mark.skip` |
+| A-12 | Test shape | `git -C <checkout> ls-files <dir> \| grep -E '\.(test\|spec)\.(js\|mjs)$\|Test\.java$\|test_.*\.py$'` and the line count per test directory |
 | A-13 | Test time | `bin/in <repository> <check>`, the `check` of `repositories.toml`, and its duration line |
 | A-15 | Dead code | `bin/in <repository> npx --yes knip@6 --no-progress --reporter json` (it exits 1 when it finds anything). Count unused exports, dependencies and files. Where no tool fits, the finding goes under "Not measured" |
-| A-16 | Duplicate files | `git -C ../<directory> ls-files -s` per repository, joined on blob hash, without lock files, images and `.md` |
-| A-18 | Rotting docs | every backtick path in each repository's `CLAUDE.md`, `README.md`, `NEXT.md` and `PLAN_*.md`, checked against `git -C ../<directory> ls-files` by path, then by basename. With the part `cloud-workers`, `bin/documents dead` covers the repositories that have workers |
-| A-19 | Size of live docs | `wc -l NEXT.md PLAN_*.md CLAUDE.md ../<directory>/CLAUDE.md`; `git -C ../<directory> log --since=12.months --oneline -- <file> \| wc -l` |
-| A-20 | Branches and worktrees | `git -C ../<directory> branch -r \| wc -l`; `git -C ../<directory> branch \| wc -l`; `git -C ../<directory> worktree list` |
-| A-21 | Workflows | `git -C ../<directory> ls-files .github/workflows \| (cd ../<directory> && xargs wc -l) \| sort -rn`; `git -C ../<directory> grep -c "node-version" -- .github/workflows` |
-| A-22 | npm scripts | `node -p 'Object.keys(require("../<directory>/package.json").scripts).length'` |
-| A-23 | Repository weight | `du -sh ../<directory>/.git` |
-| A-24 | References to an archived repository of the organisation | `git -C ../<directory> grep -I -l -E '<archived folder>\|<archived folder>'` |
+| A-16 | Duplicate files | `git -C <checkout> ls-files -s` per repository, joined on blob hash, without lock files, images and `.md` |
+| A-18 | Rotting docs | every backtick path in each repository's `CLAUDE.md`, `README.md`, `NEXT.md` and `PLAN_*.md`, checked against `git -C <checkout> ls-files` by path, then by basename. With the part `cloud-workers`, `bin/documents dead` covers the repositories that have workers |
+| A-19 | Size of live docs | `wc -l NEXT.md PLAN_*.md CLAUDE.md <checkout>/CLAUDE.md`; `git -C <checkout> log --since=12.months --oneline -- <file> \| wc -l` |
+| A-20 | Branches and worktrees | `git -C <checkout> branch -r \| wc -l`; `git -C <checkout> branch \| wc -l`; `git -C <checkout> worktree list` |
+| A-21 | Workflows | `git -C <checkout> ls-files .github/workflows \| (cd <checkout> && xargs wc -l) \| sort -rn`; `git -C <checkout> grep -c "node-version" -- .github/workflows` |
+| A-22 | npm scripts | `node -p 'Object.keys(require("<checkout>/package.json").scripts).length'` |
+| A-23 | Repository weight | `du -sh <checkout>/.git` |
+| A-24 | References to an archived repository of the organisation | `git -C <checkout> grep -I -l -E '<archived folder>\|<archived folder>'` |
 
 Traps:
 

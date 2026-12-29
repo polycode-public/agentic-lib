@@ -18,7 +18,7 @@ It ends when `/board` shows no machine-only row in state `ready`. The parts are 
 
 ## The repositories
 
-`NEXT.md`, the plans and the wave sets are at the root of this repository, and each change to them is a commit on its `main`. A wave, branch, worktree, pull request, gate and deploy each belong to one `<repository>` of `repositories.toml`. "The repository of a batch" in `.claude/skills/do-next/SKILL.md` has the form of each command. When a wave or set changes two repositories, steps 2 to 4 run for each, and `/watch` and `/auto-merge` name the repository.
+`NEXT.md`, the plans and the wave sets are at the root of this repository, and each change to them is a commit on its `main`. A wave, branch, worktree, pull request, gate and deploy each belong to one `<repository>` of `repositories.toml`, which is `supervisor` in a repository that stands alone. "The repository of a batch" in `.claude/skills/do-next/SKILL.md` has the form of each command. When a wave or set changes two repositories, steps 2 to 4 run for each, and `/watch` and `/auto-merge` name the repository.
 
 ## When a wave set is defined
 
@@ -33,7 +33,7 @@ A `WAVE_SET_<NAME>.md` whose Status is not `on main` changes the cycle. The oper
 - The proofs that a started set's plan lists are approved by its start: run them without a question. A write that no plan or row names needs the operator's yes.
 - **No push, pull request or `/watch` until the set branch passes every gate.** A wave ends with its gates and a `gated <sha>` line.
 - While the set is open, dispatch only rows with its `**Wave set**` label. A `beside` row runs at any time. A row with no label waits for the next set, unless it is an alarm or a pipeline failure.
-- Write the plan's state lines as each wave moves, and its Status line as the set moves. Rows leave `NEXT.md` when the set is on `main` of its repository, and that commit names the merge commit.
+- Write the plan's state lines as each wave moves, and its Status line as the set moves. Rows leave `NEXT.md` when the set is on `main` of its repository ("Merging the pull request" in `/do-next`).
 - Keep the gates serial, and check the machine's load before you trust a timing. A gate on a loaded laptop fails on timeouts. Go from one wave to the next with no question.
 - When the set branch cannot pass, push a prefix of the waves as the plan's last section says, and say which waves stay local.
 
@@ -72,7 +72,7 @@ Run `/refine` first before the session's first wave, or when the board gained ro
 
 ### 4. Merge
 
-On the `MERGEABLE` event, run `/auto-merge`. It runs `gh pr merge <n> -R <owner/name> --merge` as a command of its own. Then verify the merge, update the local `main` and watch that `main`. Merge one pull request at a time, and wait for the deploy of the first to end. A pull request that follows a row of another repository merges after that row is live.
+On the `MERGEABLE` event, run `/auto-merge`. It runs `gh pr merge <n> -R <owner/name> --merge` as a command of its own. Then verify the merge, update the local `main`, close the rows ("Merging the pull request" in `/do-next`) and watch that `main`. Merge one pull request at a time, and wait for the deploy of the first to end. A pull request that follows a row of another repository merges after that row is live.
 
 ### 5. Close the cycle
 

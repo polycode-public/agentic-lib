@@ -14,14 +14,15 @@
 set -u
 
 here=$(cd "$(dirname "$0")/../../.." && pwd)
-workspace=$(dirname "$here")
+# shellcheck source=/dev/null
+. "$here/lib/pools.sh"
 visibility=$(awk -F'"' '/^\[/{name=$0} name=="[supervisor]" && /^visibility = /{print $2}' "$here/repositories.toml")
 if [ "$visibility" = private ]; then handover="$here/sessions/HANDOVER.md"; else handover="$here/private/sessions/HANDOVER.md"; fi
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 
-repositories() { # one line for each repository: short name, folder, GitHub name
-  awk -F'"' '/^\[/{gsub(/[][]/, ""); name=$0} /^folder = /{folder=$2} /^github = /{print name, folder, $2}' "$here/repositories.toml"
+repositories() { # one line for each repository: short name, GitHub name
+  awk -F'"' '/^\[/{gsub(/[][]/, ""); name=$0} /^github = /{print name, $2}' "$here/repositories.toml"
 }
 
 bounded() { perl -e 'alarm shift; exec @ARGV' "$@"; }
@@ -48,8 +49,8 @@ worktrees() { # repository folder -> one line for each worktree with its branch,
   done
 }
 
-read_repo() { # folder, GitHub name
-  dir="$workspace/$1"
+read_repo() { # short name, GitHub name
+  dir=$(product_checkout "$1")
   slug="$2"
   [ -d "$dir" ] || { echo "- UNKNOWN: no checkout at $dir"; return; }
   worktrees "$dir"
@@ -59,7 +60,7 @@ read_repo() { # folder, GitHub name
     --jq '.[]|select(.status!="completed")|"- run \(.databaseId) \(.workflowName) on \(.headBranch): \(.status) since \(.createdAt)"' 2>/dev/null || echo "- UNKNOWN: the runs were not read"
 }
 
-while read -r repo folder github; do read_repo "$folder" "$github" >"$out/$repo" 2>&1 & done < <(repositories)
+while read -r repo github; do read_repo "$repo" "$github" >"$out/$repo" 2>&1 & done < <(repositories)
 wait
 
 quiet=""

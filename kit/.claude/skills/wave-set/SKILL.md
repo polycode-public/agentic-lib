@@ -28,7 +28,7 @@ More local waves are cheap. A second push is expensive. When no rule covers a ca
 
 For the set `brent`, the wave branches are `claude/brent-w01`, `claude/brent-w02`, the lane branches `claude/brent-w01-<lane>` and the set branch `claude/brent-set`. Each repository of the set uses the same names. A set can hold any mix of repositories, because the projects do not depend on each other.
 
-`NEXT.md`, the plans and `WAVE_SET_<NAME>.md` are at the root of this repository. "The repository of a batch" in `.claude/skills/do-next/SKILL.md` has the form of each command.
+`NEXT.md`, the plans and `WAVE_SET_<NAME>.md` are at the root of this repository. "The repository of a batch" in `.claude/skills/do-next/SKILL.md` has the form of each command, with `<checkout>`. A repository that stands alone is the one repository of each set, under its short name `supervisor`.
 
 ## 1. Read the board, and only the board
 
@@ -108,13 +108,13 @@ State: pending
 
 The state is `pending`, `building`, `landed` or `gated <tip sha>`. When the part `tick` is added and the cloud delivers the set, the `tick` skill says what else the plan holds.
 
-A row leaves `NEXT.md` when its change is on `main` of its repository, and that commit names the merge commit. Move the plan to `plans/archive/` when its last row has left.
+A row leaves `NEXT.md` when its change is on `main` of its repository ("Merging the pull request" in `/do-next`). Move the plan to `plans/archive/` when its last row has left.
 
 ## 7. Label the rows
 
 Each row of the set on `NEXT.md` gets one field at the end of its tag line: `**Wave set**: <name> W<n> <lane>.` A row beside gets `**Wave set**: <name> beside.` A plan task gets its row and label at dispatch. A machine-only row with no label is not in the set. Add one sentence to the shared facts of `NEXT.md` that names the set, its plan and its branches.
 
-Run `bin/in supervisor npm test`, commit `NEXT.md` and the plan together, and push (`git push origin main # this repository`).
+Run `node --test test/kit/next-shape.test.mjs`, commit `NEXT.md` and the plan together, and push (`git push origin main # this repository`).
 
 ## 8. Then `/refine`, then `/board`
 
@@ -132,15 +132,15 @@ Run `bin/in supervisor npm test`, commit `NEXT.md` and the plan together, and pu
 4. When the last lane has landed, run the generators that the wave touched and commit.
 5. Gate the wave branch with the repository's check and the gates of its `CLAUDE.md`, in the background. Fix every failure on the wave branch. A long gate reports every 15 minutes, as `/iterate` says. A wave of one lane has a head with the content of that lane's tip. When the lane's worker ran every gate on its tip, and `git -C <wave worktree> diff <lane-branch> HEAD` is empty, the wave needs no second gate.
 6. Park the wave: write `gated <tip sha>` and commit the plan on `main` of this repository. The wave's worktree and branch stay until the set is on `main`.
-7. The next wave branches from that tip. A lane that started before the gate fixes takes the difference before it lands: `git -C ../<folder> diff <tip it branched from> <gated tip>`, applied as one commit.
+7. The next wave branches from that tip. A lane that started before the gate fixes takes the difference before it lands: `git -C <checkout> diff <tip it branched from> <gated tip>`, applied as one commit.
 
 **Write the restart state at each boundary:** dispatch, lane landed, gate start, `gated`. The wave's state line records the lanes dispatched, each agent and its row, the lanes landed with their commit, the gate's log path and the ETA in UTC. A fresh session restarts from that line and `git -C <worktree> log --oneline`.
 
-**Never push a wave branch or a lane branch.** A push starts CI. `NEXT.md` never travels on these branches.
+**Never push a wave branch or a lane branch.** A push starts CI. The board and the plans never change on these branches ("The board stays on `main`" in `/do-next`): each state line is a commit on `main` of this repository.
 
-**Gate the set branch.** Make it with `git -C ../<folder> branch claude/<name>-set claude/<name>-w<last>`. Run every gate that the plan lists. All pass before the push.
+**Gate the set branch.** Make it with `git -C <checkout> branch claude/<name>-set claude/<name>-w<last>`. Run every gate that the plan lists, and the proof that the board stayed on `main`. All pass before the push.
 
-**Push once in each repository** (`git -C ../<folder> push -u origin claude/<name>-set`). Open one pull request whose body lists the rows by wave, and hand over to `/watch`. A fix from CI goes in one fix push (`/watch`, "Push discipline"). `/auto-merge` merges with `--merge`. Then run the proof list. A pull request that follows a row of another repository merges after that row is live.
+**Push once in each repository** (`git -C <checkout> push -u origin claude/<name>-set`). Open one pull request whose body lists the rows by wave, and hand over to `/watch`. A fix from CI goes in one fix push (`/watch`, "Push discipline"). `/auto-merge` merges with `--merge`. Then run the proof list. A pull request that follows a row of another repository merges after that row is live.
 
 **When the set branch fails** and the cause is not found quickly, push a prefix: the tip of the last wave that passed its gates and needs nothing from later waves. The later waves start the next set, rebased on the new `main`.
 

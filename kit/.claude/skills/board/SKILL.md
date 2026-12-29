@@ -18,11 +18,13 @@ Run this before Part 1:
 bin/state repositories
 ```
 
-It reads every repository of `repositories.toml`, this one included. It prints worktrees, branches, open pull requests, runs in progress and open issues under one heading for each. The heading gives the short name, the folder for `git -C` and the name for `gh -R`.
+It reads every repository of `repositories.toml`, this one included. It prints worktrees, branches, open pull requests, runs in progress and open issues under one heading for each. The heading gives the short name, the folder for `git -C`, which the text below calls `<checkout>`, and the name for `gh -R`, which it calls `<owner/name>`. `<checkout>` is `.` for this repository.
 
 A line that starts with `- UNKNOWN:` is a read that failed, with its cause. The indented lines below it are the last good read, with its age. Read it again by hand. Never render it as "none".
 
-In the text below, `<folder>` and `<owner/name>` are the two names in `repositories.toml`. Each command names its repository, because a `git` or `gh` command with no repository answers for this one.
+Each command names its repository, because a `git` or `gh` command with no repository answers for this one.
+
+A repository that stands alone has one heading. The render then leaves out the column `Repository` and the short names, and has one list or one table where the text says "for each repository".
 
 ## Output shape
 
@@ -76,7 +78,7 @@ Columns:
   - `waiting`: only a future time or an event with no actor moves it. `Status` names that time or event.
   - `blocked`: it waits on another item, a decision not yet made, or an outside party.
 
-  A change that is on `main` and waits only for a passive event is `waiting`. A branch that `git -C ../<folder> ls-remote --heads origin` does not list is not in flight. Nor is a branch whose pull request `gh pr list -R <owner/name> --state all --head <branch>` reports `MERGED`.
+  A change that is on `main` and waits only for a passive event is `waiting`. A branch that `git -C <checkout> ls-remote --heads origin` does not list is not in flight. Nor is a branch whose pull request `gh pr list -R <owner/name> --state all --head <branch>` reports `MERGED`.
 - `Where`: for an in-flight row, the short name of the repository, the branch, the pull request and each running run (`app: claude/brent-docs, PR #12`). Read it from `bin/state repositories`. For another row give `—`.
 - `Needs`: one of three.
   - `machine-ask`: a session does the work, and a person authenticates or approves. Examples are an SSO login, a command that the session's policy denies, or a write that needs the operator's yes.
@@ -146,9 +148,9 @@ gh run list -R <owner/name> --workflow <deploy> --branch main --status success -
 
 | Repository | Site | Live commit | Deployed (UTC) | Commits on main after it | Follow-up |
 
-The live commit is that of the newest successful deploy on `main`. Count the later commits with `git -C ../<folder> rev-list --count <headSha>..origin/main`. `Follow-up` names a deploy that failed or a deploy that a commit on `main` still waits for. A read that failed is "unverified".
+The live commit is that of the newest successful deploy on `main`. Count the later commits with `git -C <checkout> rev-list --count <headSha>..origin/main`. `Follow-up` names a deploy that failed or a deploy that a commit on `main` still waits for. A read that failed is "unverified".
 
-**Part 5. Branch audit.** It covers every repository of the list. `bin/state repositories` fetches each origin with `--prune`. It prints each local and `origin/*` branch except `main`, with its commits ahead and whether its content is on `origin/main`. Check also whether the tip is an ancestor of the integration branch (`git -C ../<folder> merge-base --is-ancestor <ref> <batch>`).
+**Part 5. Branch audit.** It covers every repository of the list. `bin/state repositories` fetches each origin with `--prune`. It prints each local and `origin/*` branch except `main`, with its commits ahead and whether its content is on `origin/main`. Check also whether the tip is an ancestor of the integration branch (`git -C <checkout> merge-base --is-ancestor <ref> <batch>`).
 
 Print one table for each repository that has such a branch, then one line that names the repositories with `main` alone:
 
@@ -164,7 +166,7 @@ A worktree or branch goes in the removal block only when it can go now. Its cont
 After the tables, print one fenced block with the `!` prefix that removes every stale worktree, local branch and merged origin branch. Join the commands with `;` so that one failure does not stop the rest. Give each command its own `git -C`. The block appears in every render until it is empty.
 
 ```
-! git -C ../<folder> worktree remove --force --force /path/to/worktree1; git -C ../<other folder> worktree remove --force --force /path/to/worktree2
+! git -C <checkout> worktree remove --force --force /path/to/worktree1; git -C <other checkout> worktree remove --force --force /path/to/worktree2
 ```
 
 Branch names follow `CLAUDE.md`, and `/do-next` for a batch. A branch with an old form of name gets a note in `Action`: rename before the next push.
@@ -186,7 +188,7 @@ Branch names follow `CLAUDE.md`, and `/do-next` for a batch. A branch with an ol
   ! gh run rerun <run-id> -R <owner/name> --failed
   ```
 
-- **Write back.** Make each `NEXT.md` entry match the status that you printed, and move each row to its section. Run `bin/in supervisor npm test` and fix the file when it fails. Commit the board and plan changes to `main` of this repository and push (`git push origin main # this repository`).
+- **Write back.** Make each `NEXT.md` entry match the status that you printed, and move each row to its section. Run `node --test test/kit/next-shape.test.mjs` and fix the file when it fails. Commit the board and plan changes to `main` of this repository and push (`git push origin main # this repository`).
 - **Fix every stale fact that the render finds,** in the same write-back. Tick a plan task that landed and correct the plan's Status line. Correct each reference to a closed row, a moved file, a gone branch or a cleared blocker. Name the evidence in the commit message. To pull a held task onto the board, or to archive a plan, stays the operator's decision.
 - **A task that the render creates is a fact, not an offer.** Report it once, with its plan or section. Never offer to start it, and never ask about it. `.claude/hooks/board-questions.mjs` reads each board reply. It continues the turn when a question names no Machine-ask, Human-driven or Blocked task.
 

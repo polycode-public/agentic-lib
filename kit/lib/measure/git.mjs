@@ -23,7 +23,9 @@ export function parseLog(text) {
 }
 
 const GENERATED = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|uv\.lock|poetry\.lock|Cargo\.lock|go\.sum)$|(^|\/)(dist|build|generated)\/|\.min\.(js|css)$/;
-const FACTORY = /^([^/]+\.md$|\.claude\/|\.agentic-lib\/|sessions\/|operator\/|plans\/|measures\/)/;
+const FACTORY = /^([^/]+\.md$|\.claude\/|\.agentic-lib\/|sessions\/|operator\/|plans\/|measures\/|commands\/|tasks\/)/;
+// `agentic-lib` writes this file in each change that it makes, and nothing else does.
+const PIN = ".agentic-lib/kit.json";
 const DEPENDENCY = /(^|\/)(package(-lock)?\.json|pom\.xml)$|^\.mvn\//;
 const TEST = /(^|\/)(test|tests|[a-z]+-tests|test-helpers|__tests__)\/|(^|\/)test_|[._-](test|spec)\.|Test\.java$/;
 const CODE = /^(app|web|mcp|infra|src|lib|bin|scripts|packages)\/.*\.(js|mjs|cjs|jsx|ts|tsx|java|kt|py|go|rs|rb|cs|html|sh)$|^bin\/[^.]+$/;
@@ -37,7 +39,7 @@ export function kindOf({ parents, author, files }) {
   if (parents.length > 1) return "merge";
   if (/dependabot/.test(author) || (files.length && files.every((file) => DEPENDENCY.test(file)))) return "dependency";
   if (/\[bot\]|github-actions/.test(author) || (files.length && files.every(isGenerated))) return "generated";
-  if (files.length && files.every((file) => FACTORY.test(file))) return "factory";
+  if (files.includes(PIN) || (files.length && files.every((file) => FACTORY.test(file)))) return "factory";
   return "hand";
 }
 
@@ -46,7 +48,7 @@ const hand = (commits) => commits.filter((commit) => kindOf(commit) === "hand");
 
 export const commitKinds = {
   name: "commits",
-  definition: "Commits of the day on main, by kind: hand, factory (only board, plan and skill files), generated, dependency. Merge commits are left out.",
+  definition: "Commits of the day on main, by kind: hand, factory (only board, plan and skill files, or a new version of the kit), generated, dependency. Merge commits are left out.",
   of(commits, from, to) {
     const count = { hand: 0, factory: 0, generated: 0, dependency: 0 };
     for (const commit of inWindow(commits, from, to)) {

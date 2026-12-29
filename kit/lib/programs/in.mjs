@@ -5,7 +5,7 @@
 
 import { spawnSync } from "node:child_process";
 import { basename } from "node:path";
-import { readRepositories } from "../repositories.mjs";
+import { gitOf, readRepositories } from "../repositories.mjs";
 
 const [name, command, ...args] = process.argv.slice(2);
 const repositories = readRepositories();
@@ -16,7 +16,7 @@ const fail = (message) => {
 if (!name || !command) fail("usage: bin/in <repository> <command> [arguments]");
 if (!repositories[name]) fail(`no repository "${name}" in repositories.toml (${Object.keys(repositories).join(", ")})`);
 if (["git", "gh"].includes(basename(command))) {
-  fail(`run ${command} with its own option: git -C ../${basename(repositories[name].path)} ..., gh ... -R ${repositories[name].github}`);
+  fail(`run ${command} with its own option: ${gitOf(repositories[name])} ..., gh ... -R ${repositories[name].github}`);
 }
 const result = spawnSync(command, args, { cwd: repositories[name].path, stdio: "inherit" });
 if (result.error) fail(result.error.message);

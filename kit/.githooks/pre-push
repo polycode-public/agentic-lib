@@ -3,7 +3,8 @@
 # Copyright (C) 2026 Polycode Limited
 #
 # pre-push: refuse a push whose new commits hold a secret, then run the `check` of [supervisor] in repositories.toml, and
-# refuse the push when it fails. A push of Markdown alone, or of a deletion, runs no check.
+# refuse the push when it fails. A push of Markdown and of rows of measures/ alone, or of a deletion, runs no check, so
+# that a commit of the board costs none.
 # SKIP_PUSH_TESTS=1 leaves the check out. The secret scan always runs.
 
 dir=$(dirname "$0")
@@ -26,7 +27,7 @@ files=$(printf '%s\n' "$refs" | while read -r _local_ref local_sha _remote_ref r
     git log -m --format= --name-only "$local_sha" --not --remotes
   fi
 done)
-printf '%s\n' "$files" | grep -v '\.md$' | grep -q . || exit 0
+printf '%s\n' "$files" | grep -vE '\.md$|^measures/.*\.(jsonl|tsv)$' | grep -q . || exit 0
 
 check=$(awk -F'"' '/^\[/ { own = ($0 == "[supervisor]") } own && /^check = / { print $2 }' repositories.toml 2>/dev/null)
 [ -n "$check" ] || exit 0

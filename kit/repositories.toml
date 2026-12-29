@@ -11,11 +11,15 @@ github = "{{github}}"
 # "public" or "private". Set it to what GitHub says. With "public", the handover file and the operator's runbook are
 # under private/, which git ignores. With "private", they are in git. It starts as "public", because that is safe in both.
 visibility = "public"
-# What may go to main with no pull request: "docs" is Markdown, `.claude/**` and the launcher, and "all" is every file.
+# What may go to main with no pull request: "docs" is Markdown, `.claude/**`, `measures/**` and the launcher, and "all" is
+# every file. The board goes there directly in both. So a rule of GitHub that asks for a pull request on main must let you
+# pass it, and a rule that asks for a branch that is up to date must be off.
 direct_to_main = "docs"
 # The command that proves a change. The pre-push hook runs it. Put the command of your own tests here, such as "npm test".
 check = "npm run test:kit"
-# The workflow that puts main live, and what it serves. Without them the board shows nothing as live.
+# The workflow that puts main live, and what it serves. Without them the board shows nothing as live. The commits of the
+# board are on main too: give the push trigger of that workflow `paths-ignore: ["**.md", ".claude/**", "measures/**"]`, or
+# each of them starts a deploy.
 # deploy = "deploy.yml"
 # site = "www.example.com"
 

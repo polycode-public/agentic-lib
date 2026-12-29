@@ -39,6 +39,11 @@ test("a commit has one kind, and generated and factory commits are not hand comm
   assert.deepEqual(commitKinds.of(LOG, ...DAY_OF), { hand: 1, factory: 1, generated: 1, dependency: 1 });
 });
 
+test("a new version of the kit and a file of the tick are factory commits, also where the kit shares a repository with a product", () => {
+  const kind = (...files) => kindOf({ parents: ["p"], author: "someone", files });
+  assert.deepEqual([kind(".agentic-lib/kit.json", "lib/repositories.mjs", "package.json"), kind("tasks/heron-ab1.md"), kind("commands/x.json"), kind("lib/repositories.mjs"), kind("NEXT.md", "src/a.js")], ["factory", "factory", "factory", "hand", "hand"]);
+});
+
 test("git measures count the day, with the days before it for a file that changed again", () => {
   assert.deepEqual(codeWithTest.of(LOG, ...DAY_OF), { code: 1, withTest: 1 });
   assert.deepEqual(changedAgain.of(LOG, ...DAY_OF), { changes: 2, again: 1 });
