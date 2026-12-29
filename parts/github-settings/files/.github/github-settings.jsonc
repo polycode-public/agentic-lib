@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Polycode Limited
+//
+// The settings of this repository on GitHub. The file is yours: the kit laid it once.
+// `bin/github-settings plan` shows each difference. `bin/github-settings apply` writes them.
+// What GitHub has and this file does not name stays as it is. An entry that you delete is not read and not written.
+// A comment is a line of its own that starts with //.
+{
+  "repository": {
+    // The ways to merge a pull request. At least one must be true.
+    "allow_merge_commit": true,
+    "allow_squash_merge": true,
+    "allow_rebase_merge": false,
+    // A pull request that merges by itself when its checks pass. Not offered to each private repository.
+    "allow_auto_merge": false,
+    // GitHub deletes the branch of a merged pull request.
+    "delete_branch_on_merge": true
+  },
+  "actions": {
+    "enabled": true,
+    // "selected" allows the actions of this owner and those that the next three entries name.
+    "allowed_actions": "selected",
+    "github_owned_allowed": true,
+    "verified_allowed": false,
+    // One line for each other action that a workflow uses, as "owner/name@*". The plan names those that are not here.
+    "patterns_allowed": ["aws-actions/configure-aws-credentials@*"],
+    // Each action must be pinned by the full id of a commit.
+    "sha_pinning_required": true,
+    // What the token of a workflow can do when the workflow asks for nothing: "read" or "write".
+    "default_workflow_permissions": "read",
+    // true lets a workflow open and approve a pull request. A workflow that opens pull requests needs true.
+    "can_approve_pull_request_reviews": false
+  },
+  "security": {
+    // GitHub finds secrets in the repository, and refuses a push that has one.
+    "secret_scanning": true,
+    "secret_scanning_push_protection": true,
+    // Alerts for a package with a known fault, and pull requests that correct it.
+    "dependabot_alerts": true,
+    "dependabot_security_updates": true,
+    // A person can report a fault in private. Public repositories only.
+    "private_vulnerability_reporting": true
+  },
+  // The rules of the default branch. A rule that is false here is not added.
+  "ruleset": {
+    "name": "main",
+    "enforcement": "active",
+    "require_pull_request": true,
+    "required_approvals": 0,
+    // The names of the jobs that must pass, as GitHub shows them. A name is added when a run of it has passed on main.
+    "required_checks": ["test", "secrets"],
+    "block_force_push": true,
+    "block_deletion": true,
+    // An admin can push to the branch with no pull request. The key `direct_to_main` of repositories.toml needs it.
+    "admin_bypass": true
+  },
+  // Each environment, with the branches that can deploy to it. An environment with no "branches" takes each branch.
+  "environments": {
+    "prod": { "branches": ["main"] }
+  }
+}

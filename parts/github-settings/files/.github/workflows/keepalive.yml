@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+#
+# GitHub turns the schedules of a public repository off after 60 days with no activity, and sends no message.
+# This workflow turns each workflow on again once a week, by the API. That starts the 60 days again, and it makes
+# no commit. A workflow that a person turned off stays off.
+
+name: keepalive
+
+on:
+  schedule:
+    - cron: "17 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: false
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Turn each workflow on again
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          list() {
+            gh api "repos/$REPO/actions/workflows?per_page=100" --paginate \
+              --jq '.workflows[] | [.id, .state, .path] | @tsv'
+          }
+          workflows=$(list)
+          while IFS=$'\t' read -r id state path; do
+            echo "$state $path"
+            case "$state" in
+              active | disabled_inactivity) gh api --method PUT "repos/$REPO/actions/workflows/$id/enable" ;;
+            esac
+          done <<< "$workflows"
+          after=$(list)
+          if grep -F disabled_inactivity <<< "$after"; then
+            echo "These workflows are still off." >&2
+            exit 1
+          fi

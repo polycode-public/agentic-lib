@@ -64,6 +64,18 @@ Keep the checkouts of several repositories current, and make a skill that says h
 - **Steps of a person:** write the table of each repository in repositories.toml, and one sentence on what it is.
 - **Proof:** `/repo-sync` gives a line for each table of repositories.toml.
 
+## github-settings
+
+The settings of the GitHub repository in one file, with a plan and an apply, and a keepalive for the schedules.
+
+- **Suits an intent with:** a repository on GitHub that takes pull requests; a check that must pass before a change reaches main; a workflow that runs on a schedule.
+- **Skills:** `/github-settings`.
+- **Accounts:** a GitHub account with the admin role on the repository.
+- **Tools:** gh, signed in with that account.
+- **Cost:** None for a month in a public repository. In a private repository the keepalive takes about 5 GitHub Actions minutes.
+- **Steps of a person:** say yes to the list that `apply` prints; set the value of each secret and variable that the plan reports as absent.
+- **Proof:** `bin/github-settings apply` writes the settings, and a second run of it changes nothing.
+
 ## secrets
 
 Where a secret may be, a register with an issue before each replacement is due, and a scan of each pull request.
