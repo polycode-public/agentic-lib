@@ -125,6 +125,18 @@ Read the security alerts, rank the findings of every source, and review the code
 - **Steps of a person:** decide on each finding that is accepted and not corrected.
 - **Proof:** `/security-alerts` gives a count or "off" for each repository, and git ignores the folder of the findings.
 
+## security-checks
+
+Checks that run by themselves in CI: the workflows, ESLint's security rules, npm audit, licences, personal data and CodeQL.
+
+- **Suits an intent with:** a repository that becomes public; people who sign in; payments or personal data; packages from npm in what runs; more than one person who changes the code.
+- **Skills:** `/security-checks`.
+- **Accounts:** a GitHub account.
+- **Tools:** Node.js, npm and git.
+- **Cost:** None for a month in a public repository. A private repository uses its GitHub Actions minutes, and CodeQL there is a paid feature of GitHub.
+- **Steps of a person:** fill the places of SECURITY.md; for a private repository with paid code scanning, set the repository variable CODEQL to on; make the check checks of the workflow security-checks required for main.
+- **Proof:** `bin/security-checks` prints one line for each check, and each seeded fault fails it with the place.
+
 ## tick
 
 One tick at a time takes a lock, does the commands of the board page and moves the lanes of a set in the cloud.
