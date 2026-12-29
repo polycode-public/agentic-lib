@@ -7,6 +7,17 @@
 
 A part is one capability that a repository adds with `agentic-lib add <part>` and takes away with `agentic-lib remove <part>`.
 
+## behaviour
+
+Tests in a browser that follow a person through the pages, on the laptop, in CI and on the live site.
+
+- **Suits an intent with:** a page that a person uses; a form or a sign-in.
+- **Skills:** `/behaviour-tests`.
+- **Tools:** the Chromium of Playwright, about 500 MB.
+- **Cost:** None for a month in a public repository. A private repository uses its GitHub Actions minutes.
+- **Steps of a person:** run `npm install` after the part is added, and commit package-lock.json.
+- **Proof:** The same journey passes against the local server and against a live address, and its screenshots show each step.
+
 ## board-page
 
 The board as a page on a private GitHub Pages site, renewed by each push to main.
@@ -52,6 +63,18 @@ Keep the checkouts of several repositories current, and make a skill that says h
 - **Cost:** None.
 - **Steps of a person:** write the table of each repository in repositories.toml, and one sentence on what it is.
 - **Proof:** `/repo-sync` gives a line for each table of repositories.toml.
+
+## secrets
+
+Where a secret may be, a register with an issue before each replacement is due, and a scan of each pull request.
+
+- **Suits an intent with:** a service that gives a key, a token or a password; a deploy, a payment, a mail or a sign-in; a public repository.
+- **Skills:** `/key-rotation`, `/secret-scan`.
+- **Accounts:** the account of each service that gives a secret.
+- **Tools:** gitleaks, for the hooks on the machine; gh, to put a secret in GitHub.
+- **Cost:** None. A secret in AWS Secrets Manager is about 0.40 USD a month, and a standard parameter of Parameter Store costs nothing.
+- **Steps of a person:** put each value in its place, in a terminal window or on the page of the service; make the checks scan and register of the workflow secret-scan required for main.
+- **Proof:** A false key is refused at the commit and on the pull request, and a register with an old date opens one issue that closes when the date is new.
 
 ## security
 
