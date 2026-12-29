@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+
+# Behaviour tests in a browser. On a pull request they test the local server. A deploy workflow calls this file
+# with the address of the site that it deployed, and they test that address.
+name: behaviour
+
+on:
+  pull_request:
+  workflow_call:
+    inputs:
+      base_url:
+        description: "The address to test. Empty: the local server."
+        type: string
+        default: ""
+    secrets:
+      TEST_USER_NAME:
+        required: false
+      TEST_USER_PASSWORD:
+        required: false
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "The address to test. Empty: the local server."
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: behaviour-${{ github.ref }}-${{ inputs.base_url }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  behaviour:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - name: Install
+        run: npm ci
+      - name: Read the version of Playwright and the switch for passwords
+        id: facts
+        env:
+          TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+        run: |
+          echo "playwright=$(node -p 'require("@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
+          node -e 'import("./behaviour/settings.js").then(({ default: settings }) => console.log(`secrets=${Boolean(settings.usesPassword || process.env.TEST_USER_PASSWORD)}`))' >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.facts.outputs.playwright }}
+      - name: Install the browser and the libraries that it needs
+        run: npx playwright install --with-deps chromium
+      - name: Run the behaviour tests
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          TEST_USER_NAME: ${{ secrets.TEST_USER_NAME }}
+          TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+        run: npm run test:behaviour
+      - name: Keep the screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: behaviour-screenshots
+          # With the screenshot of a failure. Playwright's results folder holds more, which stays out.
+          path: |
+            target/behaviour/screenshots
+            target/behaviour/results/**/*.png
+          if-no-files-found: warn
+      # The report holds each value that a test types, and the traces of the failures.
+      - name: Keep the report
+        if: ${{ !cancelled() && steps.facts.outputs.secrets == 'false' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: behaviour-report
+          path: target/behaviour/report
+          if-no-files-found: warn
