@@ -1,5 +1,7 @@
 {
-  "type": "module",
+  "scripts": {
+    "test:kit": "node --test \"test/kit/*.test.mjs\" \".claude/hooks/*.test.mjs\""
+  },
   "engines": {
     "node": ">=24.0.0"
   }

@@ -1,0 +1,32 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+#
+# Makes a worktree of a repository of repositories.toml, on the new branch claude/<name>, and links the checkout's
+# node_modules when it has one. A product's worktree is at ../worktrees-<folder>/<name>. The one of this repository
+# (`supervisor`) is in the folder that the key `worktrees` names.
+#
+#   bin/worktree-add <repository> <name> [<base>]
+#
+# The base is origin/main when none is given. In a repository with no remote it is the commit that is checked out.
+set -euo pipefail
+fail() { echo "worktree-add: $1" >&2; exit "${2:-1}"; }
+[ $# -ge 2 ] && [ $# -le 3 ] || fail "usage: bin/worktree-add <repository> <name> [<base>]" 2
+[[ $2 =~ ^[a-z0-9][a-z0-9-]*$ ]] || fail "'$2' is not small letters, digits and hyphens" 2
+# shellcheck source=../lib/pools.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/pools.sh"
+checkout=$(product_checkout "$1") || exit 1
+if [ "$1" = supervisor ] && [ -z "$(git -C "$checkout" remote)" ]; then
+  base=${3:-HEAD}
+  git -C "$checkout" rev-parse -q --verify "$base^{commit}" >/dev/null || fail "$checkout has no commit $base: make the first commit, then run this again"
+else
+  problem=$(product_problem "$1")
+  [ -z "$problem" ] || fail "$problem"
+  base=${3:-origin/main}
+  [ -n "${3:-}" ] || git -C "$checkout" fetch -q origin main
+fi
+tree=$(worktrees_folder "$1")/$2
+git -C "$checkout" worktree add -q --no-track -b "claude/$2" "$tree" "$base"
+if [ -d "$checkout/node_modules" ]; then ln -sfn "$checkout/node_modules" "$tree/node_modules"
+elif [ -f "$checkout/package-lock.json" ]; then echo "worktree-add: $checkout has no node_modules: run npm ci there, then link it" >&2; fi
+echo "$tree"

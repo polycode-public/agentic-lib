@@ -1,0 +1,14 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Polycode Limited
+
+// Runs one command in the folder of a repository, by its name in repositories.toml.
+//
+//   bin/in app npm test
+//   bin/in site ./mvnw clean verify
+//
+// It refuses git and gh. They name their repository themselves (`git -C <folder>`, `gh ... -R <owner/name>`),
+// so that the permission rules and the push guard read the whole command.
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/programs/in.mjs");

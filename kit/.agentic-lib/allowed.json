@@ -1,0 +1,12 @@
+{
+  "about": "The accounts whose commands from the board page count, and the skills that a command can start. A skill under `ask` needs the operator's own yes, for the reason beside it. The file is yours: the kit laid it once. With no account in `people`, each command is refused.",
+  "people": [],
+  "skills": {
+    "run": ["auto-merge-dry-run", "board", "cool-down", "refine", "session-report", "tool-versions", "unblock", "watch"],
+    "ask": {
+      "auto-merge": "it merges a pull request, and a merge to main can deploy to prod",
+      "clean": "it deletes branches and worktrees",
+      "wake": "only the operator ends a cool-down"
+    }
+  }
+}

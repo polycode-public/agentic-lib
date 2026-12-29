@@ -1,0 +1,50 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+#
+# pre-push: refuse a push whose new commits hold a secret, then run the `check` of [supervisor] in repositories.toml, and
+# refuse the push when it fails. A push of Markdown alone, or of a deletion, runs no check.
+# SKIP_PUSH_TESTS=1 leaves the check out. The secret scan always runs.
+
+dir=$(dirname "$0")
+refs=$(cat)
+printf '%s\n' "$refs" | "$dir/secret-scan.sh" push || exit 1
+
+top=$(git rev-parse --show-toplevel) || exit 0
+cd "$top" || exit 0
+if [ "${SKIP_PUSH_TESTS:-0}" = 1 ]; then
+  echo "pre-push: SKIP_PUSH_TESTS=1, so the check did not run" >&2
+  exit 0
+fi
+
+zero=0000000000000000000000000000000000000000
+files=$(printf '%s\n' "$refs" | while read -r _local_ref local_sha _remote_ref remote_sha; do
+  { [ -z "$local_sha" ] || [ "$local_sha" = "$zero" ]; } && continue
+  if [ "$remote_sha" != "$zero" ] && git rev-parse --verify --quiet "${remote_sha}^{commit}" >/dev/null; then
+    git diff --name-only "$remote_sha" "$local_sha"
+  else
+    git log -m --format= --name-only "$local_sha" --not --remotes
+  fi
+done)
+printf '%s\n' "$files" | grep -v '\.md$' | grep -q . || exit 0
+
+check=$(awk -F'"' '/^\[/ { own = ($0 == "[supervisor]") } own && /^check = / { print $2 }' repositories.toml 2>/dev/null)
+[ -n "$check" ] || exit 0
+case $check in
+  "npm run test:kit") ;;
+  npm* | npx*)
+    if [ -f package-lock.json ] && [ ! -d node_modules ]; then
+      echo "pre-push: there is no node_modules, so \"$check\" did not run (npm ci installs it). CI runs the tests." >&2
+      exit 0
+    fi
+    ;;
+esac
+
+# git gives a hook its repository in GIT_DIR and other variables. A test that makes a repository of its own would act on
+# this one through them.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+sh -c "$check" >&2 || {
+  echo "pre-push: refused, because \"$check\" failed. Correct it, or push with SKIP_PUSH_TESTS=1 when the change cannot reach the tests." >&2
+  exit 1
+}

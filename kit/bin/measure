@@ -1,0 +1,24 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Polycode Limited
+
+// Writes what a machine can measure of the factory: one row a day and one row for each wave set.
+//
+//   bin/measure daily [--date <day>]     the row of one whole UTC day; yesterday when no day is given
+//   bin/measure backfill --from <day>    a row for each day from <day> to yesterday
+//   bin/measure set <NAME>               the row of one wave set
+//   bin/measure typed [--date <day>]     how many messages a person typed on the day, from the transcripts
+//                                        of the workspace; yesterday when no day is given
+//   bin/measure field --date <day> <name> <JSON>
+//                                        sets one field that the day's row has
+//
+//   --file <path>  typed: every day of one transcript, in place of --date
+//   --list         typed: prints each message with its time
+//   --replace      writes a row again; without it a row that is there stays, and nothing is read for it
+//   --dir <folder> the folder of the files, in place of measures/
+//
+// The files only grow: measures/daily.jsonl and measures/wave-sets.jsonl. `field` alone changes a row that
+// is there, and no write of a row takes its value away. A measure is { value } or { unknown: cause }. It fetches origin of each product, and writes nothing to GitHub or AWS.
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/programs/measure.mjs");

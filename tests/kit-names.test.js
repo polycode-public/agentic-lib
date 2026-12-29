@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Polycode Limited
+
+// The kit and the parts go to repositories of other people, and this package is public. So no file of them holds a name
+// or a number of the estate that they come from. The shapes are patterns. The names are hashes, so that this file does
+// not give them.
+//
+// Never add a number: a short number is quick to find from its hash. To add a name, add the output of: printf %s "the name in small letters" | shasum -a 256 | cut -c1-16
+
+import { createHash } from "crypto";
+import { readFileSync } from "fs";
+import { join } from "path";
+import { describe, expect, it } from "vitest";
+import { ROOT, tree } from "./kit-world.js";
+
+// The account numbers of the AWS documentation.
+const EXAMPLE_ACCOUNTS = ["000000000000", "111122223333", "123456789012"];
+
+// The part of an email address from its "@": a domain that is no service that the tools call, and no example.
+const PUBLIC_DOMAINS = ["anthropic.com", "github.com", "claude.ai"];
+function isAddress(found) {
+  const labels = found.slice(1).split(".").filter(Boolean);
+  if (labels.length < 2 || !/^[a-z]{2,}$/.test(labels.at(-1))) return false;
+  return !PUBLIC_DOMAINS.includes(labels.join(".")) && !labels.slice(-2).includes("example");
+}
+
+const SHAPES = [
+  ["an account number", /\b\d{12}\b/g, (found) => !EXAMPLE_ACCOUNTS.includes(found)],
+  ["a session id", /\b(?:session|cse)_[A-Za-z0-9]{10,}/g],
+  ["an environment id", /\benv_[A-Za-z0-9]{10,}/g],
+  ["a path of one machine", /\/(?:Users|home)\/(?!user\b|runner\b)[a-z][\w.-]*/g],
+  ["an email address", /(?<=\w)@[A-Za-z][\w.-]*/g, isAddress],
+];
+
+// Each hash is of a name in small letters.
+const NAMES = new Set([
+  "035b6aec29dd802f",
+  "115a7bec64b9eaec",
+  "214ceea0c3d021a2",
+  "2438ec1b751d0719",
+  "2b4179ddaa3e5bf6",
+  "351796f82f9c78ef",
+  "3a237b3784a8847b",
+  "46e6cf8020143ec4",
+  "4eca8c950c51ff9e",
+  "5c9ed032571d48bd",
+  "675e16d4078a4aab",
+  "7d46abe789facc59",
+  "7e16b9f87b8ce77b",
+  "82115125760d6a4c",
+  "afd55f41ce6b449d",
+  "c84e1f3e420f2190",
+  "d0bb3677f86fff51",
+  "da9660c38bcd7f40",
+  "e38d6ba055f7b614",
+]);
+
+// These are also plain words. They are names after bin/in and --repo, and alone in backticks.
+const SHORT_NAMES = new Set([
+  "2b4179ddaa3e5bf6",
+  "53d8ba9090b329f4",
+  "5cde0f1298f41f7d",
+  "75490bd7b93e6fa7",
+  "784a2ddf5d4d61b6",
+  "9877f886f03e5e1c",
+  "c247e9808f5e81b8",
+]);
+
+// The holder of the licence, and the public name of this package.
+const ALLOWED = [/^.*Copyright \(C\).*$/gm, /@?polycode-public\/agentic-lib/g];
+
+const hash = (text) => createHash("sha256").update(text.toLowerCase()).digest("hex").slice(0, 16);
+
+// Each word, and each run of up to four words that a hyphen, a full stop or a space joins.
+function* runsOf(line) {
+  const words = [...line.matchAll(/[A-Za-z0-9]+/g)];
+  for (const [index, { 0: first, index: start }] of words.entries()) {
+    yield [first, start];
+    let run = first;
+    for (const { 0: word, index: at } of words.slice(index + 1, index + 4)) {
+      const from = start + run.length;
+      if (!/^(?:--?|\.| )$/.test(line.slice(from, at))) break;
+      run = line.slice(start, at + word.length);
+      yield [run, start];
+    }
+  }
+}
+
+function shortNamesOf(line) {
+  const places = [/\bbin\/(?:in|worktree-add) ([a-z]+)/g, /--repo ([a-z]+)/g, /`([a-z]+)`/g];
+  return places.flatMap((place) => [...line.matchAll(place)].map(([, word]) => word));
+}
+
+function problemsIn(text, names = NAMES, shortNames = SHORT_NAMES) {
+  const own = ALLOWED.reduce((rest, allowed) => rest.replace(allowed, ""), text);
+  return own.split("\n").flatMap((line, index) => {
+    const shapes = SHAPES.flatMap(([what, shape, counts = () => true]) =>
+      [...line.matchAll(shape)].filter(([found]) => counts(found)).map(([found]) => `${what}: ${found}`),
+    );
+    const named = [...runsOf(line)].filter(([run]) => names.has(hash(run))).map(([run]) => `a name: ${run}`);
+    const short = shortNamesOf(line)
+      .filter((word) => shortNames.has(hash(word)))
+      .map((word) => `a short name: ${word}`);
+    return [...shapes, ...named, ...short].map((problem) => `${index + 1} has ${problem}`);
+  });
+}
+
+describe("the names of the estate that the kit comes from", () => {
+  it.each(["kit", "parts"])("are in no file of %s/, and in no path", (folder) => {
+    const problems = Object.keys(tree(join(ROOT, folder))).flatMap((path) =>
+      problemsIn(`${path}\n${readFileSync(join(ROOT, folder, path), "utf8")}`).map(
+        (problem) =>
+          `${folder}/${path}, line ${problem.replace(/^\d+/, (line) => (line === "1" ? "0 (its path)" : line - 1))}`,
+      ),
+    );
+    expect(problems).toEqual([]);
+  });
+
+  // Each example is in two halves, so that no scan of this repository takes it for a real one.
+  it.each([
+    ["account ", "4321", "00000001"],
+    ["https://claude.ai/code/ses", "sion_01", "ABCDEFGHJK"],
+    ["the id env", "_01", "ABCDEFGHJKLM"],
+    ["cd /Us", "ers/som", "eone/projects"],
+    ["mail someone", "@company", ".co.uk now"],
+  ])("a line with %s... is found", (...halves) => {
+    expect(problemsIn(halves.join(""))).toHaveLength(1);
+  });
+
+  it("a name is found in a longer word with hyphens, in another case, and with a space", () => {
+    const names = new Set([hash("walled-garden"), hash("walled garden"), hash("orchard")]);
+    for (const line of ["../worktrees-walled-garden/x", "Walled-Garden's", "the Walled Garden", "`orchard/tool`"])
+      expect(problemsIn(line, names)).toHaveLength(1);
+    expect(problemsIn("a garden, walled", names)).toEqual([]);
+  });
+
+  it("a short name is found only where a command or a document names a repository", () => {
+    const short = new Set([hash("barn")]);
+    for (const line of ["bin/in barn npm test", "bin/state workers --repo barn", "the repository `barn`"])
+      expect(problemsIn(line, NAMES, short)).toHaveLength(1);
+    expect(problemsIn("a barn", NAMES, short)).toEqual([]);
+  });
+
+  it("an example and the holder of the licence pass", () => {
+    const right = [
+      "Copyright (C) 2026 Polycode Limited",
+      "npx -y github:polycode-public/agentic-lib#v9.0.0 check",
+      "t@example.com, x@y.example and git@github.com:owner/app.git",
+      `arn:aws:iam::${EXAMPLE_ACCOUNTS[2]}:role/x`,
+      "session_anvil",
+    ];
+    expect(problemsIn(right.join("\n"))).toEqual([]);
+  });
+});

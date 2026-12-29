@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+#
+# The limit of a measure. A measure that is past its limit in two rows in series is a finding, and the measures screen
+# of the board page shows the finding with the drafted task. The operator puts the task in a plan or drops it. The file is
+# yours: the kit laid it once.
+#
+#   measure     the path of the field in a row, without `value`. `*` is each repository. Paths joined by ` + ` add.
+#   of          a path to divide by: the limit is then a share
+#   rows        `daily` or `wave-sets`: the file of rows
+#   limit       past it is `over` or `under`, which `direction` says
+#   only        `running-set`: judge a day only when a wave set ran on it
+#   name        what is measured, with its `unit`
+#   title, do   the drafted task
+#   shows       the measure that will show whether the task worked
+#
+# To drop a finding, add to its table a date and the cause: `droppedUntil = 2027-01-31` and `reason = "..."`.
+# The finding is one short line until that date.
+
+[start-text]
+name = "Text that a session loads at its start"
+measure = "measures.startTextOfMachine.total + repositories.supervisor.startText.total"
+rows = "daily"
+limit = 40000
+direction = "over"
+unit = "characters"
+title = "Cut the text that a session loads at its start"
+do = "Move each part of CLAUDE.md, the memory index and the skill descriptions that one kind of task needs into a skill or a document. Start with the largest file."
+shows = "startTextOfMachine plus the supervisor's startText: 40,000 characters or less in two daily rows."
+
+[documents-gone]
+name = "References to a file that is gone"
+measure = "repositories.*.documentsBehind.gone"
+rows = "daily"
+limit = 0
+direction = "over"
+unit = "references"
+title = "Correct the documents that name a file that is gone"
+do = "In each repository that the finding names, find each path in backticks that no repository holds. Correct the path or delete the sentence."
+shows = "documentsBehind, gone: 0 in each of those repositories."
+
+[hours-to-prod]
+name = "Hours from the start of a wave set to prod"
+measure = "measures.hoursToProd"
+rows = "wave-sets"
+limit = 10
+direction = "over"
+unit = "hours"
+title = "Shorten the next wave set"
+do = "Find the longest chain of tasks in the last two sets. Give its tasks to more workers, or move some of them to a later set."
+shows = "hoursToProd of the next wave-set row: 10 or less."
+
+[done-to-landed]
+name = "Wait from a done report to main, the middle one"
+measure = "measures.doneToLanded.medianHours"
+rows = "daily"
+limit = 0.5
+direction = "over"
+unit = "hours"
+title = "Land each done report sooner"
+do = "Find what holds a report between done and main: the wait for the coordinator, the gate or a conflict. Make a done report start its own landing."
+shows = "doneToLanded, medianHours: 0.5 or less."
+
+[workers-busy]
+name = "Share of the workers' time that is building"
+measure = "measures.workerHours.busyShare"
+rows = "daily"
+only = "running-set"
+limit = 0.15
+direction = "under"
+unit = "share"
+title = "Give the idle workers tasks, or lease fewer"
+do = "Split the chains of the next set so that more tasks are ready together, or release the workers that the set does not use."
+shows = "workerHours, busyShare: 15% or more on a day with a running wave set."
+
+[test-runs]
+name = "Test runs cancelled or failed"
+measure = "repositories.*.testRuns.cancelled + repositories.*.testRuns.failed"
+of = "repositories.*.testRuns.runs"
+rows = "daily"
+limit = 0.25
+direction = "over"
+unit = "share"
+title = "Stop the test runs that are cancelled or failed"
+do = "In each repository that the finding names, read the cause of each run. Push once for each round of fixes, and repair a test that fails and then passes on one commit."
+shows = "testRuns, cancelled plus failed: a quarter of the runs or less."

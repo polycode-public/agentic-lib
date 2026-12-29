@@ -8,7 +8,20 @@
 leave = ["README.md"]
 
 # Laid when absent. The repository has them from then on, and `check` does not read them.
-once = ["repositories.toml", "NEXT.md", "INTENT.md", "CLAUDE.md"]
+once = [
+  "repositories.toml",
+  "NEXT.md",
+  "INTENT.md",
+  "CLAUDE.md",
+  ".agentic-lib/allowed.json",
+  ".claude/skills/do-next/code-names.txt",
+  ".editorconfig",
+  ".github/dependabot.yml",
+  ".github/workflows/check.yml",
+  ".npmrc",
+  ".nvmrc",
+  "measures/limits.toml",
+]
 
 # Laid with no {{fact}} filled.
 verbatim = []
@@ -16,6 +29,7 @@ verbatim = []
 # npm leaves these names out of a package, so the kit has them under another name.
 [rename]
 "gitignore" = ".gitignore"
+"npmrc" = ".npmrc"
 
 # Built from the kit's fragment, each part's fragment and the repository's own content.
 [merge]
