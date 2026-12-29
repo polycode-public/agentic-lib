@@ -226,7 +226,12 @@ function ghExec(cmd) {
 
 function detectRepoSlug() {
   try {
-    const url = execSync("git remote get-url origin", { cwd: job.target, encoding: "utf8", timeout: 10000 }).trim();
+    const url = execSync("git remote get-url origin", {
+      cwd: job.target,
+      encoding: "utf8",
+      timeout: 10000,
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
     const m = url.match(/github\.com[:/]([^/]+\/[^/.]+)/);
     return m ? m[1].replace(/\.git$/, "") : "";
   } catch {

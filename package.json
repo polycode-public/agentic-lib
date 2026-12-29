@@ -65,7 +65,8 @@
     "scripts/",
     "MODELS.md",
     "LICENSE",
-    "LICENSE-MIT"
+    "LICENSE-MIT",
+    "NOTICE"
   ],
   "repository": {
     "type": "git",

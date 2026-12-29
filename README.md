@@ -68,6 +68,7 @@ The kit is what each repository gets. A part is one capability more. [`parts/REA
 
 | Part              | What it gives                                                                                        |
 | ----------------- | ---------------------------------------------------------------------------------------------------- |
+| `accessibility`   | Pages to WCAG 2.2 AA, the checks that only a person can do, and a statement of both                  |
 | `aws`             | Stacks on AWS in JavaScript CDK, deployed from main with no key, and proved to answer                |
 | `behaviour`       | Tests in a browser that follow a person through the pages, on the laptop, in CI and on the live site |
 | `board-page`      | The board as a page on a private GitHub Pages site                                                   |
