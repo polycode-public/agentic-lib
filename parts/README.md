@@ -7,6 +7,18 @@
 
 A part is one capability that a repository adds with `agentic-lib add <part>` and takes away with `agentic-lib remove <part>`.
 
+## aws
+
+Stacks on AWS in JavaScript CDK, deployed from main with no key, and proved to answer.
+
+- **Suits an intent with:** an API or a function that runs on the internet; data that a server keeps; work that starts on a schedule or an event with no computer of a person; a system that must cost nothing while nobody uses it.
+- **Skills:** `/aws-account`, `/aws-stack`.
+- **Accounts:** an AWS account, and a person who is an administrator of it.
+- **Tools:** the AWS CLI 2, 2.32.0 or later for a sign-in with no IAM Identity Center; gh, with write access to the repository; jq; the npm packages aws-cdk, aws-cdk-lib and constructs.
+- **Cost:** About 0 USD a month for the example, because AWS charges it for each request. What you add has a cost of its own.
+- **Steps of a person:** sign in to AWS; say yes to each write that sets up the account; choose the limit of the budget alarm and the address for its mail.
+- **Proof:** A push to main deploys the example, the last step of the run says that its address answers, and bin/aws-remove leaves nothing of the repository in the account.
+
 ## behaviour
 
 Tests in a browser that follow a person through the pages, on the laptop, in CI and on the live site.
@@ -75,6 +87,19 @@ The settings of the GitHub repository in one file, with a plan and an apply, and
 - **Cost:** None for a month in a public repository. In a private repository the keepalive takes about 5 GitHub Actions minutes.
 - **Steps of a person:** say yes to the list that `apply` prints; set the value of each secret and variable that the plan reports as absent.
 - **Proof:** `bin/github-settings apply` writes the settings, and a second run of it changes nothing.
+
+## relay
+
+A signed, encrypted channel that wakes the coordinator at the moment a cloud worker reports.
+
+- **Suits an intent with:** cloud workers whose results must land in seconds and not at the next poll; an example of a stack with a WebSocket API, a table and a function on a schedule.
+- **Adds the parts:** `aws`, `cloud-workers`.
+- **Skills:** `/relay`.
+- **Accounts:** the AWS account of the part aws.
+- **Tools:** age; jq; ssh-keygen; for the tests, the npm packages @aws-sdk/client-apigatewaymanagementapi, client-dynamodb, client-lambda, lib-dynamodb and dynalite.
+- **Cost:** Under 1 USD a month. The function runs each 9 minutes and at each message, and the table is charged for each request.
+- **Steps of a person:** say yes to the first deploy of the stack.
+- **Proof:** A worker sends its line, and a listener on the coordinator's machine prints it within seconds.
 
 ## secrets
 

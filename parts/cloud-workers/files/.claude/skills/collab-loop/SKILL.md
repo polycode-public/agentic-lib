@@ -256,26 +256,8 @@ on each expiry while any worker has a task.
 
 ## The relay, with the part `relay`
 
-The stack that `relay_stack` of `repositories.toml` names carries one signed, encrypted line from a worker to the coordinator:
-`<branch> <sha> <done|not-done|wip>`. A worker sends it after each push when `collab` holds `.collab/relay`.
-
-- Register a worker once per key: `new-cloud-session.sh --repo <repository> relay-register <codename>`. A new session
-  makes a new key, so register again after a restart.
-- `bin/relay` holds the connection, as a process of its own. It makes a new URL and connects again
-  before each connection ends, and after a drop. It writes each message to `events/<day>/`, then
-  acknowledges it. `bin/relay status`, `start`, `stop` and `run` control it. Its log is
-  `target/relay.log`. A listener starts it again after a `stop`, so end the Monitor first. After a
-  change to `lib/relay/` or `bin/relay`, stop it, so that the next start runs the new code.
-- Listen: a Monitor running `relay-listen.mjs` ("Prime", step 5). It starts `bin/relay` when none
-  runs. It prints first each event that no session has read, then each new one, so a new session or a
-  compaction misses nothing.
-- After a gap in the connection, `bin/relay` compares the tips of the workers' branches with the last
-  tips that it saw. It writes an event for each tip that no message reported.
-- A message event is a wake signal: run the tick, which reads the state from git. The event shows
-  the worker's own line. Most lines name a branch, a commit and a status; a longer one is a warning
-  or a question for the coordinator, so read it and check it against the code.
-- A line `relay: not connected, <cause>` or `relay: none runs` needs its cause fixed, for example
-  with `aws sso login --sso-session <aws_sso_session of repositories.toml>`. The process tries again by itself.
+A worker sends one line after each push when `collab` holds `.collab/relay`: `<branch> <sha> <done|not-done|wip>`. The skill `relay` says how
+to register a worker, listen, and correct a connection that fails. A message is a wake signal: run the tick, which reads the state from git.
 
 ## Rules
 

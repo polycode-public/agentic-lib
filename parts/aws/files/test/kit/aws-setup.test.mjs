@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Polycode Limited
+
+// bin/aws-setup and bin/aws-remove against an account in a file (aws-world.mjs): what each run writes, what a dry run writes,
+// and what stops them.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ACCOUNT, SUBJECT, makeWorld, stackOf } from "./aws-world.mjs";
+
+function world(t, given) {
+  const made = makeWorld(given);
+  t.after(made.remove);
+  return made;
+}
+const OWN = { project: "app", repository: "owner/app" };
+const trust = (subject) => ({ Statement: [{ Condition: { StringEquals: { "token.actions.githubusercontent.com:sub": subject } } }] });
+const role = (tags, subject = SUBJECT) => ({ tags, trust: trust(subject), policies: { deploy: {} } });
+
+test("a dry run on an empty account prints each write and does none", (t) => {
+  const { run } = world(t);
+  const { status, text, writes } = run("aws-setup", "--dry-run", "--cloud-workers");
+  assert.equal(status, 0, text);
+  assert.deepEqual(writes, []);
+  const printed = [...text.matchAll(/^dry-run: (\S+ \S+ \S+)/gm)].map(([, words]) => words.replace(/^\S*\/cdk/, "cdk"));
+  assert.deepEqual(printed, [
+    "aws iam create-open-id-connect-provider",
+    `cdk bootstrap aws://${ACCOUNT}/eu-west-2`,
+    "aws iam create-role",
+    "aws iam put-role-policy",
+    "gh variable set",
+    "aws iam create-role",
+    "aws iam put-role-policy",
+    "gh variable set",
+  ]);
+  assert.match(text, /CloudFormation deploys with: AdministratorAccess/);
+});
+
+test("the setup trusts main of this repository alone, and gives the bootstrap's roles alone", (t) => {
+  const { run, read } = world(t);
+  const first = run("aws-setup");
+  assert.equal(first.status, 0, first.text);
+  assert.deepEqual(first.writes, ["aws iam create-open-id-connect-provider", "cdk bootstrap", "aws iam create-role", "aws iam put-role-policy", "gh variable set AWS_DEPLOY_ROLE_ARN"]);
+  const { roles, variables } = read();
+  assert.deepEqual(Object.keys(roles), ["app-deploy"]);
+  assert.deepEqual(roles["app-deploy"].tags, OWN);
+  const [{ Condition, Principal }] = roles["app-deploy"].trust.Statement;
+  assert.deepEqual(Condition, { StringEquals: { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com", "token.actions.githubusercontent.com:sub": SUBJECT } });
+  assert.equal(Principal.Federated, `arn:aws:iam::${ACCOUNT}:oidc-provider/token.actions.githubusercontent.com`);
+  const [{ Action, Resource }] = roles["app-deploy"].policies.deploy.Statement;
+  assert.equal(Action, "sts:AssumeRole");
+  assert.deepEqual(Resource, ["deploy", "file-publishing", "image-publishing", "lookup"].map((name) => `arn:aws:iam::${ACCOUNT}:role/cdk-hnb659fds-${name}-role-${ACCOUNT}-eu-west-2`));
+  assert.deepEqual(variables, { AWS_DEPLOY_ROLE_ARN: `arn:aws:iam::${ACCOUNT}:role/app-deploy` });
+
+  const second = run("aws-setup", "--cloud-workers");
+  assert.equal(second.status, 0, second.text);
+  assert.deepEqual(second.writes.slice(0, 4), ["aws iam update-assume-role-policy", "aws iam tag-role", "aws iam put-role-policy", "gh variable set AWS_DEPLOY_ROLE_ARN"]);
+  const worker = read().roles["app-cloud-worker"].policies["cloud-worker"].Statement;
+  for (const { Action: actions, Resource: resources } of worker) {
+    for (const action of actions) assert.match(action, /:(Describe|List|Get|Filter)/);
+    for (const resource of [resources].flat()) assert.match(resource, new RegExp(`:eu-west-2:${ACCOUNT}:(stack/app-|log-group:/aws/lambda/app-)`));
+  }
+  assert.doesNotMatch(JSON.stringify(read().roles), /__[A-Z]+__/);
+});
+
+test("the setup stops with no write: another account, no sign-in, a role of another repository, a read that fails", (t) => {
+  for (const [given, expected] of [
+    [{ caller: "123456789012" }, /is account 123456789012, and repositories\.toml names 111122223333/],
+    [{ caller: null }, /not signed in\. Run: aws login --profile sandbox/],
+    [{ caller: null, facts: 'aws_sso_session = "work"\n' }, /Run: aws sso login --sso-session work/],
+    [{ roles: { "app-deploy": role({ repository: "other/app" }) } }, /belongs to 'other\/app', not to owner\/app/],
+    [{ roles: { "app-deploy": role({}, "repo:other/app:ref:refs/heads/main") } }, /belongs to 'a repository that it does not name'/],
+    [{ denied: true }, /cannot read .*AccessDenied/],
+    [{ provider: true, audiences: ["other"] }, /does not have the audience sts\.amazonaws\.com/],
+  ]) {
+    const { status, text, writes } = world(t, given).run("aws-setup");
+    assert.equal(status, 1, text);
+    assert.match(text, expected);
+    assert.deepEqual(writes, []);
+  }
+  assert.equal(world(t).run("aws-setup", "--dryrun").status, 2);
+});
+
+test("a role with no tag that trusts this repository is this repository's, and gets the tag", (t) => {
+  const { run, read } = world(t, { provider: true, bootstrap: true, roles: { "app-deploy": role({ project: "app" }) } });
+  const { status, text } = run("aws-setup");
+  assert.equal(status, 0, text);
+  assert.deepEqual(read().roles["app-deploy"].tags, OWN);
+});
+
+const full = () => ({
+  provider: true,
+  bootstrap: true,
+  roles: { "app-deploy": role(OWN), "app-two-deploy": role({ repository: "owner/app-two" }) },
+  variables: { AWS_DEPLOY_ROLE_ARN: "x", OTHER: "y" },
+  // `app-data` gives a value to `app-hello`, and CloudFormation answers with it first.
+  stacks: [stackOf("app-data", OWN), stackOf("app-hello", OWN, { needs: "app-data" }), stackOf("app-hello-Nested", OWN, { ParentId: "x" }), stackOf("app-two-hello", { repository: "owner/app-two" }), stackOf("other", {}), stackOf("app-edge", OWN, { region: "us-east-1" })],
+  closed: ["ap-south-1"],
+});
+
+test("the removal takes this repository's variables, stacks and roles, and nothing of a repository with a name like it", (t) => {
+  const { run, read } = world(t, full());
+  const before = read();
+  const dry = run("aws-remove", "--dry-run");
+  assert.equal(dry.status, 0, dry.text);
+  assert.deepEqual(dry.writes, []);
+  assert.deepEqual({ ...read(), calls: [] }, { ...before, calls: [] });
+  assert.deepEqual([...dry.text.matchAll(/--stack-name (\S+)/g)].map(([, name]) => name).sort(), ["app-data", "app-edge", "app-hello"]);
+  assert.match(dry.text, /kept: the stack app-two-hello in eu-west-2/);
+  assert.match(dry.text, /region ap-south-1: closed to this sign-in/);
+
+  const done = run("aws-remove", "--confirm", "owner/app");
+  assert.equal(done.status, 0, done.text);
+  assert.match(done.text, /kept by the stack: AWS::S3::Bucket a-bucket/);
+  assert.equal(done.writes[0], "gh variable delete AWS_DEPLOY_ROLE_ARN");
+  assert.equal(done.writes.at(-1), "aws iam delete-role");
+  const { stacks, roles, variables, provider, bootstrap } = read();
+  assert.deepEqual(stacks.filter(({ ParentId }) => !ParentId).map(({ StackName }) => StackName), ["app-two-hello", "other"]);
+  assert.deepEqual({ roles: Object.keys(roles), variables, provider, bootstrap }, { roles: ["app-two-deploy"], variables: { OTHER: "y" }, provider: true, bootstrap: true });
+
+  const again = run("aws-remove", "--confirm", "owner/app");
+  assert.equal(again.status, 0, again.text);
+  assert.deepEqual(again.writes, []);
+});
+
+test("the removal stops with no write: no confirmation, another name, a deploy in progress", (t) => {
+  const { run } = world(t, full());
+  assert.equal(run("aws-remove").status, 2);
+  assert.match(run("aws-remove", "--confirm", "owner/other").text, /this repository is owner\/app, not owner\/other/);
+  const { status, text, writes } = world(t, { ...full(), runs: [{ status: "in_progress", html_url: "https://run" }] }).run("aws-remove", "--confirm", "owner/app");
+  assert.equal(status, 1);
+  assert.match(text, /a deploy is in progress.*https:\/\/run/);
+  assert.deepEqual(writes, []);
+});
+
+test("a stack that does not go stops the removal, and the roles stay", (t) => {
+  const { run, read } = world(t, { ...full(), stuck: ["app-data"] });
+  const { status, text } = run("aws-remove", "--confirm", "owner/app");
+  assert.equal(status, 1);
+  assert.match(text, /app-data in eu-west-2 did not go: Waiter StackDeleteComplete failed/);
+  assert.ok("app-deploy" in read().roles);
+});

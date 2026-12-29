@@ -1,0 +1,87 @@
+# shellcheck shell=bash
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+#
+# What the programs bin/aws-setup, bin/aws-remove and bin/cdk share: the account of repositories.toml, the check of the
+# sign-in, and reads and writes that fail loudly. A program sources this file and then calls aws_facts. Bash 3.2 (macOS).
+
+AWS_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+CDK_CLI=$AWS_ROOT/node_modules/.bin/cdk
+DRY=0
+
+die() { echo "$(basename "$0"): $*" >&2; exit 1; }
+
+# Sets PROJECT, REPOSITORY, ACCOUNT, REGION, SSO_SESSION and AWS_PROFILE.
+aws_facts() {
+  local facts
+  facts=$(node "$AWS_ROOT/infra/bin/names.mjs" project repository account region profile session) || exit 1
+  { read -r PROJECT; read -r REPOSITORY; read -r ACCOUNT; read -r REGION; read -r AWS_PROFILE_FACT; read -r SSO_SESSION || true; } <<<"$facts"
+  AWS_PROFILE=${AWS_PROFILE:-$AWS_PROFILE_FACT}
+  export AWS_PROFILE
+  [[ $ACCOUNT =~ ^[0-9]{12}$ ]] || die "aws_account in repositories.toml is '$ACCOUNT', and an account has 12 digits"
+}
+
+# The command that signs in: by IAM Identity Center when repositories.toml names its session, else by the console.
+signin_command() {
+  if [ -n "$SSO_SESSION" ]; then echo "aws sso login --sso-session $SSO_SESSION"; else echo "aws login --profile $AWS_PROFILE"; fi
+}
+
+# Stops unless the profile is signed in to the account of repositories.toml.
+aws_ready() {
+  local caller
+  caller=$(aws sts get-caller-identity --query Account --output text 2>/dev/null) ||
+    die "the profile $AWS_PROFILE is not signed in. Run: $(signin_command)"
+  [ "$caller" = "$ACCOUNT" ] || die "the profile $AWS_PROFILE is account $caller, and repositories.toml names $ACCOUNT"
+}
+
+need_cdk() { [ -x "$CDK_CLI" ] || die "the CDK is not installed here. Run: npm install --save-dev aws-cdk@2 aws-cdk-lib@2 constructs@10"; }
+
+# One write. It is always printed first, in a form that a shell reads: a dry run prints "dry-run:" and runs nothing. The
+# text of a policy file is printed with it.
+run() {
+  local word file
+  if [ "$DRY" = 1 ]; then printf 'dry-run:'; else printf 'write:'; fi
+  for word in "$@"; do
+    if [[ $word =~ ^[A-Za-z0-9_@%+=:,./-]+$ ]]; then printf ' %s' "$word"; else printf " '%s'" "${word//\'/\'\\\'\'}"; fi
+  done
+  printf '\n'
+  for word in "$@"; do
+    case $word in
+      file://*) file=${word#file://}; echo "  $(basename "$file"): $(jq -c . "$file")" ;;
+    esac
+  done
+  [ "$DRY" = 1 ] || "$@" >/dev/null
+}
+
+# One read of something that can be absent. It keeps the answer in FOUND and says whether it is there. Every other
+# failure stops the program, so that a sign-in that ended is never read as "absent".
+FOUND=
+present() {
+  local problem
+  if FOUND=$("$@" 2>"$WORK/present.err"); then return 0; fi
+  problem=$(cat "$WORK/present.err")
+  case $problem in
+    *NoSuchEntity* | *"does not exist"* | *"HTTP 404"*) FOUND=; return 1 ;;
+  esac
+  die "cannot read ($*): $problem"
+}
+
+# Whether a role is there. It stops when the role belongs to another repository: two folders can give the same name.
+# A role with no tag `repository` is this repository's when it trusts this repository's subject.
+own_role() { # role name, subject
+  local owner
+  present aws iam get-role --role-name "$1" --output json || return 1
+  owner=$(jq -r '[.Role.Tags[]? | select(.Key == "repository") | .Value][0] // ""' <<<"$FOUND")
+  if [ -z "$owner" ] && jq -e --arg subject "$2" '[.Role.AssumeRolePolicyDocument | .. | strings] | index($subject) != null' <<<"$FOUND" >/dev/null; then
+    owner=$REPOSITORY
+  fi
+  [ "$owner" = "$REPOSITORY" ] || die "the role $1 is in the account and belongs to '${owner:-a repository that it does not name}', not to $REPOSITORY. Nothing of it was changed"
+}
+
+# The subject of a job on main, in GitHub's own words, because it can hold the ids of the owner and the repository.
+github_subject() {
+  local prefix
+  prefix=$(gh api "repos/$REPOSITORY/actions/oidc/customization/sub" --jq .sub_claim_prefix) || die "cannot read the OIDC subject of $REPOSITORY from GitHub"
+  [[ $prefix == repo:* ]] || die "GitHub gave no subject for $REPOSITORY: '$prefix'"
+  echo "$prefix:ref:refs/heads/main"
+}

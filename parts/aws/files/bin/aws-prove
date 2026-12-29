@@ -1,0 +1,12 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Polycode Limited
+
+// Asks each live stack of infra/stacks/ whether it answers, by the function `prove` of its file. It ends with 1 when one
+// does not.
+//
+//   bin/aws-prove                 reads the outputs of the stacks from AWS, with the profile of repositories.toml
+//   bin/aws-prove <outputs.json>  reads them from the file that `cdk deploy --outputs-file` wrote
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/programs/aws-prove.mjs");

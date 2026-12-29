@@ -31,15 +31,9 @@ product's checkout; `PRODUCT_CHECKOUT=<folder>` names another checkout for one c
 | `watch <codename> [--interval <s>]` | Polls `refs/heads/claude/*` every 120 s and prints one line per new tip. |
 | `creds <codename>` | Gives the worker one-hour read-only AWS credentials that only it can read. |
 | `environment <env_ id>` | Keeps the id of the cloud environment in `environment.txt`. |
-| `relay-register <codename>` | Registers the worker's key with the relay and writes the send URL to `.collab/relay` on `collab`. |
-| `relay-send <codename\|coordinator> <file>` | Encrypts the file to the party, signs it and posts it to the relay. |
-| `relay-key` | Makes the coordinator's key pair once and writes `worker/coordinator.pub`. |
-| `relay-url` | Prints the signed `wss://` URL of the coordinator's connection, valid for 5 minutes. |
-| `relay-open [frame-file]` | Decrypts one relay frame and prints its id and message. |
-| `relay-ack <id>...` | Removes messages from the coordinator's inbox on the relay. |
 
-`environment`, `relay-key`, `relay-url`, `relay-open` and `relay-ack` belong to no pool and take no `--repo`. The commands `relay-*`
-need the part `relay` of the kit, and `creds` needs the part `aws`. Each one says so when its part is not here.
+`environment` belongs to no pool and takes no `--repo`. `creds` needs the part `aws` of the kit. The part `relay` adds the commands
+`relay-*`, and its skill `relay` lists them. Each command says so when its part is not here.
 
 ## The first pool
 
@@ -126,21 +120,8 @@ operator's terminal. `--list` starts nothing and shows who waits. About 30 sessi
 
 The workers need no relay. Git is the channel: a worker pushes its branch, and `watch <codename>` or the `collab-loop` skill finds it.
 
-The part `relay` of the kit adds one that wakes the coordinator the moment a worker reports, with no poll. The rest of this section holds
-only with that part. Its stack is `relay_stack` of `repositories.toml` (JavaScript CDK in `infra/`). It runs one Lambda behind a WebSocket API and an HTTP API. The coordinator holds one connection; a worker posts over HTTPS.
-Every request carries an SSH signature that the relay checks, and every message body is `age` ciphertext that only the recipient can
-read. Git stays the store for large results. `deploy.yml` deploys the stack on a push to `main` that changes it.
-
-- The coordinator's key is `~/.ssh/<relay_key>`, by that key of `repositories.toml`. Its public half is `worker/coordinator.pub`: the stack takes it
-  at the deploy, and each worker gets it with the kit.
-- A worker signs with `~/.ssh/aws-handoff`, whose public half it pushes to `.collab/<codename>.pub`.
-
-**First use:** run `relay-key`, commit `worker/coordinator.pub` and push it, and wait for `deploy.yml`. The coordinator needs `age`, `jq` and
-an SSO session of the profile in `repositories.toml` (`aws sso login --sso-session <aws_sso_session>`), because the script reads the relay's two
-addresses from the stack's outputs.
-
-**For each worker:** when it says `ready: <codename>`, run `relay-register <codename>`. Run it again after a restart, because a new session
-makes a new key. Then listen as the `collab-loop` skill says.
+The part `relay` of the kit adds a channel that wakes the coordinator the moment a worker reports, with no poll. Its skill `relay` says how
+to set it up, register a worker and listen.
 
 ## AWS credentials for a worker, with the part `aws`
 

@@ -1,0 +1,16 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AssumeTheCdkBootstrapRoles",
+      "Effect": "Allow",
+      "Action": "sts:AssumeRole",
+      "Resource": [
+        "arn:aws:iam::__ACCOUNT__:role/cdk-hnb659fds-deploy-role-__ACCOUNT__-__REGION__",
+        "arn:aws:iam::__ACCOUNT__:role/cdk-hnb659fds-file-publishing-role-__ACCOUNT__-__REGION__",
+        "arn:aws:iam::__ACCOUNT__:role/cdk-hnb659fds-image-publishing-role-__ACCOUNT__-__REGION__",
+        "arn:aws:iam::__ACCOUNT__:role/cdk-hnb659fds-lookup-role-__ACCOUNT__-__REGION__"
+      ]
+    }
+  ]
+}

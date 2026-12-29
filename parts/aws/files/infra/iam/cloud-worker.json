@@ -1,0 +1,20 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadTheStacksOfThisRepository",
+      "Effect": "Allow",
+      "Action": ["cloudformation:DescribeStacks", "cloudformation:DescribeStackEvents", "cloudformation:ListStackResources"],
+      "Resource": "arn:aws:cloudformation:__REGION__:__ACCOUNT__:stack/__PROJECT__-*/*"
+    },
+    {
+      "Sid": "ReadTheLogsOfThisRepository",
+      "Effect": "Allow",
+      "Action": ["logs:DescribeLogStreams", "logs:FilterLogEvents", "logs:GetLogEvents"],
+      "Resource": [
+        "arn:aws:logs:__REGION__:__ACCOUNT__:log-group:/aws/lambda/__PROJECT__-*",
+        "arn:aws:logs:__REGION__:__ACCOUNT__:log-group:/aws/lambda/__PROJECT__-*:log-stream:*"
+      ]
+    }
+  ]
+}
