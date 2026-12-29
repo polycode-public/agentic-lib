@@ -8,8 +8,13 @@ description: Find what the repositories already have before you build anything n
 
 # capabilities
 
-There is no capability index, and this skill writes none. The code and the READMEs are the record.
+The index and the catalogue below are generated. The code and the READMEs are the record.
 Use or extend what you find. Add a new mechanism only when nothing fits.
+
+## Read first
+
+1. `.agentic-lib/INDEX.md`: what this repository has. When it is missing or older than your change, run `npx -y github:polycode-public/agentic-lib#v9.0.0 index`.
+2. `.agentic-lib/PARTS.md`: the parts of the kit, those added here and those on offer. A part on offer can do the job before you build it.
 
 ## Find
 
