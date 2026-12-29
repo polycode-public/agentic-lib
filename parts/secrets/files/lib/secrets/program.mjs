@@ -53,10 +53,11 @@ const COMMANDS = {
     const { missing, unused, unnamed } = compare(ROOT, secrets);
     const all = [
       ...faults,
-      ...missing.map(({ name, where }) => `${name}: ${where.join(", ")} uses it, and it is not in secrets.toml`),
+      ...missing.filter(({ optional }) => !optional).map(({ name, where }) => `${name}: ${where.join(", ")} uses it, and it is not in secrets.toml`),
       ...ignoreFaults(read(".gitleaksignore")),
       ...configFaults(read(".gitleaks.toml")),
     ];
+    for (const { name, where } of missing.filter(({ optional }) => optional)) console.log(`note: ${name}: ${where.join(", ")} can use it. Put it in secrets.toml when you make it`);
     for (const name of unused) console.log(`note: ${name}: in secrets.toml, and no workflow uses it`);
     for (const file of unnamed) console.log(`note: ${file}: passes secrets with no name, so this check cannot compare them`);
     if (all.length > 0) throw new Stop(1, all);
