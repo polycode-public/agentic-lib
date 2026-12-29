@@ -196,10 +196,10 @@ The second one has every part, under "Added here" or "On offer", and the command
 
 ## How to test
 
-| Command            | What it runs                                                                                                                                                                                                                                          |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm test`         | `tests/kit.test.js`: the commands, on a fixture kit. `tests/parts.test.js`: the manifests, the catalogue, `list`, `add` and `remove`. `tests/inventory.test.js`: `index`. `tests/kit-package.test.js`: the kit and each part, from the packed tarball |
-| `npm run test:kit` | `node --test` on `kit/test/**/*.test.mjs`, `kit/.claude/hooks/*.test.mjs` and `parts/*/test/**/*.test.mjs`                                                                                                                                            |
+| Command            | What it runs                                                                                                                                                                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm test`         | `tests/kit.test.js`: the commands, on a fixture kit. `tests/parts.test.js`: the manifests, the catalogue, `list`, `add` and `remove`. `tests/inventory.test.js`: `index`. `tests/kit-package.test.js`: the kit and each part, from the packed tarball              |
+| `npm run test:kit` | `node --test` on `kit/test/**/*.test.mjs`, `kit/.claude/hooks/*.test.mjs` and `parts/*/test/**/*.test.mjs`, then `tests/laid.mjs`: every part in one laid repository, whose own `test:kit` runs there. `LAID=each node --test tests/laid.mjs` lays each part alone |
 
 To try the kit by hand, make an empty folder and run `node bin/agentic-lib.js init --target <folder>`, then `check`.
 
