@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+
+summary = "The settings of the GitHub repository in one file, with a plan and an apply, and a keepalive for the schedules."
+suits = [
+  "a repository on GitHub that takes pull requests",
+  "a check that must pass before a change reaches main",
+  "a workflow that runs on a schedule",
+]
+proof = "`bin/github-settings apply` writes the settings, and a second run of it changes nothing."
+
+once = [".github/github-settings.jsonc"]
+
+[needs]
+accounts = ["a GitHub account with the admin role on the repository"]
+tools = ["gh, signed in with that account"]
+cost = "None for a month in a public repository. In a private repository the keepalive takes about 5 GitHub Actions minutes."
+person = [
+  "say yes to the list that `apply` prints",
+  "set the value of each secret and variable that the plan reports as absent",
+]

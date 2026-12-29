@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+
+summary = "Checks that run by themselves in CI: the workflows, ESLint's security rules, npm audit, licences, personal data and CodeQL."
+suits = [
+  "a repository that is public, or becomes public",
+  "people who sign in",
+  "payments or personal data",
+  "packages from npm in what runs",
+  "more than one person who changes the code",
+]
+proof = "`bin/security-checks` prints one line for each check, and each seeded fault fails it with the place."
+
+once = ["security-checks.json", "SECURITY.md"]
+
+[needs]
+accounts = ["a GitHub account"]
+tools = ["Node.js, npm and git"]
+cost = "None for a month in a public repository. A private repository uses its GitHub Actions minutes, and CodeQL there is a paid feature of GitHub."
+person = [
+  "fill the places of SECURITY.md",
+  "for a private repository with paid code scanning, set the repository variable CODEQL to on",
+  "make the check checks of the workflow security-checks required for main",
+]

@@ -1,0 +1,22 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Polycode Limited
+
+// Reads INTENT.md against the plans: which criteria have a task, a proof and a result, and what comes next.
+//
+//   bin/intent          one line for each criterion, then the next step
+//   bin/intent check    the same, and exit 1 when INTENT.md has something that no plan has, or a plan's map has a hole
+//   bin/intent size --tasks <n> [--groups <n>] [--hours <n>] [--budget <usd>]
+//                       how many tasks at once this machine and its cloud workers can take, as choices with their times.
+//                       --groups is the number of tasks that can run side by side because they share no file
+//
+// The options of `size` that replace a fact that it reads or an estimate that it makes:
+//   --workers <n>       the cloud workers that have a session
+//   --billed            the work is billed by use, and no plan pays for it. --budget says this too
+//   --task-minutes, --gate-minutes, --end-minutes, --task-cost <usd>
+//                       the times and the cost of a task here, once a set has shown them
+//
+// The plans are PLAN_*.md at the root and in plans/archive/. It reads this folder and the machine alone, and writes nothing.
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/programs/intent.mjs");

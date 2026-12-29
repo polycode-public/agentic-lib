@@ -1,63 +1,45 @@
-# intentïon — The Conceptual Model
+# intentïon: the model
 
 ## The fixed point
 
-**intentïon** is the only fixed point. It's what you want to exist. You express it
-in `INTENT.md`, and the system navigates toward making it real. The word, the
-brand, the domain, the diaeresis — it's all one thing.
+`INTENT.md` says what must exist. Each part of the system works toward it. The product is the code that is the thing that you want. All the rest builds and keeps the product.
 
 ## The host is the interface
 
-GitHub is where it happens — not a metaphor. Repositories, issues, PRs,
-discussions, Actions. The system works with the host's grain: branches for parallel
-work, PRs as quality gates (tests pass or fail), merges for landing, Actions for
-compute. The orchestrator and the coding agent **never share process state** — the
-host's artifacts (work item, PR, review threads, checks) are the entire interface,
-so an orchestrator that holds no memory between ticks can resume the cycle cold.
+The work shows on GitHub: branches for parallel work, pull requests as gates, merges to land, Actions for compute. An orchestrator and a coding agent share no process state. They share issues, pull requests, review threads and checks, so a new process can take up the work.
 
-## The product
+## Two loops
 
-**Product** is the code that IS the thing you want — `src/`, the deployable
-artifact. `INTENT.md` is the fixed point it navigates toward. Everything else exists
-to build and maintain the product.
+|                 | The engine                                              | The loop of the kit                                     |
+| --------------- | ------------------------------------------------------- | ------------------------------------------------------- |
+| Who starts it   | One trigger on GitHub                                   | A person or a schedule starts a session                 |
+| Where it runs   | One `claude -p` run in GitHub Actions                   | A Claude Code session, with sub-agents or cloud workers |
+| State           | The checkout                                            | Git: the board, the plans, the branches                 |
+| Result          | One draft pull request, or nothing                      | Tasks landed, merged and proved                         |
+| Plan and memory | Outside the run, in a supervisor graph or with a person | In `INTENT.md`, `PLAN_*.md` and `NEXT.md`               |
 
-## The division of labour (8.x)
+## Why version 9 takes a loop back
 
-Two years of pulling ahead of retail AI without reaching product robustness before
-the market shipped the same thing taught one lesson: **the moat was never the
-loop.** GitHub Agentic Workflows, the Copilot coding agent, and
-`anthropics/claude-code-action` are all the autonomous-SDLC category now. So
-agentic-lib stopped owning the loop.
+Version 8 stopped owning the loop. GitHub Agentic Workflows, the Copilot coding agent and `anthropics/claude-code-action` run an autonomous delivery loop, so version 8 kept the one-shot run, the mission library and the link to a supervisor graph.
 
-What remains is a clean split:
+Version 9 adds a loop beside the engine. It is not a loop inside a run. It is the operating method of a repository:
 
-- **The engine executes statelessly.** One trigger → one headless `claude -p` run →
-  one draft PR (or nothing). No transform ladder, no in-run state machine. The
-  engine's only state is the checkout; iteration is a *new* trigger.
-- **The marginalia supervisor graph remembers and decomposes.** It holds the
-  intentïon, splits intents too large for one transformation into work items,
-  prioritises them, and carries provenanced memory (`mg:fixes` closure) across
-  retirements. The committed partial-order-plan engine of the old agentic-lib was a
-  *prosthetic memory* — built because nothing in the loop persisted between runs.
-  The graph is the actual memory, so the plan engine was **deleted, not ported**.
+- A person or a schedule starts a session.
+- The state of the loop is in git, so a restart or a compaction loses nothing.
+- Agents work elsewhere, in worktrees or in cloud sessions. The session lands their work with a proof of its content.
+- The words of the person and each decision stay in the plans.
+- One supervisor repository can hold the board of several repositories.
 
-This division is not how the architecture copes with scale; it **is** the
-architecture.
+The engine stays as it was, and a repository takes it as the part `engine`.
 
-## What stays uniquely intentïon
+## The kit
 
-The commodity blocks own the loop. The estate keeps the parts above and below it:
+The loop is text and small programs, so it can be laid in a repository and versioned. The files are committed there, because a cloud session loads the skills of its repository. The master of each file is in this package. A fix goes here, and `update` carries it to each repository.
 
-- **The intent library + kyu benchmark harness** — regression-tracked delivery
-  benchmarking, affordable again on metered Bedrock (`missions/`, `benchmarks/`).
-- **The marginalia supervision** — provenanced memory across retirements, G5
-  prioritisation, `mg:fixes` closure.
+## The engine
 
-Those are the differentiators no platform ships.
-
-## Provenance is mechanical
-
-Loop closure is a fact, not prose: every PR carries a `fixes #N` trailer that the
-connector mappers parse into typed `mg:fixes` provenance. The shared `transform.yml`
-gates on the trailer. All work runs under one stable bot identity so the connector's
-bot-actor filter can drop the agent's own event echoes.
+- One trigger, one run, one draft pull request or nothing. A new trigger is the next step.
+- A run is done when a draft pull request exists. The agent does not merge and does not set the scope.
+- A pull request for an issue carries `fixes #N` in its commit.
+- A supervisor graph (marginalia) can hold the intent, split it into issues and remember what closed each one.
+- The mission library (`missions/`) and the benchmark (`benchmarks/`) measure what one run can deliver.

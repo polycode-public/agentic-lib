@@ -16,5 +16,8 @@ export default defineConfig({
     include: ["tests/**/*.test.js"],
     fileParallelism: true,
     isolate: true,
+    // Some tests start npm and git, which take more than the 5 seconds of vitest on a busy machine.
+    testTimeout: 30_000,
+    hookTimeout: 60_000,
   },
 });

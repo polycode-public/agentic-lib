@@ -1,6 +1,6 @@
 {
   "name": "@polycode-public/agentic-lib",
-  "version": "8.2.0",
+  "version": "9.0.0",
   "description": "The intentïon delivery engine — a thin wrapper over claude -p + Bedrock that runs one whole transformation per trigger and opens a draft PR.",
   "type": "module",
   "scripts": {
@@ -11,13 +11,25 @@
     "linting-fix": "eslint --fix",
     "lint:workflows": "node scripts/validate-workflows.js",
     "security": "npm audit --audit-level=high",
+    "catalogue": "node scripts/catalogue.mjs",
     "test": "vitest --run",
+    "test:kit": "node --test \"kit/test/**/*.test.mjs\" \"kit/.claude/hooks/*.test.mjs\" \"parts/*/test/**/*.test.mjs\" && node --test tests/laid.mjs",
     "start": "echo \"agentic-lib is a workflow SDK — see README.md\""
   },
   "keywords": [],
   "author": "https://github.com/polycode-public",
   "license": "(AGPL-3.0-only OR MIT)",
   "devDependencies": {
+    "@aws-sdk/client-apigatewaymanagementapi": "^3.1198.0",
+    "@aws-sdk/client-dynamodb": "^3.1198.0",
+    "@aws-sdk/client-lambda": "^3.1198.0",
+    "@aws-sdk/lib-dynamodb": "^3.1198.0",
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "aws-cdk": "^2.1152.0",
+    "aws-cdk-lib": "^2.280.0",
+    "constructs": "^10.8.1",
+    "dynalite": "^4.0.0",
     "eslint": "^9.39.4",
     "eslint-config-google": "^0.14.0",
     "eslint-config-prettier": "^10.1.8",
@@ -27,7 +39,7 @@
     "eslint-plugin-security": "^4.0.1",
     "eslint-plugin-sonarjs": "^4.0.3",
     "js-yaml": "^4.2.0",
-    "playwright": "^1.60.0",
+    "playwright": "^1.66.1",
     "prettier": "^3.8.4",
     "vitest": "^4.1.8"
   },
@@ -43,6 +55,9 @@
   "files": [
     "package.json",
     "bin/",
+    "src/",
+    "kit/",
+    "parts/",
     ".github/workflows/transform.yml",
     "components/",
     "missions/",
@@ -50,7 +65,8 @@
     "scripts/",
     "MODELS.md",
     "LICENSE",
-    "LICENSE-MIT"
+    "LICENSE-MIT",
+    "NOTICE"
   ],
   "repository": {
     "type": "git",
@@ -62,6 +78,6 @@
     "provenance": true
   },
   "dependencies": {
-    "smol-toml": "^1.6.1"
+    "smol-toml": "^1.9.1"
   }
 }

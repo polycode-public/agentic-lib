@@ -1,94 +1,117 @@
 # intentïon `agentic-lib`
 
-**The delivery engine for the intentïon fleet — a thin wrapper over the 2026 agent
-stack (`claude -p` + Amazon Bedrock).** One trigger runs **one whole
-transformation** (work item → PR-ready branch), then stops. The agent holds no plan
-and no state between runs: decomposition and memory live in the marginalia
-supervisor graph. As of **8.0.0** the bespoke agent loop is gone — agentic-lib is a
-**bill of materials**, not an engine.
+**A versioned software factory for Claude Code.** One command lays it in a repository: skills, programs, hooks and a board, as files in git. A pin records each file. A second command moves the repository to a new version. A third one fails when a laid file has changed.
 
-> The category this once owned (an autonomous SDLC loop on GitHub Actions) is now a
-> commodity — GitHub Agentic Workflows, the Copilot coding agent, and
-> `anthropics/claude-code-action` all ship it. So agentic-lib stopped owning the
-> loop and kept only the parts no platform ships: **the intent/benchmark library**
-> and **the marginalia supervision**. See `CONCEPT.md`.
+The one-shot delivery engine (one `claude -p` run for each trigger, in GitHub Actions) is one of its parts.
 
-## What's in the package
+## The first ten minutes
 
-| Piece | What it is |
-|---|---|
-| `.github/workflows/transform.yml` | **THE** reusable dispatch (`workflow_call`). The only abstraction agentic-lib still owns — a few hundred lines of YAML/bash. |
-| `.github/workflows/summary-export.yml` | Reusable export: pulls the repo's marginalia graph summary and publishes `agentic-lib-logs/summary.json` (what the intentïon.com embed fetches). No-ops until bound to a graph. |
-| `components/agents/` | AGENTS.md fragments (house conventions, definition of done, the `fixes #N` provenance contract). |
-| `components/prompts/` | One one-shot prompt per transformation type: `deliver-intent`, `address-review`, `fix-ci`, `tend`. |
-| `missions/` | The 19 kyu/dan-graded INTENT seeds + `index.toml` — the benchmark library. |
-| `seeds/` | What `init` lays into a consumer repo: `INTENT.md`, `AGENTS.md`, `agentic-lib.toml`, the 3 thin consumer workflows, zero src/tests. |
-| `bin/agentic-lib.js` | The `init` CLI (distribution mechanism — npx, not a runtime dependency). |
-| `MODELS.md` | The env-var matrix: Anthropic lane vs Bedrock lane, model ids / inference-profile ids. |
+You need Node.js 24 or later, git and Claude Code. The board and the pull requests also need `gh`, signed in.
 
-## How it works
+The package is not on npm. `npx` reads it from the tag on GitHub.
 
-```
-work item (issue / review / schedule)        the supervisor graph decides the rung
-        │
-        ▼
-on-intent.yml  ──uses──▶  agentic-lib/.github/workflows/transform.yml@v8
-                              │  checkout → OIDC→AWS creds (Bedrock lane)
-                              │  → assemble prompt (trigger context + components/prompts/<type>.md)
-                              │  → claude -p  (env-selected provider, --max-turns, --output-format json)
-                              │  → gate on a `fixes #N` trailer (C3)
-                              ▼  → gh pr create  /  push revision
-                          one draft PR (or nothing)
-```
+1. Make a repository. When it has a GitHub remote `origin` before step 2, `init` reads its name from it.
 
-Iteration is a **new trigger** (a review comment, a re-assignment), never an in-run
-loop counter. "Done" is mechanical — a draft PR exists; the agent never
-self-assesses completeness. Merge policy and decomposition stay with the supervisor
-and the operator.
+   ```sh
+   mkdir app && cd app && git init -b main
+   ```
 
-## Provider selection is purely environment variables
+2. Lay the kit.
 
-```
-# Anthropic lane
-ANTHROPIC_API_KEY = sk-ant-...
+   ```sh
+   npx -y github:polycode-public/agentic-lib#v9.0.0 init
+   ```
 
-# Bedrock lane (the default — own daily caps, OIDC→AWS, no third party can freeze it)
-CLAUDE_CODE_USE_BEDROCK = 1
-AWS_REGION              = eu-west-2
-ANTHROPIC_MODEL         = eu.anthropic.claude-haiku-4-5-20251001-v1:0
-```
+3. Read `repositories.toml`. Set `github` and `visibility`, then run `update`.
 
-The fleet default is **Claude Haiku 4.5** on Bedrock (~$0.10 a simple delivery). The
-model upgrade is the value of one variable — `haiku` → `sonnet` → `fable` is just
-that word. Full matrix in [`MODELS.md`](MODELS.md).
+   ```sh
+   npx -y github:polycode-public/agentic-lib#v9.0.0 update
+   ```
 
-## Quick start (a consumer repository)
+4. Commit.
 
-```bash
-# Bootstrap a repo with INTENT.md, AGENTS.md, the 3 thin workflows, and a mission:
-npx @polycode-public/agentic-lib init --purge --mission 7-kyu-understand-fizz-buzz
+   ```sh
+   git add -A && git commit -m "Add the kit"
+   ```
 
-# List the built-in mission library:
-npx @polycode-public/agentic-lib init --list-missions
-```
+5. Start Claude Code.
 
-Each consumer repo carries three ~10-line workflows that pin the dispatch:
+   ```sh
+   claude
+   ```
 
-- `on-intent.yml` — issue assigned/labelled, or `INTENT.md` changed → `deliver-intent`
-- `on-review.yml` — PR review / `@agentic-lib` mention → `address-review`
-- `on-schedule.yml` — cron → `tend` (or `fix-ci`)
+6. Type `/build-intent`, then say what must exist, for whom. It shows the parts that suit, with their cost, asks you once, and builds.
 
-Each is `trigger + uses: …transform.yml@v8 + inputs`. The only versioned coupling is
-the `@v8` pin — model, tool loop, and MCP improvements all land beneath it without
-either repo changing.
+A repository that has files of its own keeps them. When a file of the kit would replace one, `init` stops and names it.
 
-## Benchmarks
+## The commands
 
-The kyu benchmark harness comes with the engine (`benchmarks/`). The cost problem
-that stopped benchmarking on Copilot premium requests inverts on metered Bedrock —
-graded, repeatable, regression-tracked delivery benchmarking. See
-`benchmarks/ITERATION_BENCHMARKS_*.md` and `benchmarks/reports/`.
+Each is `npx -y github:polycode-public/agentic-lib#v9.0.0 <command>`.
+
+| Command         | What it does                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------------ |
+| `init`          | Lays the kit in a repository that has no pin                                                           |
+| `update`        | Moves the repository to the version that runs, and fills a changed fact                                |
+| `check`         | Ends with 1 when a laid file or a merged value differs                                                 |
+| `list`          | Lists the parts, and says which are added                                                              |
+| `add <part>`    | Lays a part, and each part that it requires                                                            |
+| `remove <part>` | Takes a part away: its files and its merged values                                                     |
+| `index`         | Writes `.agentic-lib/INDEX.md`: what the repository has. `index --check` ends with 1 when it is behind |
+| `version`       | Shows the version                                                                                      |
+| `--help`        | Shows each command                                                                                     |
+
+`--target <dir>` names another repository. `--dry-run` prints each write and writes nothing. [`src/README.md`](src/README.md) has the rules of each command.
+
+## The parts
+
+The kit is what each repository gets. A part is one capability more. [`parts/README.md`](parts/README.md) gives the accounts, the cost and the steps of a person for each.
+
+| Part              | What it gives                                                                                        |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| `accessibility`   | Pages to WCAG 2.2 AA, the checks that only a person can do, and a statement of both                  |
+| `aws`             | Stacks on AWS in JavaScript CDK, deployed from main with no key, and proved to answer                |
+| `behaviour`       | Tests in a browser that follow a person through the pages, on the laptop, in CI and on the live site |
+| `board-page`      | The board as a page on a private GitHub Pages site                                                   |
+| `cloud-workers`   | Claude Code cloud sessions build the tasks of the board                                              |
+| `engine`          | Issues and `INTENT.md` become draft pull requests in GitHub Actions                                  |
+| `estate`          | The checkouts of several repositories stay current                                                   |
+| `github-settings` | The settings of the GitHub repository in one file, with a plan and an apply                          |
+| `relay`           | A signed, encrypted channel that wakes the coordinator when a cloud worker reports                   |
+| `secrets`         | Where a secret may be, a register of replacement dates, and a scan of each pull request              |
+| `security`        | Read the security alerts, rank the findings, review the code                                         |
+| `security-checks` | Checks in CI: workflows, lint rules, npm audit, licences, personal data, CodeQL                      |
+| `tick`            | One tick at a time does the commands of the board page and moves a set in the cloud                  |
+
+## The six levels
+
+A repository works at the highest level whose sign holds. The skill `capabilities` says which, and the command that moves it up.
+
+| Level | What it is                                                    | Move there with       |
+| ----- | ------------------------------------------------------------- | --------------------- |
+| 1     | One session, and a sub-agent for each task                    | `init`                |
+| 2     | The cycle runs until the board is clear                       | `/iterate`            |
+| 3     | Many tasks in one push and one deploy                         | `/wave-set`           |
+| 4     | Cloud sessions build                                          | `add cloud-workers`   |
+| 5     | A supervisor, with the repositories that it builds beside it  | `add estate`          |
+| 6     | The supervisor runs in the cloud, steered from the board page | `add tick board-page` |
+
+## The engine
+
+One trigger (an issue, a review, a schedule, `INTENT.md`) starts one `claude -p` run in GitHub Actions. The result is one draft pull request, or nothing. The run keeps no state. The reusable workflow is `.github/workflows/transform.yml`, with the types `deliver-intent`, `address-review`, `fix-ci` and `tend`. Provider and model are environment variables: see [`MODELS.md`](MODELS.md).
+
+| Command                   | What it does                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------ |
+| `add engine`              | Lays the workflows, `AGENTS.md`, `agentic-lib.toml`, `.mcp.json`, `package.json` and `INTENT.md` |
+| `init --mission <name>`   | Lays the engine with this mission as `INTENT.md`                                                 |
+| `init --list-missions`    | Lists the mission library, `missions/`                                                           |
+| `init --purge` or `reset` | Resets the repository to the engine's seeds                                                      |
+
+**`init --purge` changes GitHub.** It closes the open issues and pull requests, deletes workflow runs, and deletes branches. It keeps `main`, `master`, `template`, `gh-pages`, the current branch and protected branches. It overwrites source and test files. Run it with `--dry-run` first.
+
+**Repositories on version 8 go on as they are.** The workflows that they call are at the tag `v8`, and a release of version 9 does not move it. In version 9, plain `init` lays the kit; the engine that `init` laid before is `add engine`. The workflows that `add engine` lays call `transform.yml@v8`.
+
+`benchmarks/` holds the delivery benchmark on the mission library. [`CONCEPT.md`](CONCEPT.md) says why the package has a kit and an engine.
 
 ## Licence
 
-Dual **`(AGPL-3.0-only OR MIT)`** — see `LICENSE` (AGPL-3.0) and `LICENSE-MIT`.
+`(AGPL-3.0-only OR MIT)`: [`LICENSE`](LICENSE) and [`LICENSE-MIT`](LICENSE-MIT). The files of the kit have an MIT header. [`NOTICE`](NOTICE) lists the files that came from other repositories.

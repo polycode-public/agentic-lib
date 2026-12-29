@@ -1,0 +1,10 @@
+node_modules
+target/
+.DS_Store
+.env
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+.claude/worktrees/
+# The handover file of a public repository, session reports and security findings.
+/private/

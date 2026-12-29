@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+
+summary = "One tick at a time takes a lock, does the commands of the board page and moves the lanes of a set in the cloud."
+suits = [
+  "work that goes on with nobody at the computer",
+  "a set that a person starts from a phone",
+]
+proof = "`bin/tick lock` and then `bin/tick unlock` each end with 0, and the branch `tick` is on GitHub."
+
+[needs]
+accounts = ["claude.ai with cloud scheduled tasks, for a tick in the cloud"]
+tools = ["gh and git"]
+cost = "None for a month on its own. A tick in the cloud counts in the usage of the Claude plan."
+person = [
+  "put the GitHub logins that may send commands in .agentic-lib/allowed.json",
+  "make the two scheduled tasks on claude.ai, for the cloud",
+]

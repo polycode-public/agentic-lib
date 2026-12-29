@@ -1,0 +1,13 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Polycode Limited
+
+// Puts the folder of its repository in front of each path of a tracking document that came from there.
+//
+//   bin/paths <file>...          changes the files, and names each path that no repository holds
+//   bin/paths check <file>...    changes nothing. Exit 1 when a path still needs its folder or is not found
+//
+// A second run changes nothing, because a path that starts with ../ stays as it is.
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/programs/paths.mjs");

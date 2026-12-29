@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Polycode Limited
+
+// The merge of a JSON file by keys. A fragment claims each scalar value in it, and each item of each list in it. The
+// consumer has every other key, and every other item of the same lists.
+//
+// A claim is { key: ["engines", "node"], value: ">=24" } or { key: ["permissions", "deny"], item: "Bash(rm:*)" }.
+// An item that is an object must have the kit's keys and values, and a list inside it may hold more items: the consumer
+// can add a hook to the list of a matcher that the kit laid.
+
+/* eslint-disable security/detect-object-injection -- each name that is written comes from a fragment of this package */
+
+import { isDeepStrictEqual } from "node:util";
+import { Refusal } from "../refusal.mjs";
+
+const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const isEmpty = (value) => typeof value === "object" && value !== null && Object.keys(value).length === 0;
+const nameOf = ({ key }) => key.join(".");
+const sameKey = (a, b) => isDeepStrictEqual(a.key, b.key) && "value" in a && "value" in b;
+
+export const show = (claim) =>
+  "item" in claim
+    ? `${nameOf(claim)} has ${JSON.stringify(claim.item)}`
+    : `${nameOf(claim)} is ${JSON.stringify(claim.value)}`;
+
+function parse(text, path) {
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch (error) {
+    throw new Refusal(`${path} is not valid JSON: ${error.message}`);
+  }
+  if (!isObject(doc)) throw new Refusal(`${path} must hold one JSON object.`);
+  return doc;
+}
+
+function claimsIn(object, above) {
+  return Object.entries(object).flatMap(([name, value]) => {
+    const key = [...above, name];
+    if (isObject(value)) return claimsIn(value, key);
+    return Array.isArray(value) ? value.map((item) => ({ key, item })) : [{ key, value }];
+  });
+}
+
+export const claims = (text, path) => claimsIn(parse(text, path), []);
+
+// Two fragments that claim one key with two values are a defect of the package.
+export const clash = (all) =>
+  all.find((claim, index) => all.slice(0, index).some((other) => sameKey(claim, other) && claim.value !== other.value));
+
+function itemMatches(have, want) {
+  if (Array.isArray(want))
+    return Array.isArray(have) && want.every((item) => have.some((other) => itemMatches(other, item)));
+  if (!isObject(want)) return have === want;
+  if (!isObject(have) || Object.keys(have).length !== Object.keys(want).length) return false;
+  return Object.entries(want).every(([name, value]) => Object.hasOwn(have, name) && itemMatches(have[name], value));
+}
+
+const childOf = (value, name) => (isObject(value) && Object.hasOwn(value, name) ? value[name] : undefined);
+
+const valueAt = (doc, { key }) => key.reduce((value, name) => childOf(value, name), doc);
+const both = (doc, claim) =>
+  `${nameOf(claim)} is ${JSON.stringify(valueAt(doc, claim))}, and the kit has ${JSON.stringify(claim.value ?? [claim.item])}`;
+
+// "held", "absent", or "other" when the consumer has another value there.
+function stateOf(doc, claim) {
+  let value = doc;
+  for (const name of claim.key) {
+    if (value === undefined) return "absent";
+    if (!isObject(value)) return "other";
+    value = childOf(value, name);
+  }
+  if (value === undefined) return "absent";
+  if ("value" in claim) return value === claim.value ? "held" : "other";
+  if (!Array.isArray(value)) return "other";
+  return value.some((item) => itemMatches(item, claim.item)) ? "held" : "absent";
+}
+
+function put(doc, claim) {
+  let folder = doc;
+  for (const name of claim.key.slice(0, -1)) {
+    if (!isObject(childOf(folder, name))) folder[name] = {};
+    folder = folder[name];
+  }
+  const last = claim.key.at(-1);
+  if ("value" in claim) folder[last] = claim.value;
+  else if (Array.isArray(childOf(folder, last))) folder[last].push(claim.item);
+  else folder[last] = [claim.item];
+}
+
+// Takes the kit's part out of an item. What stays is the consumer's; undefined when nothing stays.
+function withoutItem(have, want) {
+  if (isDeepStrictEqual(have, want) || !isObject(have)) return undefined;
+  const rest = { ...have };
+  const lists = Object.keys(want).filter((name) => Array.isArray(want[name]));
+  for (const name of lists)
+    rest[name] = have[name].filter((item) => !want[name].some((other) => isDeepStrictEqual(item, other)));
+  return lists.some((name) => rest[name].length > 0) ? rest : undefined;
+}
+
+function take(doc, claim) {
+  const folders = [doc];
+  for (const name of claim.key.slice(0, -1)) folders.push(folders.at(-1)[name]);
+  const last = claim.key.at(-1);
+  if ("value" in claim) delete folders.at(-1)[last];
+  else {
+    const list = folders.at(-1)[last];
+    const index = list.findIndex((item) => itemMatches(item, claim.item));
+    const rest = withoutItem(list[index], claim.item);
+    list.splice(index, 1, ...(rest === undefined ? [] : [rest]));
+  }
+  // A list or an object that this left empty goes too.
+  for (let depth = claim.key.length - 1; depth >= 0; depth--) {
+    if (isEmpty(folders[depth][claim.key[depth]])) delete folders[depth][claim.key[depth]];
+  }
+}
+
+const indentOf = (text) => text.match(/^([ \t]+)"/m)?.[1] ?? 2;
+const has = (list, claim) => list.some((other) => isDeepStrictEqual(other, claim));
+
+// What to do for a claim of the package: "keep" the value, "put" the kit's, or stop because the value is the consumer's
+// "own", or is one of the kit that the consumer "changed".
+function verdictOn(doc, claim, base, adopt) {
+  const state = stateOf(doc, claim);
+  if (state === "held") return "keep";
+  if (state === "absent") return "put";
+  const before = base.find((other) => sameKey(other, claim));
+  if (before) return stateOf(doc, before) === "held" ? "put" : "changed";
+  return adopt ? "put" : "own";
+}
+
+// Moves the text from the claims `base` to the claims `want`. `found` is the claims that the consumer had before the
+// kit came; they stay when the kit goes. `own` and `changed` name the values that stop the command, and with `adopt`
+// the kit's value wins over the consumer's own.
+export function merge(text, { want, base = [], found = [], adopt = false, path }) {
+  const doc = text === undefined ? {} : parse(text, path);
+  const result = { own: [], changed: [], found: found.filter((claim) => has(want, claim)), count: 0 };
+  const goes = base.filter(
+    (claim) => !has(want, claim) && !has(found, claim) && !want.some((other) => sameKey(other, claim)),
+  );
+  for (const claim of goes.filter((one) => stateOf(doc, one) === "held")) {
+    take(doc, claim);
+    result.count++;
+  }
+  for (const claim of want) {
+    const verdict = verdictOn(doc, claim, base, adopt);
+    if (verdict === "put") {
+      put(doc, claim);
+      result.count++;
+    } else if (verdict !== "keep") result[verdict].push(both(doc, claim));
+    else if (!has(base, claim) && !has(result.found, claim)) result.found.push(claim);
+  }
+  const end = text === undefined || text.endsWith("\n") ? "\n" : "";
+  const changed = result.count > 0 || text === undefined;
+  result.text = changed ? JSON.stringify(doc, null, indentOf(text ?? "")) + end : text;
+  result.empty = isEmpty(doc);
+  return result;
+}
+
+export function missing(text, wanted, path) {
+  const doc = parse(text, path);
+  return wanted
+    .filter((claim) => stateOf(doc, claim) !== "held")
+    .map((claim) => `the kit's value is gone: ${show(claim)}`);
+}

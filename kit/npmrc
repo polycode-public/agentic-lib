@@ -1,0 +1,10 @@
+# Install scripts are the main way of a worm through npm, so npm runs none. For a dependency that needs its own, run
+# `npm rebuild <package> --ignore-scripts=false`. With this line `npm run x` also leaves out the scripts `prex` and `postx`.
+ignore-scripts=true
+# An install writes the exact version.
+save-exact=true
+# `npm audit` is a command of its own, and an install does not run it.
+audit=false
+fund=false
+# An install takes a version when it has been public for 14 days. .github/dependabot.yml waits as long.
+min-release-age=14

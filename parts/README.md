@@ -1,0 +1,161 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (C) 2026 Polycode Limited -->
+
+# The parts
+
+`npm run catalogue` writes this file from `parts/*/part.toml`. Do not change it by hand: `npm test` fails when it is behind. `src/README.md` describes the keys.
+
+A part is one capability that a repository adds with `agentic-lib add <part>` and takes away with `agentic-lib remove <part>`.
+
+## accessibility
+
+Pages that people with disabilities can use: checks to WCAG 2.2 AA on each pull request, the checks that only a person can do, and a statement of both.
+
+- **Suits an intent with:** a page that a person uses; a service for the public or for a public body; a form or a sign-in.
+- **Adds the parts:** `behaviour`.
+- **Skills:** `/accessibility`.
+- **Tools:** the Chromium of Playwright, which the part behaviour also needs; the npm package @axe-core/playwright: npm install, then commit package-lock.json.
+- **Cost:** None for a month in a public repository. A private repository uses its GitHub Actions minutes, a few seconds for each page.
+- **Steps of a person:** do the checks of behaviour/accessibility/by-hand.js, and write each result there; give the contact for a problem in behaviour/accessibility/settings.js.
+- **Proof:** A page with one seeded fault of each kind fails with the element and what a person loses, and the example page passes.
+
+## aws
+
+Stacks on AWS in JavaScript CDK, deployed from main with no key, and proved to answer.
+
+- **Suits an intent with:** an API or a function that runs on the internet; data that a server keeps; a form that sends what a person types; work that starts on a schedule or an event with no computer of a person; a system that must cost nothing while nobody uses it.
+- **Skills:** `/aws-account`, `/aws-stack`.
+- **Accounts:** an AWS account, and a person who is an administrator of it.
+- **Tools:** the AWS CLI 2, 2.32.0 or later for a sign-in with no IAM Identity Center; gh, with write access to the repository; jq; the npm packages of the CDK: npm install --save-dev aws-cdk@2 aws-cdk-lib@2 constructs@10.
+- **Cost:** About 0 USD a month for the example, because AWS charges it for each request. What you add has a cost of its own.
+- **Steps of a person:** sign in to AWS; say yes to each write that sets up the account; choose the limit of the budget alarm and the address for its mail.
+- **Proof:** A push to main deploys the example, the last step of the run says that its address answers, and bin/aws-remove leaves nothing of the repository in the account.
+
+## behaviour
+
+Tests in a browser that follow a person through the pages, on the laptop, in CI and on the live site.
+
+- **Suits an intent with:** a page that a person uses; a form or a sign-in.
+- **Skills:** `/behaviour-tests`.
+- **Tools:** the Chromium of Playwright, about 500 MB; the npm package of Playwright: npm install, then commit package-lock.json.
+- **Cost:** None for a month in a public repository. A private repository uses its GitHub Actions minutes.
+- **Proof:** The same journey passes against the local server and against a live address, and its screenshots show each step.
+
+## board-page
+
+The board as a page on a private GitHub Pages site, renewed by each push to main.
+
+- **Suits an intent with:** a team that reads the board; a board that a phone shows.
+- **Skills:** `/board-page`.
+- **Accounts:** GitHub Enterprise Cloud, because only its organisations can make a Pages site private.
+- **Tools:** gh, signed in with write access to the repository.
+- **Cost:** None for a month on its own. Each renewal uses about one minute of GitHub Actions.
+- **Steps of a person:** say yes to GitHub Pages, and set the variable BOARD_PAGE; look at the site one time from a browser that is signed out.
+- **Proof:** The site shows the board to a person who is signed in, and a browser that is signed out gets the sign-in page of GitHub.
+
+## cloud-workers
+
+Claude Code cloud sessions build the tasks of the board, each on a private copy of the repository.
+
+- **Suits an intent with:** many tasks at the same time; work that goes on while the laptop sleeps; tests that are too heavy for one computer.
+- **Skills:** `/collab-loop`, `/document-check`, `/new-cloud-session`.
+- **Accounts:** claude.ai with Claude Code cloud sessions; a GitHub organisation or user that can hold private repositories.
+- **Tools:** gh, git, jq and the claude CLI.
+- **Cost:** None for a month on its own. The sessions count in the usage of the Claude plan.
+- **Steps of a person:** make the cloud environment on claude.ai/code one time; give the Claude GitHub App access to each work repository; start each session in a terminal or from a link.
+- **Proof:** A worker replies `ready: <codename>`, and its branch claude/<codename>-<task> lands.
+
+## engine
+
+Issues and INTENT.md become draft pull requests in GitHub Actions, by one `claude -p` run for each trigger.
+
+- **Suits an intent with:** a library, a command or a small page in Node.js that one run can build from one issue; a wish that work goes on with no session open.
+- **Accounts:** an Anthropic API account, or an AWS account with Amazon Bedrock and a role for GitHub OIDC.
+- **Secrets:** `ANTHROPIC_API_KEY`: the key of the Anthropic API; `AWS_OIDC_ROLE`: the ARN of the role, in place of the key, with the variables CLAUDE_CODE_USE_BEDROCK and ANTHROPIC_MODEL.
+- **Cost:** About 3 to 7 USD a month for the daily pass, and 0.10 to 0.24 USD for each delivery, with Claude Haiku 4.5.
+- **Steps of a person:** make the secret in the settings of the repository; in the settings of GitHub Actions, let workflows create pull requests; review and merge each draft pull request.
+- **Proof:** An issue with the label `ready` becomes a draft pull request whose text has `fixes #N`.
+
+## estate
+
+Keep the checkouts of several repositories current, and make a skill that says how to start work in each.
+
+- **Suits an intent with:** one board for several repositories; more than one repository that work must keep current.
+- **Skills:** `/repo-sync`.
+- **Tools:** git, with access to each repository.
+- **Cost:** None.
+- **Steps of a person:** write the table of each repository in repositories.toml, and one sentence on what it is.
+- **Proof:** `/repo-sync` gives a line for each table of repositories.toml.
+
+## github-settings
+
+The settings of the GitHub repository in one file, with a plan and an apply, and a keepalive for the schedules.
+
+- **Suits an intent with:** a repository on GitHub that takes pull requests; a check that must pass before a change reaches main; a workflow that runs on a schedule.
+- **Skills:** `/github-settings`.
+- **Accounts:** a GitHub account with the admin role on the repository.
+- **Tools:** gh, signed in with that account.
+- **Cost:** None for a month in a public repository. In a private repository the keepalive takes about 5 GitHub Actions minutes.
+- **Steps of a person:** say yes to the list that `apply` prints; set the value of each secret and variable that the plan reports as absent.
+- **Proof:** `bin/github-settings apply` writes the settings, and a second run of it changes nothing.
+
+## relay
+
+A signed, encrypted channel that wakes the coordinator at the moment a cloud worker reports.
+
+- **Suits an intent with:** cloud workers whose results must land in seconds and not at the next poll; an example of a stack with a WebSocket API, a table and a function on a schedule.
+- **Adds the parts:** `aws`, `cloud-workers`.
+- **Skills:** `/relay`.
+- **Accounts:** the AWS account of the part aws.
+- **Tools:** age; jq; ssh-keygen; for the tests, the npm packages @aws-sdk/client-apigatewaymanagementapi, client-dynamodb, client-lambda, lib-dynamodb and dynalite.
+- **Cost:** Under 1 USD a month. The function runs each 9 minutes and at each message, and the table is charged for each request.
+- **Steps of a person:** say yes to the first deploy of the stack.
+- **Proof:** A worker sends its line, and a listener on the coordinator's machine prints it within seconds.
+
+## secrets
+
+Where a secret may be, a register with an issue before each replacement is due, and a scan of each pull request.
+
+- **Suits an intent with:** a service that gives a key, a token or a password; a deploy, a payment, a mail or a sign-in; a public repository.
+- **Skills:** `/key-rotation`, `/secret-scan`.
+- **Accounts:** the account of each service that gives a secret.
+- **Tools:** gitleaks, for the hooks on the machine; gh, to put a secret in GitHub.
+- **Cost:** None. A secret in AWS Secrets Manager is about 0.40 USD a month, and a standard parameter of Parameter Store costs nothing.
+- **Steps of a person:** put each value in its place, in a terminal window or on the page of the service; make the checks scan and register of the workflow secret-scan required for main.
+- **Proof:** A false key is refused at the commit and on the pull request, and a register with an old date opens one issue that closes when the date is new.
+
+## security
+
+Read the security alerts, rank the findings of every source, and review the code by the kind of product.
+
+- **Suits an intent with:** people who sign in; payments or personal data; an agent that holds credentials; a repository that becomes public.
+- **Skills:** `/code-security-review`, `/security-alerts`, `/security-overview`.
+- **Accounts:** for a private repository, the paid security features of GitHub when their alerts are wanted.
+- **Tools:** gh with read access to the alerts; gitleaks, for the scan of the history.
+- **Cost:** None for a month on its own.
+- **Steps of a person:** decide on each finding that is accepted and not corrected.
+- **Proof:** `/security-alerts` gives a count or "off" for each repository, and git ignores the folder of the findings.
+
+## security-checks
+
+Checks that run by themselves in CI: the workflows, ESLint's security rules, npm audit, licences, personal data and CodeQL.
+
+- **Suits an intent with:** a repository that is public, or becomes public; people who sign in; payments or personal data; packages from npm in what runs; more than one person who changes the code.
+- **Skills:** `/security-checks`.
+- **Accounts:** a GitHub account.
+- **Tools:** Node.js, npm and git.
+- **Cost:** None for a month in a public repository. A private repository uses its GitHub Actions minutes, and CodeQL there is a paid feature of GitHub.
+- **Steps of a person:** fill the places of SECURITY.md; for a private repository with paid code scanning, set the repository variable CODEQL to on; make the check checks of the workflow security-checks required for main.
+- **Proof:** `bin/security-checks` prints one line for each check, and each seeded fault fails it with the place.
+
+## tick
+
+One tick at a time takes a lock, does the commands of the board page and moves the lanes of a set in the cloud.
+
+- **Suits an intent with:** work that goes on with nobody at the computer; a set that a person starts from a phone.
+- **Skills:** `/tick`.
+- **Accounts:** claude.ai with cloud scheduled tasks, for a tick in the cloud.
+- **Tools:** gh and git.
+- **Cost:** None for a month on its own. A tick in the cloud counts in the usage of the Claude plan.
+- **Steps of a person:** put the GitHub logins that may send commands in .agentic-lib/allowed.json; make the two scheduled tasks on claude.ai, for the cloud.
+- **Proof:** `bin/tick lock` and then `bin/tick unlock` each end with 0, and the branch `tick` is on GitHub.

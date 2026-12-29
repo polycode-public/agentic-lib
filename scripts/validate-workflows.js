@@ -15,7 +15,7 @@ const ROOT = join(import.meta.dirname, "..");
 const WORKFLOW_DIRS = [join(ROOT, ".github/workflows")];
 
 function stripForYaml(content) {
-  return content.replace(/\$\{\{[^}]*\}\}/g, "x").replace(/^(\s*run:\s*)(?!['"|>])([^\n]*:[^\n]*)$/gm, "$1'$2'"); // eslint-disable-line sonarjs/slow-regex
+  return content.replace(/\$\{\{[^}]*\}\}/g, "x").replace(/^(\s*run:\s*)(?!['"|>])([^\n]*:[^\n]*)$/gm, "$1'$2'"); // eslint-disable-line sonarjs/super-linear-regex
 }
 
 let errors = 0;

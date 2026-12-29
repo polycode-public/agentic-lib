@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+#
+# Takes this repository out of its AWS account: its repository variables, its stacks with their data, and its two roles. The
+# account can hold other projects, so it takes a stack by its tag `repository` and a role by its tag or its trust, and
+# never by the name alone. Each write is printed before it runs.
+#
+#   bin/aws-remove --dry-run                reads, and prints each write in its place
+#   bin/aws-remove --confirm <owner/name>   does the writes. The name is that of this repository on GitHub
+#
+# It keeps the GitHub OIDC provider, the CDK bootstrap and the files that the CDK uploaded to the bootstrap's bucket, because
+# other projects can use them. It also keeps what a stack keeps by its own setting, and prints each such thing.
+set -euo pipefail
+# shellcheck source=../lib/aws.sh
+. "$(cd "$(dirname "$0")" && pwd)/../lib/aws.sh"
+cd "$AWS_ROOT"
+
+usage() { sed -n '9,10p' "$0" | sed 's/^# *//' >&2; exit 2; }
+CONFIRMED=
+case ${1:-} in
+  --dry-run) [ $# = 1 ] || usage; DRY=1 ;;
+  --confirm) [ $# = 2 ] || usage; CONFIRMED=$2 ;;
+  *) usage ;;
+esac
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+aws_facts
+[ "$DRY" = 1 ] || [ "$CONFIRMED" = "$REPOSITORY" ] || die "this repository is $REPOSITORY, not $CONFIRMED"
+command -v jq >/dev/null || die "jq is not installed"
+aws_ready
+SUBJECT=$(github_subject)
+echo "account $ACCOUNT, repository $REPOSITORY"
+
+# A deploy that runs now would make the stacks again.
+if present gh api "repos/$REPOSITORY/actions/workflows/deploy.yml/runs?per_page=30"; then
+  busy=$(jq -r '[.workflow_runs[] | select(.status != "completed") | .html_url] | join(" ")' <<<"$FOUND")
+  [ -z "$busy" ] || die "a deploy is in progress. Run this again when it has ended: $busy"
+fi
+
+# Every read comes before the first write.
+ROLES=
+for name in deploy cloud-worker; do
+  if own_role "$PROJECT-$name" "$SUBJECT"; then ROLES="$ROLES $PROJECT-$name"; fi
+done
+VARIABLES=
+for name in AWS_DEPLOY_ROLE_ARN AWS_CLOUD_WORKER_ROLE_ARN; do
+  if present gh api "repos/$REPOSITORY/actions/variables/$name"; then VARIABLES="$VARIABLES $name"; fi
+done
+regions=$(aws ec2 describe-regions --region "$REGION" --output json) || die "cannot read the regions of the account"
+: >"$WORK/stacks"
+for region in $(jq -r '.Regions[].RegionName' <<<"$regions" | sort); do
+  if ! stacks=$(aws cloudformation describe-stacks --region "$region" --output json 2>"$WORK/region.err"); then
+    # An organisation can close a region. Nothing of this repository was deployed there.
+    if [ "$region" != "$REGION" ] && grep -q 'AccessDenied' "$WORK/region.err"; then echo "region $region: closed to this sign-in, so it was not read"; continue; fi
+    die "cannot read the stacks of $region: $(cat "$WORK/region.err")"
+  fi
+  # A nested stack goes with its parent.
+  jq -r --arg region "$region" --arg repository "$REPOSITORY" '
+    .Stacks[] | select(.ParentId | not) | select(any(.Tags[]?; .Key == "repository" and .Value == $repository))
+    | "\($region) \(.StackName) \(.StackId)"' <<<"$stacks" >>"$WORK/stacks"
+  jq -r --arg region "$region" --arg repository "$REPOSITORY" --arg start "$PROJECT-" '
+    .Stacks[] | select(.ParentId | not) | select(.StackName | startswith($start)) | select(any(.Tags[]?; .Key == "repository" and .Value == $repository) | not)
+    | "kept: the stack \(.StackName) in \($region). Its name starts with \($start) and it has no tag of this repository"' <<<"$stacks"
+done
+
+for variable in $VARIABLES; do run gh variable delete "$variable" -R "$REPOSITORY"; done
+
+# Deletes one stack, and says what it keeps. A stack that gives a value to another one is refused until the other is gone.
+remove_stack() { # region, id
+  aws cloudformation delete-stack --region "$1" --stack-name "$2" >/dev/null &&
+    aws cloudformation wait stack-delete-complete --region "$1" --stack-name "$2" 2>"$WORK/wait.err" || return 1
+  aws cloudformation list-stack-resources --region "$1" --stack-name "$2" --output json |
+    jq -r '.StackResourceSummaries[] | select(.ResourceStatus == "DELETE_SKIPPED") | "kept by the stack: \(.ResourceType) \(.PhysicalResourceId)"'
+}
+
+while [ -s "$WORK/stacks" ]; do
+  : >"$WORK/again"
+  while read -r region name id; do
+    run_as=write; [ "$DRY" = 0 ] || run_as=dry-run
+    echo "$run_as: aws cloudformation delete-stack --region $region --stack-name $name"
+    [ "$DRY" = 0 ] || continue
+    if remove_stack "$region" "$id" </dev/null; then echo "the stack $name is gone"; else echo "$region $name $id" >>"$WORK/again"; fi
+  done <"$WORK/stacks"
+  if [ "$(grep -c . "$WORK/again")" = "$(grep -c . "$WORK/stacks")" ]; then
+    die "$(awk '{ print $2 " in " $1 }' "$WORK/again" | paste -sd, -) did not go: $(cat "$WORK/wait.err" 2>/dev/null). The roles are kept. The events of the stack in CloudFormation name the cause"
+  fi
+  mv "$WORK/again" "$WORK/stacks"
+done
+
+for role in $ROLES; do
+  inline=$(aws iam list-role-policies --role-name "$role" --output json)
+  for policy in $(jq -r '.PolicyNames[]' <<<"$inline"); do run aws iam delete-role-policy --role-name "$role" --policy-name "$policy"; done
+  attached=$(aws iam list-attached-role-policies --role-name "$role" --output json)
+  for policy in $(jq -r '.AttachedPolicies[].PolicyArn' <<<"$attached"); do run aws iam detach-role-policy --role-name "$role" --policy-arn "$policy"; done
+  run aws iam delete-role --role-name "$role"
+done
+
+echo "kept, because other projects can use them: the GitHub OIDC provider, the CDK bootstrap (CDKToolkit) and the uploaded files in its bucket"
+if [ "$DRY" = 1 ]; then echo "nothing was changed"; else echo "$REPOSITORY has nothing left in $ACCOUNT but what is named above as kept"; fi

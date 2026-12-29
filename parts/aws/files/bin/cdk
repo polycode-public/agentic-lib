@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+#
+# The CDK command line with the profile of repositories.toml, for a look from this machine. A deploy goes through `main`.
+#
+#   bin/cdk synth --quiet     makes the templates, with no sign-in
+#   bin/cdk diff              what a deploy would change
+set -euo pipefail
+# shellcheck source=../lib/aws.sh
+. "$(cd "$(dirname "$0")" && pwd)/../lib/aws.sh"
+cd "$AWS_ROOT"
+
+need_cdk
+aws_facts
+case ${1:-} in
+  synth | synthesize | list | ls | --version | --help | "") ;;
+  *) aws_ready ;;
+esac
+exec "$CDK_CLI" "$@"

@@ -1,0 +1,15 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Polycode Limited
+
+// Compares the settings of a repository on GitHub with .github/github-settings.jsonc, and writes the difference.
+//
+//   bin/github-settings plan  [--repo <short name>]          prints each difference, and writes nothing
+//   bin/github-settings apply [--repo <short name>] [--yes]  prints the same, asks for a yes, and writes
+//
+// `--repo` names a table of repositories.toml. That repository's own file of settings is read when it has one,
+// and the file of this repository when it has none. It sets no secret and no variable.
+// It ends with 0: nothing to change, or written. 1: plan found a difference, or nobody said yes. 2: an error.
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/programs/github-settings.mjs");

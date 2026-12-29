@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+#
+# The programs read aws_account, aws_profile, aws_region and aws_sso_session of repositories.toml when they run, and no file
+# holds {{aws_account}}. So the part can be added before there is an account, and its skill says how to get one.
+
+summary = "Stacks on AWS in JavaScript CDK, deployed from main with no key, and proved to answer."
+suits = [
+  "an API or a function that runs on the internet",
+  "data that a server keeps",
+  "a form that sends what a person types",
+  "work that starts on a schedule or an event with no computer of a person",
+  "a system that must cost nothing while nobody uses it",
+]
+proof = "A push to main deploys the example, the last step of the run says that its address answers, and bin/aws-remove leaves nothing of the repository in the account."
+
+once = [
+  "AWS_ACCOUNT.md",
+  "infra/stacks/hello.mjs",
+  "infra/functions/hello/index.mjs",
+]
+
+[needs]
+accounts = ["an AWS account, and a person who is an administrator of it"]
+tools = ["the AWS CLI 2, 2.32.0 or later for a sign-in with no IAM Identity Center", "gh, with write access to the repository", "jq", "the npm packages of the CDK: npm install --save-dev aws-cdk@2 aws-cdk-lib@2 constructs@10"]
+cost = "About 0 USD a month for the example, because AWS charges it for each request. What you add has a cost of its own."
+person = ["sign in to AWS", "say yes to each write that sets up the account", "choose the limit of the budget alarm and the address for its mail"]
+
+[rename]
+"gitignore" = ".gitignore"

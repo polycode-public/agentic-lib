@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+#
+# How the files of kit/ go to a repository. Each file goes to the same path, but for the exceptions here.
+# src/README.md describes each key. A path is the path in the repository, but in `leave` and on the left of [rename].
+
+# These stay in the package.
+leave = ["README.md"]
+
+# Laid when absent. The repository has them from then on, and `check` does not read them.
+once = [
+  "repositories.toml",
+  "NEXT.md",
+  "INTENT.md",
+  "CLAUDE.md",
+  ".agentic-lib/allowed.json",
+  ".claude/skills/do-next/code-names.txt",
+  ".editorconfig",
+  ".github/dependabot.yml",
+  ".github/workflows/check.yml",
+  ".npmrc",
+  ".nvmrc",
+  "measures/limits.toml",
+]
+
+# Laid with no {{fact}} filled.
+verbatim = []
+
+# npm leaves these names out of a package, so the kit has them under another name.
+[rename]
+"gitignore" = ".gitignore"
+"npmrc" = ".npmrc"
+
+# Built from the kit's fragment, each part's fragment and the repository's own content.
+[merge]
+".claude/settings.json" = "keys"
+"package.json" = "keys"
+".gitignore" = "lines"

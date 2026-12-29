@@ -83,7 +83,7 @@ if (chromium) {
     await page.goto(SITE, { waitUntil: "networkidle", timeout: 30000 });
     // open the "Show all" grid overlay
     await page.click("#showcase-show-all", { timeout: 15000 }).catch(() => {});
-    await page.waitForTimeout(2500); // let images load
+    await page.waitForTimeout(2500); // eslint-disable-line sonarjs/no-fixed-wait-in-tests -- let images load
     // every screenshot <img> on the page (cards + grid) must have rendered pixels
     const imgs = await page.$$eval("img.screenshot-img, #grid-overlay img, .screenshot-item img", (els) =>
       els

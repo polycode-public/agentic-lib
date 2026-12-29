@@ -1,0 +1,21 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Polycode Limited
+
+// Shows the state file and the measures as a page: what waits for the operator, the wave sets, the workers, the
+// measures and the documents.
+//
+//   bin/board                  reads the state, serves the page on http://localhost:4780, and reads again every
+//                              2 minutes until it is stopped
+//   bin/board --out <folder>   reads the state once, writes index.html (with the state inside) and state.json, and ends
+//
+//   --board-only               reads the board, the plans, the wave sets, the commands and the measures alone. The other
+//                              parts stay as the last state file has them, with the time of their own read
+//   --port <number>            another port
+//
+// It listens on 127.0.0.1 alone and serves the page and the state, and no other file. Each read is one run of
+// bin/state: about 5 seconds and 16 calls of gh. A read that fails leaves the last state on the page, with the
+// cause. The page and state.json can hold session links and local paths, so they are not for a public place.
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/programs/board.mjs");

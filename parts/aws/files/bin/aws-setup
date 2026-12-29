@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+#
+# Lets the deploy workflow of this repository deploy to its AWS account. The account, the region and the profile are those of
+# repositories.toml. A second run makes each part match the files again. Each write is printed before it runs.
+#
+#   bin/aws-setup --dry-run         reads, and prints each write in its place
+#   bin/aws-setup                   does the writes: the GitHub OIDC provider and the CDK bootstrap when the account has none, the
+#                                   role <project>-deploy, and the repository variable AWS_DEPLOY_ROLE_ARN
+#   bin/aws-setup --cloud-workers   also the role <project>-cloud-worker, which reads this repository's stacks and logs, and
+#                                   the variable AWS_CLOUD_WORKER_ROLE_ARN. The part cloud-workers uses it
+#
+# What a push to main can do after this: the role <project>-deploy may only take the roles of the CDK bootstrap. Through
+# them CloudFormation works with the bootstrap's execution role. The bootstrap gives that role AdministratorAccess unless
+# its owner chose other policies, so it can change everything in the account, also what other projects have there. The
+# program prints the policies that the role has. Protect main, and give what must be safe an account of its own.
+set -euo pipefail
+# shellcheck source=../lib/aws.sh
+. "$(cd "$(dirname "$0")" && pwd)/../lib/aws.sh"
+cd "$AWS_ROOT"
+
+WORKERS=0
+for argument in "$@"; do
+  case $argument in
+    --dry-run) DRY=1 ;;
+    --cloud-workers) WORKERS=1 ;;
+    *) sed -n '8,12p' "$0" | sed 's/^# *//' >&2; exit 2 ;;
+  esac
+done
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+aws_facts
+command -v jq >/dev/null || die "jq is not installed"
+need_cdk
+aws_ready
+SUBJECT=$(github_subject)
+echo "account $ACCOUNT, region $REGION, subject $SUBJECT"
+
+# The roles are read before the first write, so that a role of another repository stops the program with nothing done.
+NAMES=deploy
+[ "$WORKERS" = 0 ] || NAMES="deploy cloud-worker"
+for name in $NAMES; do
+  if own_role "$PROJECT-$name" "$SUBJECT"; then touch "$WORK/$name.present"; fi
+done
+
+PROVIDER=arn:aws:iam::$ACCOUNT:oidc-provider/token.actions.githubusercontent.com
+if present aws iam get-open-id-connect-provider --open-id-connect-provider-arn "$PROVIDER" --output json; then
+  jq -e '.ClientIDList | index("sts.amazonaws.com")' <<<"$FOUND" >/dev/null ||
+    die "the GitHub OIDC provider of the account does not have the audience sts.amazonaws.com. Its owner adds it, because other projects use it"
+  echo "GitHub OIDC provider: present"
+else
+  run aws iam create-open-id-connect-provider --url https://token.actions.githubusercontent.com --client-id-list sts.amazonaws.com
+fi
+
+EXECUTION_ROLE=cdk-hnb659fds-cfn-exec-role-$ACCOUNT-$REGION
+if present aws cloudformation describe-stacks --stack-name CDKToolkit --region "$REGION" --output json; then
+  present aws iam list-attached-role-policies --role-name "$EXECUTION_ROLE" --output json ||
+    die "the CDK bootstrap of $REGION has no role $EXECUTION_ROLE, so it has a qualifier of its own. infra/iam/deploy.json names the default one"
+  echo "CDK bootstrap in $REGION: present"
+  echo "CloudFormation deploys with: $(jq -r '[.AttachedPolicies[].PolicyName] | join(", ")' <<<"$FOUND")"
+else
+  run "$CDK_CLI" bootstrap "aws://$ACCOUNT/$REGION"
+  echo "CloudFormation deploys with: AdministratorAccess, the default of the bootstrap"
+fi
+
+fill() { sed "s|__ACCOUNT__|$ACCOUNT|g; s|__REGION__|$REGION|g; s|__PROJECT__|$PROJECT|g; s|__SUBJECT__|$SUBJECT|g" "infra/iam/$1.json" >"$WORK/$1.json"; }
+fill trust-main
+
+role() { # name after the project, which is also its policy file; description; variable
+  local full=$PROJECT-$1
+  fill "$1"
+  if [ -f "$WORK/$1.present" ]; then
+    run aws iam update-assume-role-policy --role-name "$full" --policy-document "file://$WORK/trust-main.json"
+    run aws iam tag-role --role-name "$full" --tags "Key=project,Value=$PROJECT" "Key=repository,Value=$REPOSITORY"
+  else
+    run aws iam create-role --role-name "$full" --assume-role-policy-document "file://$WORK/trust-main.json" --max-session-duration 3600 \
+      --description "$2" --tags "Key=project,Value=$PROJECT" "Key=repository,Value=$REPOSITORY"
+  fi
+  run aws iam put-role-policy --role-name "$full" --policy-name "$1" --policy-document "file://$WORK/$1.json"
+  # The variable is last: the deploy workflow starts to work when it is there.
+  run gh variable set "$3" -R "$REPOSITORY" --body "arn:aws:iam::$ACCOUNT:role/$full"
+  echo "role $full: its trust is main of $REPOSITORY, its policy infra/iam/$1.json, its variable $3"
+}
+role deploy "Deploys of $REPOSITORY from main, by the CDK bootstrap roles" AWS_DEPLOY_ROLE_ARN
+[ "$WORKERS" = 0 ] || role cloud-worker "Read-only access of the cloud workers of $REPOSITORY" AWS_CLOUD_WORKER_ROLE_ARN

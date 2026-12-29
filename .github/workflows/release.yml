@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2025-2026 Polycode Limited
 # release.yml — on a vN.N.N tag: test, npm publish the @polycode-public/agentic-lib
-# scope, and move the `v8` major tag to this commit so consumers pinning
-# transform.yml@v8 track the release.
+# scope, and move the major tag of the package's own version (v9 for 9.x.y) to
+# this commit, so that a consumer that pins that tag tracks the release.
 name: release
 on:
   push:
@@ -32,7 +32,7 @@ jobs:
         run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-      - name: Move the v8 major tag
+      - name: Move the major tag of this version
         run: |
           set -euo pipefail
           MAJOR="v$(node -p "require('./package.json').version.split('.')[0]")"

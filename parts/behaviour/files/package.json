@@ -1,0 +1,9 @@
+{
+  "type": "module",
+  "scripts": {
+    "test:behaviour": "npx playwright test --config playwright.config.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.60.0"
+  }
+}

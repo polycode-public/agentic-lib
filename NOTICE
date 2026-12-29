@@ -1,0 +1,246 @@
+NOTICE
+
+agentic-lib
+Copyright (C) 2025-2026 Polycode Limited
+
+The files in the tables below carry the MIT licence. The text of the licence is in LICENSE-MIT.
+
+## DIY Accounting Limited
+
+The licence, from the operator, on 2026-12-29, confirmed on behalf of DIY Accounting Limited:
+
+> DIY Accounting Limited licenses the files listed under FAC17 to Polycode Limited and the public under MIT.
+
+FAC17 is the task that keeps this list. A commit is the last commit of the source file on 2026-12-29. Some files here
+have new words on the same subject. A program in `bin/` keeps its code in `lib/programs/`, so both files are listed.
+
+### From diya-repositoryminus1
+
+| File here | Path there | Last commit there |
+|---|---|---|
+| `kit/.agentic-lib/allowed.json` | `.claude/skills/tick/allowed.json` | `0a6f5c4` |
+| `kit/.claude/hooks/board-questions.mjs` | `.claude/hooks/board-questions.mjs` | `4d933b7` |
+| `kit/.claude/hooks/board-questions.test.mjs` | `.claude/hooks/board-questions.test.mjs` | `4d933b7` |
+| `kit/.claude/hooks/compact-ready-at-limit.mjs` | `.claude/hooks/compact-ready-at-limit.mjs` | `4d933b7` |
+| `kit/.claude/hooks/compact-ready-at-limit.test.mjs` | `.claude/hooks/compact-ready-at-limit.test.mjs` | `0b48d91` |
+| `kit/.claude/hooks/guard-push.mjs` | `.claude/hooks/guard-push.mjs` | `8f6f0b8` |
+| `kit/.claude/settings.json` | `.claude/settings.json` | `8f6f0b8` |
+| `kit/.claude/skills/auto-merge-dry-run/SKILL.md` | `.claude/skills/auto-merge-dry-run/SKILL.md` | `29d0bf5` |
+| `kit/.claude/skills/auto-merge/SKILL.md` | `.claude/skills/auto-merge/SKILL.md` | `ed27964` |
+| `kit/.claude/skills/board/SKILL.md` | `.claude/skills/board/SKILL.md` | `baec9d1` |
+| `kit/.claude/skills/capabilities/SKILL.md` | `.claude/skills/capabilities/SKILL.md` | `8f6f0b8` |
+| `kit/.claude/skills/clean/SKILL.md` | `.claude/skills/clean/SKILL.md` | `baec9d1` |
+| `kit/.claude/skills/compact-ready/SKILL.md` | `.claude/skills/compact-ready/SKILL.md` | `698f77f` |
+| `kit/.claude/skills/compact-ready/gather.sh` | `.claude/skills/compact-ready/gather.sh` | `f043092` |
+| `kit/.claude/skills/cool-down/SKILL.md` | `.claude/skills/cool-down/SKILL.md` | `8f6f0b8` |
+| `kit/.claude/skills/do-next/SKILL.md` | `.claude/skills/do-next/SKILL.md` | `8f6f0b8` |
+| `kit/.claude/skills/do-next/code-names.txt` | `.claude/skills/new-cloud-session/names/set-every.txt` | `5905f82` |
+| `kit/.claude/skills/handover/SKILL.md` | `.claude/skills/handover/SKILL.md` | `01e4a7c` |
+| `kit/.claude/skills/iterate/SKILL.md` | `.claude/skills/iterate/SKILL.md` | `8f6f0b8` |
+| `kit/.claude/skills/plain-prose/SKILL.md` | `.claude/skills/plain-prose/SKILL.md` | `8f6f0b8` |
+| `kit/.claude/skills/plan-review-loop/SKILL.md` | `.claude/skills/plan-review-loop/SKILL.md` | `29d0bf5` |
+| `kit/.claude/skills/refine/SKILL.md` | `.claude/skills/refine/SKILL.md` | `8f6f0b8` |
+| `kit/.claude/skills/runbook/SKILL.md` | `.claude/skills/runbook/SKILL.md` | `8f6f0b8` |
+| `kit/.claude/skills/session-report/SKILL.md` | `.claude/skills/session-report/SKILL.md` | `5905d58` |
+| `kit/.claude/skills/session-report/anchors/anthropic-model-pricing.md` | `.claude/skills/session-report/anchors/anthropic-model-pricing.md` | `4d933b7` |
+| `kit/.claude/skills/session-report/anchors/axify-deployment-frequency.md` | `.claude/skills/session-report/anchors/axify-deployment-frequency.md` | `4d933b7` |
+| `kit/.claude/skills/session-report/anchors/codacy-ai-review-cost.md` | `.claude/skills/session-report/anchors/codacy-ai-review-cost.md` | `4d933b7` |
+| `kit/.claude/skills/session-report/anchors/cost-per-merged-pr-2026.md` | `.claude/skills/session-report/anchors/cost-per-merged-pr-2026.md` | `4d933b7` |
+| `kit/.claude/skills/session-report/anchors/deviniti-devops-stats-2026.md` | `.claude/skills/session-report/anchors/deviniti-devops-stats-2026.md` | `4d933b7` |
+| `kit/.claude/skills/session-report/anchors/dora-2026-vendor-summaries.md` | `.claude/skills/session-report/anchors/dora-2026-vendor-summaries.md` | `4d933b7` |
+| `kit/.claude/skills/session-report/anchors/insight-cost-to-merged-feature.md` | `.claude/skills/session-report/anchors/insight-cost-to-merged-feature.md` | `4d933b7` |
+| `kit/.claude/skills/session-report/anchors/kodus-dora-2026.md` | `.claude/skills/session-report/anchors/kodus-dora-2026.md` | `4d933b7` |
+| `kit/.claude/skills/session-report/anchors/llmgateway-coding-cost-benchmark.md` | `.claude/skills/session-report/anchors/llmgateway-coding-cost-benchmark.md` | `4d933b7` |
+| `kit/.claude/skills/session-report/anchors/taskade-dora-metrics.md` | `.claude/skills/session-report/anchors/taskade-dora-metrics.md` | `4d933b7` |
+| `kit/.claude/skills/tech-debt-audit/SKILL.md` | `.claude/skills/tech-debt-audit/SKILL.md` | `8f6f0b8` |
+| `kit/.claude/skills/tool-versions/SKILL.md` | `.claude/skills/tool-versions/SKILL.md` | `baec9d1` |
+| `kit/.claude/skills/tool-versions/tool-versions.py` | `.claude/skills/tool-versions/tool-versions.py` | `baec9d1` |
+| `kit/.claude/skills/unblock/SKILL.md` | `.claude/skills/unblock/SKILL.md` | `f043092` |
+| `kit/.claude/skills/wake/SKILL.md` | `.claude/skills/wake/SKILL.md` | `29d0bf5` |
+| `kit/.claude/skills/watch/SKILL.md` | `.claude/skills/watch/SKILL.md` | `8f6f0b8` |
+| `kit/.claude/skills/wave-set/SKILL.md` | `.claude/skills/wave-set/SKILL.md` | `8f6f0b8` |
+| `kit/.githooks/pre-commit` | `.githooks/pre-commit` | `4d933b7` |
+| `kit/.githooks/secret-scan.sh` | `.githooks/secret-scan.sh` | `4d933b7` |
+| `kit/.github/workflows/check.yml` | `.github/workflows/check.yml` | `4d933b7` |
+| `kit/CLAUDE.md` | `CLAUDE.md` | `af746ff` |
+| `kit/NEXT.md` | `NEXT.md` | `4e60fe2` |
+| `kit/bin/board` | `bin/board` | `71ee270` |
+| `kit/bin/in` | `bin/in` | `4d933b7` |
+| `kit/bin/measure` | `bin/measure` | `5905d58` |
+| `kit/bin/paths` | `bin/paths` | `487175d` |
+| `kit/bin/state` | `bin/state` | `71ee270` |
+| `kit/ccode` | `ccode` | `8f6f0b8` |
+| `kit/gitignore` | `.gitignore` | `ee5d795` |
+| `kit/lib/board/build.mjs` | `lib/board/build.mjs` | `71ee270` |
+| `kit/lib/board/data.mjs` | `lib/board/data.mjs` | `b01af09` |
+| `kit/lib/board/dialog.mjs` | `lib/board/dialog.mjs` | `71ee270` |
+| `kit/lib/board/dom.mjs` | `lib/board/dom.mjs` | `71ee270` |
+| `kit/lib/board/page.css` | `lib/board/page.css` | `71ee270` |
+| `kit/lib/board/page.html` | `lib/board/page.html` | `71ee270` |
+| `kit/lib/board/render.mjs` | `lib/board/render.mjs` | `71ee270` |
+| `kit/lib/board/screens.mjs` | `lib/board/screens.mjs` | `71ee270` |
+| `kit/lib/board/send.mjs` | `lib/board/send.mjs` | `71ee270` |
+| `kit/lib/board/serve.mjs` | `lib/board/serve.mjs` | `5f24dc1` |
+| `kit/lib/documents/checked.mjs` | `lib/documents/checked.mjs` | `e954095` |
+| `kit/lib/measure/ci.mjs` | `lib/measure/ci.mjs` | `8a77b2b` |
+| `kit/lib/measure/documents.mjs` | `lib/measure/documents.mjs` | `e954095` |
+| `kit/lib/measure/findings.mjs` | `lib/measure/findings.mjs` | `b01af09` |
+| `kit/lib/measure/git.mjs` | `lib/measure/git.mjs` | `8a77b2b` |
+| `kit/lib/measure/measure.mjs` | `lib/measure/measure.mjs` | `e954095` |
+| `kit/lib/measure/numbers.mjs` | `lib/measure/numbers.mjs` | `8a77b2b` |
+| `kit/lib/measure/rows.mjs` | `lib/measure/rows.mjs` | `5905d58` |
+| `kit/lib/measure/sources.mjs` | `lib/measure/sources.mjs` | `8a77b2b` |
+| `kit/lib/measure/transcripts.mjs` | `lib/measure/transcripts.mjs` | `5905d58` |
+| `kit/lib/measure/wave-sets.mjs` | `lib/measure/wave-sets.mjs` | `5905d58` |
+| `kit/lib/measure/workers.mjs` | `lib/measure/workers.mjs` | `8a77b2b` |
+| `kit/lib/paths.mjs` | `lib/paths.mjs` | `8f6f0b8` |
+| `kit/lib/pools.sh` | `.claude/skills/new-cloud-session/pools.sh` | `dc2c9ae` |
+| `kit/lib/programs/board.mjs` | `bin/board` | `71ee270` |
+| `kit/lib/programs/in.mjs` | `bin/in` | `4d933b7` |
+| `kit/lib/programs/measure.mjs` | `bin/measure` | `5905d58` |
+| `kit/lib/programs/paths.mjs` | `bin/paths` | `487175d` |
+| `kit/lib/programs/state.mjs` | `bin/state` | `71ee270` |
+| `kit/lib/repositories.mjs` | `lib/repositories.mjs` | `4d933b7` |
+| `kit/lib/state/board.mjs` | `lib/state/board.mjs` | `71ee270` |
+| `kit/lib/state/checkout.mjs` | `lib/state/checkout.mjs` | `0a6f5c4` |
+| `kit/lib/state/command-list.mjs` | `lib/state/command-list.mjs` | `71ee270` |
+| `kit/lib/state/commands.mjs` | `lib/state/commands.mjs` | `ed27964` |
+| `kit/lib/state/github.mjs` | `lib/state/github.mjs` | `ef69d83` |
+| `kit/lib/state/handover.mjs` | `lib/state/handover.mjs` | `ef69d83` |
+| `kit/lib/state/pushes.mjs` | `lib/state/pushes.mjs` | `ed27964` |
+| `kit/lib/state/reading.mjs` | `lib/state/reading.mjs` | `ef69d83` |
+| `kit/lib/state/run.mjs` | `lib/state/run.mjs` | `ef69d83` |
+| `kit/lib/state/sent.mjs` | `lib/state/sent.mjs` | `71ee270` |
+| `kit/lib/state/state.mjs` | `lib/state/state.mjs` | `71ee270` |
+| `kit/lib/state/tick.mjs` | `lib/state/tick.mjs` | `ed27964` |
+| `kit/lib/state/views.mjs` | `lib/state/views.mjs` | `2fdcd24` |
+| `kit/lib/state/workers.mjs` | `lib/state/workers.mjs` | `3592c40` |
+| `kit/measures/limits.toml` | `measures/limits.toml` | `b01af09` |
+| `kit/package.json` | `package.json` | `4d933b7` |
+| `kit/repositories.toml` | `repositories.toml` | `172d446` |
+| `kit/test/kit/board-screens.test.mjs` | `test/board-screens.test.mjs` | `b01af09` |
+| `kit/test/kit/board-send.test.mjs` | `test/board-send.test.mjs` | `71ee270` |
+| `kit/test/kit/board.test.mjs` | `test/board.test.mjs` | `71ee270` |
+| `kit/test/kit/guard-push.test.mjs` | `test/guard-push.test.mjs` | `8f6f0b8` |
+| `kit/test/kit/measure.test.mjs` | `test/measure.test.mjs` | `b01af09` |
+| `kit/test/kit/next-shape.test.mjs` | `test/next-shape.test.mjs` | `f043092` |
+| `kit/test/kit/paths.test.mjs` | `test/paths.test.mjs` | `487175d` |
+| `kit/test/kit/skills.test.mjs` | `test/skills.test.mjs` | `8f6f0b8` |
+| `kit/test/kit/state-parsers.test.mjs` | `test/state-parsers.test.mjs` | `71ee270` |
+| `kit/test/kit/state.test.mjs` | `test/state.test.mjs` | `71ee270` |
+| `parts/board-page/files/.github/workflows/board-page.yml` | `.github/workflows/board-page.yml` | `71ee270` |
+| `parts/board-page/files/bin/publish-board` | `bin/publish-board` | `5672a79` |
+| `parts/cloud-workers/files/.claude/skills/collab-loop/SKILL.md` | `.claude/skills/collab-loop/SKILL.md` | `ed27964` |
+| `parts/cloud-workers/files/.claude/skills/collab-loop/collab-loop.sh` | `.claude/skills/collab-loop/collab-loop.sh` | `8f6f0b8` |
+| `parts/cloud-workers/files/.claude/skills/collab-loop/watch-cloud.sh` | `.claude/skills/collab-loop/watch-cloud.sh` | `8f6f0b8` |
+| `parts/cloud-workers/files/.claude/skills/document-check/SKILL.md` | `.claude/skills/document-check/SKILL.md` | `e954095` |
+| `parts/cloud-workers/files/.claude/skills/new-cloud-session/SKILL.md` | `.claude/skills/new-cloud-session/SKILL.md` | `ee5d795` |
+| `parts/cloud-workers/files/.claude/skills/new-cloud-session/new-cloud-session.sh` | `.claude/skills/new-cloud-session/new-cloud-session.sh` | `8f6f0b8` |
+| `parts/cloud-workers/files/.claude/skills/new-cloud-session/start-workers.sh` | `.claude/skills/new-cloud-session/start-workers.sh` | `9151b90` |
+| `parts/cloud-workers/files/bin/documents` | `bin/documents` | `e954095` |
+| `parts/cloud-workers/files/lib/documents/briefs.mjs` | `lib/documents/briefs.mjs` | `e954095` |
+| `parts/cloud-workers/files/lib/documents/command.mjs` | `lib/documents/command.mjs` | `e954095` |
+| `parts/cloud-workers/files/lib/documents/reads.mjs` | `lib/documents/reads.mjs` | `e954095` |
+| `parts/cloud-workers/files/lib/programs/documents.mjs` | `bin/documents` | `e954095` |
+| `parts/cloud-workers/files/test/kit/code-names.test.mjs` | `test/code-names.test.mjs` | `5905f82` |
+| `parts/cloud-workers/files/test/kit/documents.test.mjs` | `test/documents.test.mjs` | `e954095` |
+| `parts/estate/files/.claude/skills/repo-sync/SKILL.md` | `.claude/skills/repo-sync/SKILL.md` | `8f6f0b8` |
+| `parts/relay/files/.claude/skills/collab-loop/relay-listen.mjs` | `.claude/skills/collab-loop/relay-listen.mjs` | `ee5d795` |
+| `parts/relay/files/bin/relay` | `bin/relay` | `ee5d795` |
+| `parts/relay/files/lib/programs/relay.mjs` | `bin/relay` | `ee5d795` |
+| `parts/relay/files/lib/relay/commands.sh` | `.claude/skills/new-cloud-session/new-cloud-session.sh` | `8f6f0b8` |
+| `parts/relay/files/lib/relay/hold.mjs` | `lib/relay/hold.mjs` | `ee5d795` |
+| `parts/relay/files/lib/relay/live.mjs` | `lib/relay/live.mjs` | `ee5d795` |
+| `parts/relay/files/lib/relay/store.mjs` | `lib/relay/store.mjs` | `ee5d795` |
+| `parts/relay/files/test/kit/relay.test.mjs` | `test/relay.test.mjs` | `ee5d795` |
+| `parts/security/files/.claude/skills/code-security-review/SKILL.md` | `.claude/skills/code-security-review/SKILL.md` | `8f6f0b8` |
+| `parts/security/files/.claude/skills/security-alerts/SKILL.md` | `.claude/skills/security-alerts/SKILL.md` | `8f6f0b8` |
+| `parts/security/files/.claude/skills/security-overview/SKILL.md` | `.claude/skills/security-overview/SKILL.md` | `8f6f0b8` |
+| `parts/tick/files/.claude/skills/tick/SKILL.md` | `.claude/skills/tick/SKILL.md` | `ed27964` |
+| `parts/tick/files/.claude/skills/tick/worker.md` | `.claude/skills/tick/worker.md` | `ed27964` |
+| `parts/tick/files/bin/guard` | `bin/guard` | `ed27964` |
+| `parts/tick/files/bin/lane` | `bin/lane` | `ed27964` |
+| `parts/tick/files/bin/tick` | `bin/tick` | `ed27964` |
+| `parts/tick/files/lib/programs/guard.mjs` | `bin/guard` | `ed27964` |
+| `parts/tick/files/lib/programs/lane.mjs` | `bin/lane` | `ed27964` |
+| `parts/tick/files/lib/programs/tick.mjs` | `bin/tick` | `ed27964` |
+| `parts/tick/files/lib/state/guard.mjs` | `lib/state/guard.mjs` | `ed27964` |
+| `parts/tick/files/lib/state/lanes.mjs` | `lib/state/lanes.mjs` | `ed27964` |
+| `parts/tick/files/lib/state/merge.mjs` | `lib/state/merge.mjs` | `ed27964` |
+| `parts/tick/files/test/kit/lane-world.mjs` | `test/lane-world.mjs` | `ed27964` |
+| `parts/tick/files/test/kit/lanes-approval-changed.test.mjs` | `test/lanes-approval.test.mjs` | `ed27964` |
+| `parts/tick/files/test/kit/lanes-approval-hold.test.mjs` | `test/lanes-approval.test.mjs` | `ed27964` |
+| `parts/tick/files/test/kit/lanes-approval.test.mjs` | `test/lanes-approval.test.mjs` | `ed27964` |
+| `parts/tick/files/test/kit/lanes-land.test.mjs` | `test/lanes-merge.test.mjs` | `ed27964` |
+| `parts/tick/files/test/kit/lanes-merge.test.mjs` | `test/lanes-merge.test.mjs` | `ed27964` |
+| `parts/tick/files/test/kit/lanes.test.mjs` | `test/lanes.test.mjs` | `ed27964` |
+| `parts/tick/files/test/kit/tick-lock.test.mjs` | `test/tick.test.mjs` | `71ee270` |
+| `parts/tick/files/test/kit/tick-world.mjs` | `test/tick.test.mjs` | `71ee270` |
+| `parts/tick/files/test/kit/tick.test.mjs` | `test/tick.test.mjs` | `71ee270` |
+
+### From diya-submit
+
+| File here | Path there | Last commit there |
+|---|---|---|
+| `kit/.githooks/pre-push` | `.githooks/pre-push` | `157348e` |
+| `kit/.github/dependabot.yml` | `.github/dependabot.yml` | `157348e` |
+| `kit/bin/watch-ci` | `scripts/watch-ci.sh` | `157348e` |
+| `kit/bin/worktree-add` | `scripts/worktree-add.sh` | `157348e` |
+| `parts/aws/files/.github/workflows/cloud-credentials.yml` | `.github/workflows/cloud-credentials.yml` | `2894b74` |
+| `parts/cloud-workers/files/worker/WORKER.md` | `.claude/skills/collaborate/SKILL.md` | `97ad79c` |
+| `parts/cloud-workers/files/worker/environment-setup.sh` | `.claude/skills/new-cloud-session/environment-setup.sh` | `157348e` |
+| `parts/relay/files/infra/functions/collab-relay/handler.mjs` | `app/functions/collab/collabRelay.js` | `157348e` |
+| `parts/relay/files/infra/functions/collab-relay/relay.mjs` | `app/functions/collab/collabRelay.js` | `157348e` |
+| `parts/relay/files/test/kit/collab-relay-dynamodb.test.mjs` | `app/system-tests/collabRelay.system.test.js` | `157348e` |
+| `parts/relay/files/test/kit/collab-relay.test.mjs` | `app/unit-tests/functions/collabRelay.test.js` | `157348e` |
+
+### Ideas and text taken after the comparison
+
+| Part or skill here | Source repository | Path there | Last commit there |
+|---|---|---|---|
+| skills `security-alerts`, `tool-versions` | `diya-repositoryminus1` | `.claude/skills/FRESHNESS.md` | `8f6f0b8` |
+| skill `wave-set` | `diya-repositoryminus1` | `wave-set/SKILL.md` | `8f6f0b8` |
+| part `behaviour` | `diya-submit` | `playwright.config.js`, `behaviour-tests/helpers/behaviour-helpers.js`, `scripts/browser-test-shard.mjs`, `.claude/skills/behaviour-tests/SKILL.md` | `157348e` |
+| part `behaviour` | `diya-www` | `playwright.config.js` | `5860861` |
+| skills `collab-loop`, `new-cloud-session` | `diya-repositoryminus1` | `collab-loop/SKILL.md`, `new-cloud-session/SKILL.md` | `ed27964`, `ee5d795` |
+| part `secrets` | `diya-submit` | `secrets-rotation.toml`, `rotation-check.yml`, the skills `key-rotation`, `secret-scan` and `exposure-check` | `157348e` |
+| part `github-settings` | `diya-submit` | `infra/github/github.toml`, `infra/github/github-sync.js`, `.github/workflows/keepalive.yml` | `b9967e6`, `157348e` |
+| part `security-checks` | `diya-submit` | `scripts/check-action-pins.mjs`, `eslint.security.config.js`, `SECURITY.md`, `.github/workflows/codeql.yml` | `157348e`, `2894b74` |
+
+## mechanical-librarian
+
+mechanical-librarian is a work of Polycode Limited, under MPL-2.0 there. Its owner, Polycode Limited, gives the relay
+files, the other files and the ideas in these tables here under MIT.
+
+### Files
+
+| File here | Path there | Last commit there |
+|---|---|---|
+| `kit/.editorconfig` | `.editorconfig` | `2d8a033` |
+| `kit/.nvmrc` | `.nvmrc` | `2d8a033` |
+| `kit/npmrc` | `.npmrc` | `5d80d27` |
+| `parts/aws/files/AWS_ACCOUNT.md` | `AWS_ACCOUNT.md` | `dbd8f10` |
+| `parts/aws/files/cdk.json` | `cdk.json` | `2d8a033` |
+| `parts/aws/files/infra/bin/app.mjs` | `infra/bin/app.mjs` | `dbd8f10` |
+| `parts/aws/files/infra/iam/cloud-worker.json` | `infra/iam-trust-policies/cloud-worker-permissions.json` | `5e24027` |
+| `parts/aws/files/infra/iam/deploy.json` | `infra/iam-trust-policies/gitlab-deploy-assume-cdk-roles.json` | `dbd8f10` |
+| `parts/aws/files/infra/iam/trust-main.json` | `infra/iam-trust-policies/cloud-worker-trust.json` | `2d8a033` |
+| `parts/relay/files/infra/functions/collab-relay/handler.mjs` | `infra/functions/collab-relay/handler.mjs` | `f16c42e` |
+| `parts/relay/files/infra/functions/collab-relay/relay.mjs` | `infra/functions/collab-relay/relay.mjs` | `2decad9` |
+| `parts/relay/files/infra/functions/collab-relay/repository.mjs` | `infra/functions/collab-relay/repository.mjs` | `bf10ab4` |
+| `parts/relay/files/infra/functions/collab-relay/ssh-signature.mjs` | `infra/functions/collab-relay/ssh-signature.mjs` | `9f41d45` |
+| `parts/relay/files/infra/stacks/collab-relay.mjs` | `infra/lib/collab-relay-stack.mjs` | `1c241a7` |
+| `parts/relay/files/test/kit/collab-relay-dynamodb.test.mjs` | `test/unit/collab-relay-dynamodb.test.mjs` | `80ff7ca` |
+| `parts/relay/files/test/kit/collab-relay-ssh-signature.test.mjs` | `test/unit/collab-relay-ssh-signature.test.mjs` | `9f41d45` |
+| `parts/relay/files/test/kit/collab-relay-stack.test.mjs` | `test/infra/collab-relay-stack.test.mjs` | `dbd8f10` |
+| `parts/relay/files/test/kit/collab-relay.test.mjs` | `test/unit/collab-relay.test.mjs` | `bf10ab4` |
+| `parts/relay/files/test/kit/ssh-signature-test-keys.mjs` | `test/helpers/ssh-signature-test-keys.mjs` | `9f41d45` |
+
+### Ideas and text taken after the comparison
+
+| Part or skill here | Source repository | Path there | Last commit there |
+|---|---|---|---|
+| skills `wave-set`, `do-next` | `mechanical-librarian` | `wave-set/SKILL.md`, `do-next/SKILL.md` | `dbd8f10` |
+| skill `wave-set` | `mechanical-librarian` | `collab-loop/SKILL.md` | `0c8bc2a` |
+| skill `collab-loop` | `mechanical-librarian` | `collab-loop/SKILL.md` | `0c8bc2a` |
+| `kit/.githooks/pre-push` | `mechanical-librarian` | `.githooks/pre-push` | `567f59b` |

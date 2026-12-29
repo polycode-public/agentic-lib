@@ -1,0 +1,110 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (C) 2026 Polycode Limited -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Send us a message</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --page: #ffffff;
+        --text: #1a1a1a;
+        --edge: #595959;
+        --action: #00522a;
+        --action-text: #ffffff;
+        --error: #a30000;
+        --focus: #8a5a00;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page: #121212;
+          --text: #ededed;
+          --edge: #a6a6a6;
+          --action: #8fd9a8;
+          --action-text: #0b1f12;
+          --error: #ff9d9d;
+          --focus: #ffd166;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--page);
+        color: var(--text);
+        font: 1.125rem/1.5 system-ui, sans-serif;
+        overflow-wrap: anywhere;
+      }
+      main,
+      footer {
+        max-width: 36rem;
+        margin: 0 auto;
+        padding: 1.5rem 1rem;
+      }
+      a {
+        color: var(--action);
+      }
+      label {
+        display: block;
+        margin: 1rem 0 0.25rem;
+        font-weight: 600;
+      }
+      input,
+      textarea,
+      button {
+        font: inherit;
+      }
+      input,
+      textarea {
+        width: 100%;
+        padding: 0.5rem;
+        border: 2px solid var(--edge);
+        border-radius: 4px;
+        background: var(--page);
+        color: var(--text);
+      }
+      button {
+        margin-top: 1.5rem;
+        min-height: 2.75rem;
+        padding: 0.5rem 1.5rem;
+        border: 0;
+        border-radius: 4px;
+        background: var(--action);
+        color: var(--action-text);
+        font-weight: 600;
+      }
+      :focus-visible {
+        outline: 3px solid var(--focus);
+        outline-offset: 2px;
+      }
+      .done,
+      .error {
+        padding: 0.5rem 0.75rem;
+        border-left: 6px solid var(--action);
+      }
+      .error {
+        border-color: var(--error);
+        color: var(--error);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Send us a message</h1>
+      <!--notice-->
+      <p>Tell us your name and what you need. Both fields are necessary.</p>
+      <form method="post">
+        <label for="name">Your name</label>
+        <input id="name" name="name" type="text" autocomplete="name" maxlength="100" required />
+        <label for="message">Your message</label>
+        <textarea id="message" name="message" rows="5" maxlength="2000" required></textarea>
+        <button type="submit">Send message</button>
+      </form>
+    </main>
+    <!--footer-->
+  </body>
+</html>

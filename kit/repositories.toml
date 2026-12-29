@@ -1,0 +1,45 @@
+# The facts of this repository, and the repositories that it supervises. The file is yours: the kit laid it once.
+#
+# Each table holds string values, one on a line, and a comment is a line of its own. [supervisor] is this repository, and
+# its values fill the files of the kit. After a change to one, run
+# `npx -y github:polycode-public/agentic-lib#v9.0.0 update`. A repository that stands alone has this table only.
+
+[supervisor]
+# The name of this folder. `github` is the owner and the name on GitHub.
+folder = "{{folder}}"
+github = "{{github}}"
+# "public" or "private". Set it to what GitHub says. With "public", the handover file and the operator's runbook are
+# under private/, which git ignores. With "private", they are in git. It starts as "public", because that is safe in both.
+visibility = "public"
+# What may go to main with no pull request: "docs" is Markdown, `.claude/**`, `measures/**` and the launcher, and "all" is
+# every file. The board goes there directly in both. So a rule of GitHub that asks for a pull request on main must let you
+# pass it, and a rule that asks for a branch that is up to date must be off.
+direct_to_main = "docs"
+# The command that proves a change. The pre-push hook runs it. Put the command of your own tests here, such as "npm test".
+check = "npm run test:kit"
+# The workflow that puts main live, and what it serves. Without them the board shows nothing as live. The commits of the
+# board are on main too: give the push trigger of that workflow `paths-ignore: ["**.md", ".claude/**", "measures/**"]`, or
+# each of them starts a deploy.
+# deploy = "deploy.yml"
+# site = "www.example.com"
+
+# Where bin/worktree-add puts the worktrees of this repository, as a path from this folder. Without the key it is
+# "../worktrees-" and the name of the folder.
+# worktrees = ".claude/worktrees"
+
+# A repository beside this one. The name in brackets is its short name, small letters alone: `bin/in app npm test`.
+#
+# [app]
+# folder = "app"
+# github = "owner/app"
+# visibility = "private"
+# direct_to_main = "docs"
+# check = "npm test"
+#
+# These keys can be in each table:
+#   deploy, site      the workflow that puts main live, and the address that it serves
+#   core = "yes"      `./ccode --core` adds the repository
+#   archived = "yes"  GitHub holds it read-only, and the measures leave it out
+#   workers           the start of the names of its cloud work repositories, for the part cloud-workers
+#   worker_setup      the paths that a cloud worker reads once: a change to one means that it needs a new setup
+#   own_merge_gate = "yes"  the repository has a merge gate that a cloud session cannot run

@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+#
+# Runs bin/security-checks on each pull request: the workflows, the security rules of ESLint, npm audit, the licences
+# and the personal data that the pull request adds. The skill security-checks says how to read a finding.
+
+name: security-checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      # For a licence that the lock file does not hold. No script of a package runs.
+      - name: Install what the lock file has
+        if: hashFiles('package-lock.json') != ''
+        run: npm ci --ignore-scripts
+      - name: Get ESLint and its security rules
+        run: bin/security-checks tools
+      # The checkout of a pull request is its merge: the first parent is the base branch.
+      - name: Run the checks
+        env:
+          SECURITY_CHECKS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: bin/security-checks

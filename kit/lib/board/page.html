@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (C) 2026 Polycode Limited -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '%HASH%'; style-src 'unsafe-inline'; img-src data:; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>Factory board</title>
+<style>%STYLE%</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the screen</a>
+<header>
+<h1>Factory board</h1>
+<nav aria-label="Screens" id="nav"></nav>
+<p id="read"></p>
+<button type="button" id="theme"></button>
+</header>
+<div id="alert" role="status"></div>
+<main id="main" tabindex="-1"><p>The page needs JavaScript to read the state.</p></main>
+<dialog id="send" aria-labelledby="send-title"></dialog>
+<p id="said" role="status" class="hidden"></p>
+<script type="application/json" id="copy">%COPY%</script>
+<script type="module">%SCRIPT%</script>
+</body>
+</html>

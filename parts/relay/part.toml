@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+#
+# The keys relay_stack, relay_namespace and relay_key of [supervisor] are optional: lib/relay/names.mjs gives each one a
+# default from the name of the folder.
+#
+# The commands relay-* are in new-cloud-session.sh of the part cloud-workers. That program sources lib/relay/commands.sh, which
+# is here, so each part has its own half and no line is in both.
+
+summary = "A signed, encrypted channel that wakes the coordinator at the moment a cloud worker reports."
+suits = [
+  "cloud workers whose results must land in seconds and not at the next poll",
+  "an example of a stack with a WebSocket API, a table and a function on a schedule",
+]
+proof = "A worker sends its line, and a listener on the coordinator's machine prints it within seconds."
+requires = ["aws", "cloud-workers"]
+
+[needs]
+accounts = ["the AWS account of the part aws"]
+tools = ["age", "jq", "ssh-keygen", "for the tests, the npm packages @aws-sdk/client-apigatewaymanagementapi, client-dynamodb, client-lambda, lib-dynamodb and dynalite"]
+cost = "Under 1 USD a month. The function runs each 9 minutes and at each message, and the table is charged for each request."
+person = ["say yes to the first deploy of the stack"]
+
+[rename]
+"gitignore" = ".gitignore"

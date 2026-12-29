@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+
+summary = "Tests in a browser that follow a person through the pages, on the laptop, in CI and on the live site."
+suits = ["a page that a person uses", "a form or a sign-in"]
+proof = "The same journey passes against the local server and against a live address, and its screenshots show each step."
+
+once = [
+  "behaviour/settings.js",
+  "behaviour/steps/contact.js",
+  "behaviour/contact.behaviour.js",
+  "site/server.js",
+  "site/index.html",
+]
+
+[needs]
+tools = ["the Chromium of Playwright, about 500 MB", "the npm package of Playwright: npm install, then commit package-lock.json"]
+cost = "None for a month in a public repository. A private repository uses its GitHub Actions minutes."
+
+[rename]
+"gitignore" = ".gitignore"

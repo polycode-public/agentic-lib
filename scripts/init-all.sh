@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# init-all.sh — initialise every fleet repository from the agentic-lib seeds.
+# init-all.sh — lay the engine's seeds in every fleet repository; --purge resets each to them.
 # Usage: scripts/init-all.sh [--purge] repo-dir [repo-dir ...]
 set -euo pipefail
 
-PURGE=""
+COMMAND=(add engine)
 REPOS=()
 for arg in "$@"; do
   case "$arg" in
-    --purge) PURGE="--purge" ;;
+    --purge) COMMAND=(init --purge) ;;
     *) REPOS+=("$arg") ;;
   esac
 done
@@ -19,6 +19,6 @@ if [ "${#REPOS[@]}" -eq 0 ]; then
 fi
 
 for repo in "${REPOS[@]}"; do
-  echo "=== init ${repo} ${PURGE} ==="
-  npx @polycode-public/agentic-lib init ${PURGE} --target "$repo"
+  echo "=== ${COMMAND[*]}: ${repo} ==="
+  npx @polycode-public/agentic-lib "${COMMAND[@]}" --target "$repo"
 done

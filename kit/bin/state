@@ -1,0 +1,24 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Polycode Limited
+
+// Reads git, GitHub, the cloud workers, what each site serves and the board files once, into one state file.
+//
+//   bin/state                        reads everything, and prints what the file holds and what is unknown
+//   bin/state repositories           worktrees, branches, pull requests, runs and issues of each repository
+//   bin/state workers --repo <repository> [--base <branch>]
+//                                    one line for each worker: setup, task, branch, status, landed on <branch>
+//   bin/state handover               the handover file, with its branches and labels against the evidence
+//   bin/state board                  the board, the plans, the wave sets and the commands of the page: this folder and its
+//                                    git alone, with no network
+//
+//   --cached       prints the view from the last file, and reads nothing
+//   --out <file>   the state file, in place of target/state/state.json
+//
+// A view reads only its own part again, and writes it to the file beside the other parts. Each part holds the
+// time of its read. A read that failed is "UNKNOWN" with its cause, never "none", and the last good value stays
+// in the file with its own time. It writes nothing to GitHub or AWS. In a checkout it moves the remote branches
+// only, and for --base it fetches the workers' commits.
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/programs/state.mjs");

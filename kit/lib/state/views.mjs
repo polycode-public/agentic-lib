@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Polycode Limited
+
+// The text of each view. The skills read these lines, so a line keeps its form.
+
+import { ageText } from "./reading.mjs";
+
+// The lines of one reading. After a read that failed they are "UNKNOWN", and then the last good lines with their age.
+function linesOf({ at, value, unknown }, missing, print, now) {
+  if (!unknown) return print(value);
+  const first = `- UNKNOWN: ${missing} (${unknown.cause}).`;
+  return at ? [`${first} The last good read is ${ageText(at, now)}:`, ...print(value).map((line) => `  ${line}`)] : [`${first} There is no earlier read.`];
+}
+
+export function boardView({ board, plans, waveSets }, now) {
+  return [
+    ...linesOf(board, "the board was not read", ({ rows }) => [`- ${rows.length} board rows`], now),
+    ...linesOf(plans, "the plans were not read", (files) => [`- ${files.length} plans`], now),
+    ...linesOf(waveSets, "the wave sets were not read", (files) => [`- ${files.length} wave sets`], now),
+  ];
+}
+
+export function worktreeLines(worktrees) {
+  const width = Math.max(...worktrees.map(({ path }) => path.length));
+  return worktrees.map(({ path, sha, branch, locked, prunable }) => {
+    const head = sha === null ? "(bare)" : `${sha} ${branch === null ? "(detached HEAD)" : `[${branch}]`}`;
+    return `- worktree ${path.padEnd(width)}  ${head}${locked ? " locked" : ""}${prunable ? " prunable" : ""}`;
+  });
+}
+
+const branchLine = ({ name, sha, date, ahead, state }) =>
+  state === "unknown" ? `- UNKNOWN: branch ${name} was not compared with origin/main` : `- branch ${name} at ${sha} of ${date}: ${ahead} ahead of main${state === "ahead" ? "" : `, ${state}`}`;
+
+export function repositoriesView({ repositories }, now) {
+  return Object.entries(repositories).flatMap(([name, { folder, github, fetch, worktrees, branches, pulls, runs, issues }]) => [
+    `## ${name}: git -C ${name === "supervisor" ? "." : `../${folder}`}, gh -R ${github}`,
+    ...linesOf(fetch, "origin was not fetched, so the branches can be old", () => [], now),
+    ...linesOf(worktrees, "the worktrees were not read", worktreeLines, now),
+    ...linesOf(branches, "the branches were not read", (value) => value.map(branchLine), now),
+    ...linesOf(pulls, "the pull requests were not read", (value) => value.map(({ number, branch, merge }) => `- pull request #${number} ${branch}: ${merge}`), now),
+    ...linesOf(runs, "the runs were not read", (value) => value.map(({ id, workflow, branch, status, createdAt }) => `- run ${id} ${workflow} on ${branch}: ${status} since ${createdAt}`), now),
+    ...linesOf(issues, "the issues were not read", (value) => value.map(({ number, title, labels }) => `- issue #${number} ${title} [${labels.join(", ")}]`), now),
+  ]);
+}
+
+const columns = (worker, setup, task, branch, status, landed) => [worker.padEnd(8), setup.padEnd(14), task.padEnd(22), branch.padEnd(18), status.padEnd(9), landed].join(" ");
+
+// A worker's line shows the first task of its file.
+export function workerLine(name, { setup, tasks: [task] }) {
+  if (!task) return columns(name, setup.state, "-", "-", "idle", "-");
+  const status = task.tip ? task.status : `${task.status}(${task.ageMinutes}m)`;
+  return columns(name, setup.state, task.task, task.tip ?? "-", status, task.landed?.answer ?? "-");
+}
+
+export function workersView({ workers }, pool, now) {
+  const notes = [];
+  const lines = pool.map((name) => {
+    const { at, value, unknown } = workers[name] ?? { at: null, unknown: { cause: "the state file does not have it" } };
+    if (!unknown) {
+      if (value.setup.cause) notes.push(`UNKNOWN: the setup of ${name} (${value.setup.cause})`);
+      return workerLine(name, value);
+    }
+    notes.push(`UNKNOWN: ${name} was not read (${unknown.cause}). ${at ? `The last good read is ${ageText(at, now)}: ${workerLine(name, value)}` : "There is no earlier read."}`);
+    return columns(name, "unknown", "unknown", "unknown", "unknown", "?");
+  });
+  return [columns("worker", "setup", "task", "branch", "status", "landed"), ...lines, ...notes];
+}
+
+const localTime = (iso) => {
+  const time = new Date(iso);
+  const two = (number) => String(number).padStart(2, "0");
+  return `${time.getFullYear()}-${two(time.getMonth() + 1)}-${two(time.getDate())} ${two(time.getHours())}:${two(time.getMinutes())}`;
+};
+
+export function handoverView({ handover, board, repositories }, now) {
+  const heading = ["## Session handover check", ""];
+  const print = (value) => {
+    if (value.state === "absent") return [`Nothing to hand over: there is no file at ${value.file}.`];
+    if (value.state === "empty") return [`Nothing to hand over: ${value.file} is empty or has headings alone.`];
+    const { path, file, modifiedAt, written, newerOnOrigin, sections, branches, notRead, labels } = value;
+    const unread = [...notRead.branches, ...notRead.merged.map((name) => `${name}(merged)`)];
+    const coolDown = board.value?.coolDown;
+    return [
+      `- File: ${file}`,
+      `- Last modified: ${localTime(modifiedAt)} (local time). ${written ?? "No Written line."}`,
+      ...linesOf(repositories.supervisor.fetch, `origin was not fetched, so it can have a newer ${path}`, () => [], now),
+      ...(newerOnOrigin ? [`- The origin of this repository has a newer handover file: pull it before reading (git -C ${file.slice(0, -path.length - 1)} pull --ff-only).`] : []),
+      "- Sections with entries:",
+      ...sections.map(({ name, entries }) => `  - ${name}: ${entries}`),
+      `- Cool-down: ${coolDown ?? (board.unknown ? "unknown, because NEXT.md was not read" : "off (no marker in NEXT.md)")}${coolDown ? "" : "."}`,
+      ...(branches.length && unread.length ? [`- UNKNOWN: not read, so a branch below can be there and read as gone: ${unread.join(" ")}`] : []),
+      ...(branches.length ? ["- Branches named in the file:"] : []),
+      ...branches.map(({ name, where, mergedIn }) => {
+        const places = where.map(({ repository, onOrigin }) => `${repository} ${onOrigin ? "origin" : "local only"}`).join(", ") || "gone";
+        return `  - ${name}: ${places}${mergedIn.map(({ repository }) => `; PR merged in ${repository}`).join("")}`;
+      }),
+      `- Board labels still open on NEXT.md: ${labels.open.join(" ") || "none"}`,
+      `- Board labels named in the file and no longer on NEXT.md: ${labels.closed.join(" ") || "none"}`,
+    ];
+  };
+  return [...heading, ...linesOf(handover, "the handover file was not checked", print, now)];
+}
