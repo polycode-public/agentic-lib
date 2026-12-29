@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+
+summary = "Pages that people with disabilities can use: checks to WCAG 2.2 AA on each pull request, the checks that only a person can do, and a statement of both."
+suits = ["a page that a person uses", "a service for the public or for a public body", "a form or a sign-in"]
+proof = "A page with one seeded fault of each kind fails with the element and what a person loses, and the example page passes."
+requires = ["behaviour"]
+
+once = ["behaviour/accessibility/settings.js", "behaviour/accessibility/by-hand.js"]
+
+[needs]
+tools = ["the Chromium of Playwright, which the part behaviour also needs", "the npm package @axe-core/playwright: npm install, then commit package-lock.json"]
+cost = "None for a month in a public repository. A private repository uses its GitHub Actions minutes, a few seconds for each page."
+person = [
+  "do the checks of behaviour/accessibility/by-hand.js, and write each result there",
+  "give the contact for a problem in behaviour/accessibility/settings.js",
+]

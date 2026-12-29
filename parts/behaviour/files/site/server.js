@@ -3,12 +3,16 @@
 
 // The example site: one page with one form. It has no dependency. It keeps no message. Replace it.
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 
 const LIMIT = 10000;
-const page = readFileSync(fileURLToPath(new URL("index.html", import.meta.url)), "utf8");
+const file = (name) => fileURLToPath(new URL(name, import.meta.url));
+// The part accessibility writes this page. The first page links to it when it is there.
+const statement = file("accessibility.html");
+const link = '<footer><a href="/accessibility.html">Accessibility statement</a></footer>';
+const page = readFileSync(file("index.html"), "utf8").replace("<!--footer-->", () => (existsSync(statement) ? link : ""));
 
 const escape = (text) => text.replace(/[&<>"']/g, (mark) => `&#${mark.charCodeAt(0)};`);
 
@@ -29,7 +33,9 @@ function answer(body) {
 }
 
 const server = createServer((request, response) => {
-  if (new URL(request.url, "http://localhost").pathname !== "/") {
+  const { pathname } = new URL(request.url, "http://localhost");
+  if (pathname === "/accessibility.html" && existsSync(statement)) return reply(response, 200, readFileSync(statement, "utf8"));
+  if (pathname !== "/") {
     return reply(response, 404, withNotice('<p class="error" role="alert">There is no page at this address.</p>'));
   }
   if (request.method !== "POST") return reply(response, 200, page);

@@ -7,6 +7,18 @@
 
 A part is one capability that a repository adds with `agentic-lib add <part>` and takes away with `agentic-lib remove <part>`.
 
+## accessibility
+
+Pages that people with disabilities can use: checks to WCAG 2.2 AA on each pull request, the checks that only a person can do, and a statement of both.
+
+- **Suits an intent with:** a page that a person uses; a service for the public or for a public body; a form or a sign-in.
+- **Adds the parts:** `behaviour`.
+- **Skills:** `/accessibility`.
+- **Tools:** the Chromium of Playwright, which the part behaviour also needs; the npm package @axe-core/playwright: npm install, then commit package-lock.json.
+- **Cost:** None for a month in a public repository. A private repository uses its GitHub Actions minutes, a few seconds for each page.
+- **Steps of a person:** do the checks of behaviour/accessibility/by-hand.js, and write each result there; give the contact for a problem in behaviour/accessibility/settings.js.
+- **Proof:** A page with one seeded fault of each kind fails with the element and what a person loses, and the example page passes.
+
 ## aws
 
 Stacks on AWS in JavaScript CDK, deployed from main with no key, and proved to answer.
