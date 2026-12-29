@@ -25,6 +25,7 @@ function show(target, plan) {
   if (changes.length === 0) console.log("\nNo difference to write.");
   print(`${changes.length} to change`, changes);
   print("Waits", plan.waiting);
+  print("Can cost money in a private repository, so not written. `pay_in_a_private_repository` in the file allows them", plan.paid);
   print("Not offered to this repository", plan.notOffered);
   print("On GitHub and not in the file, left as it is", plan.kept);
   print("Secrets and variables that the workflows use and GitHub does not have", plan.missing);

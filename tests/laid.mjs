@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -53,6 +53,9 @@ function layAndTest(parts) {
       "The kit",
     );
     run("npm", "run", "test:kit");
+    // What the workflows of the parts run on the first pull request of a new repository.
+    if (existsSync(join(target, "bin/secrets"))) run("bin/secrets", "check");
+    if (existsSync(join(target, "bin/security-checks"))) run("bin/security-checks", "workflows");
   } finally {
     rmSync(target, { recursive: true, force: true });
   }

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { configFaults, ignoreFaults } from "../files/lib/secrets/allowed.mjs";
-import { namesIn } from "../files/lib/secrets/workflows.mjs";
+import { namesIn, optionalIn } from "../files/lib/secrets/workflows.mjs";
 import { newWorld, table } from "./world.mjs";
 
 const names = (text) => [...namesIn(text).names].sort();
@@ -42,6 +42,38 @@ test("check names what is in the register and what is in the workflows, and only
   assert.doesNotMatch(out, /DEPLOY_TOKEN|app\/key/);
   world.write("secrets.toml", table("DEPLOY_TOKEN") + table("LOST"));
   assert.equal(world.secrets("check").status, 0);
+});
+
+test("a secret that a workflow can do without is a note, until another workflow needs it", (t) => {
+  const called = [
+    "on:",
+    "  workflow_call:",
+    "    inputs:",
+    "      address:",
+    "        required: false",
+    "    secrets:",
+    "      USER_NAME:",
+    "        required: false",
+    "      USER_PASSWORD:",
+    "        description: 'The password'",
+    "        required: false",
+    "      KEY:",
+    "        required: true",
+    "jobs:",
+    "  x:",
+    "    a: ${{ secrets.USER_NAME }} ${{ secrets.USER_PASSWORD }}",
+    "",
+  ].join("\n");
+  assert.deepEqual([...optionalIn(called)], ["USER_NAME", "USER_PASSWORD"]);
+  const world = newWorld(t);
+  world.write(".github/workflows/behaviour.yml", called);
+  const first = world.secrets("check");
+  assert.equal(first.status, 0, first.out);
+  assert.match(first.out, /^note: USER_PASSWORD: \.github\/workflows\/behaviour\.yml can use it/m);
+  world.write(".github/workflows/deploy.yml", "a: ${{ secrets.USER_PASSWORD }}\n");
+  const second = world.secrets("check");
+  assert.equal(second.status, 1);
+  assert.match(second.out, /^USER_PASSWORD: .*and it is not in secrets\.toml$/m);
 });
 
 test("a finding that the scan lets pass needs a reason", (t) => {
