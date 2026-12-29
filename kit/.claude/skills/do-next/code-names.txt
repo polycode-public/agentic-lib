@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+#
+# Code names of the wave sets and the /do-next batches, one name a set in every repository. Theme: British rivers, A to Z.
+avon
+brent
+clyde
+derwent
+exe
+forth
+gade
+humber
+itchen
+jed
+kennet
+lune
+mersey
+nene
+ouse
+parrett
+quoich
+ribble
+severn
+tamar
+usk
+vyrnwy
+wye
+yare
