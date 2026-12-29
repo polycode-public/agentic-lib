@@ -5,7 +5,7 @@
 // live relay.
 
 import assert from "node:assert/strict";
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -327,6 +327,16 @@ function sandbox(url) {
   cleanups.push(() => relay("stop"));
   return { root, env, paths: pathsOf(root), relay };
 }
+
+test("a process that ended, and whose parent has not asked for its result, does not run", async () => {
+  // The shell starts a child, prints its id and becomes a program that never asks for the child's result.
+  const parent = spawn("sh", ["-c", "sleep 0.2 & echo $!; exec sleep 20"], { stdio: ["ignore", "pipe", "ignore"] });
+  cleanups.push(() => parent.kill());
+  const pid = Number(await new Promise((resolve) => parent.stdout.once("data", resolve)));
+  assert.match(startOf(parent.pid), /^\w{3} \w{3} +\d+ [\d:]{8} \d{4}$/);
+  await until(() => spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim().startsWith("Z"), "the end of the child");
+  assert.equal(startOf(pid), null);
+});
 
 test("start, status, run and stop act on the one process that the lock names", async () => {
   const connections = [];

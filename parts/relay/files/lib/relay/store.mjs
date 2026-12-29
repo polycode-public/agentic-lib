@@ -94,11 +94,14 @@ export function markRead(paths, name) {
   appendFileSync(paths.read, `${name}\n`);
 }
 
-// The time at which a process started, or null when no process has that id. With the id it names one process,
-// because the system gives an id again after its process ends.
+// The time at which a process started, or null when no process with that id runs. With the id it names one process,
+// because the system gives an id again after its process ends. A process that ended stays in the list with the state Z
+// until its parent asks for its result, which can take seconds in a container.
 export function startOf(pid) {
   try {
-    return execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C", TZ: "UTC" } }).trim() || null;
+    const line = execFileSync("ps", ["-o", "stat=", "-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C", TZ: "UTC" } }).trim();
+    const [state, ...start] = line.split(/\s+/);
+    return state && !state.startsWith("Z") ? start.join(" ") : null;
   } catch {
     return null;
   }
