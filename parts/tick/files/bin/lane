@@ -1,0 +1,25 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Polycode Limited
+
+// The lanes of a wave set in the cloud. The skill `tick` says when to run each one.
+//
+//   bin/lane state                     each cloud set: its approval, its lanes, its pull request, and what comes next
+//   bin/lane start <set> <task>        commits the task file, whose push starts a worker
+//   bin/lane claim                     a worker takes a task file: its folder, its branch and the task message
+//   bin/lane land <set> <repository> --why "<task>: <what and why>" ...
+//                                      one commit for each lane on the set's branch, and one push
+//   bin/lane open <set> <repository>   the pull request of the set
+//   bin/lane wait <set> <repository> [--minutes <n>]
+//                                      reads the gates until none of them says wait. It needs no lock
+//   bin/lane merge <set> <repository>  reads each gate again, and merges when all pass
+//
+//   --model <id>      the model of this session, for the trailers (start, claim and land need it)
+//   --holder <name>   the holder of the lock, in place of the session's own id
+//
+// It ends with 0 when it did it or when it was done before, with 3 when the answer is no, and with 1 when a read or a
+// push failed. After a 3 of wait or merge the first word is the answer: wait, stop or question. start, land, open and
+// merge need the lock of the tick.
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/programs/lane.mjs");

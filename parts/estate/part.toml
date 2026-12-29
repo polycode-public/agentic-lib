@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+
+summary = "Keep the checkouts of several repositories current, and make a skill that says how to start work in each."
+suits = [
+  "one board for several repositories",
+  "more than one repository that work must keep current",
+]
+proof = "`/repo-sync` gives a line for each table of repositories.toml."
+
+[needs]
+tools = ["git, with access to each repository"]
+cost = "None."
+person = ["write the table of each repository in repositories.toml, and one sentence on what it is"]

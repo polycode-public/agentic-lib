@@ -1,0 +1,22 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Polycode Limited
+
+// The lock of a tick, and the commands that a tick reads. The skill `tick` says when to run each one.
+//
+//   bin/tick lock [--minutes <n>]    takes the lock for 20 minutes, or renews the lock that this session has
+//   bin/tick unlock                  gives it back
+//   bin/tick commands                one line of JSON for each open command, with its verdict
+//   bin/tick result <id> started|done|not-done|question|refused [--text "<one line>"]
+//                                    records what this tick did with one command
+//
+// In the cloud, lock first proves the guard of the pushes, and ends with 1 when it does not answer as it must.
+//
+//   --holder <name>   the holder, in place of the session's own id
+//
+// It ends with 0 when it did it, with 3 when the answer is no (another holder has the lock, or the record says that
+// the command ran), and with 1 when a read or a push failed. After 3 or 1 a tick changes nothing more. The lock and
+// the records are on the branch `tick`. No push here is forced, and no file of the checkout changes.
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/programs/tick.mjs");

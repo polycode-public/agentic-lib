@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+#
+# Code names of the cloud workers of a repository that has no list worker-<repository>.txt. Theme: stones and minerals.
+agate
+amber
+basalt
+beryl
+flint
+garnet
+gneiss
+granite
+jade
+jasper
+marble
+mica
+obsidian
+onyx
+opal
+pumice
+quartz
+ruby
+sandstone
+shale
+slate
+topaz
+tuff
+zircon

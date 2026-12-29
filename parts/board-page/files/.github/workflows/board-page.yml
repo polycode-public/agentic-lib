@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+
+# Deploys the board page to the private Pages site. The branch board-page holds the last whole copy, which
+# bin/publish-board writes and then starts this workflow. A push to main reads the board, the plans, the wave
+# sets, the commands and the measures again and keeps the other parts of that copy, because this repository's token reads no other one.
+# The skill board-page says how to turn the site on.
+
+name: board-page
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'NEXT.md'
+      - 'PLAN_*.md'
+      - 'WAVE_SET_*.md'
+      - 'commands/**'
+      - 'measures/**'
+      - '.agentic-lib/allowed.json'
+      - '.claude/skills/new-cloud-session/pool-*.txt'
+      - 'lib/board/**'
+      - 'lib/measure/findings.mjs'
+      - 'lib/state/**'
+      - 'bin/board'
+      - 'bin/state'
+      - '.github/workflows/board-page.yml'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: board-page
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # The variable is set when the Pages site exists and is private.
+    if: vars.BOARD_PAGE == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Stop when the site is not private
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .public)" = false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: board-page
+          path: site
+          persist-credentials: false
+      - run: rm -rf site/.git
+      - if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: factory
+          persist-credentials: false
+      - if: github.event_name == 'push'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+      - if: github.event_name == 'push'
+        name: Fetch the records of the tick
+        # The glob is there because git fails on the name of a branch that does not exist yet, and main because a fetch
+        # with --depth fails when nothing matches.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: git -C factory -c credential.helper= -c credential.helper='!gh auth git-credential' fetch -q --depth=1 origin '+refs/heads/main:refs/remotes/origin/main' '+refs/heads/tick*:refs/remotes/origin/tick*'
+      - if: github.event_name == 'push'
+        name: Renew the board on the last copy
+        run: |
+          mkdir -p factory/target/state
+          cp site/state.json factory/target/state/state.json
+          factory/bin/board --board-only --out "$PWD/site"
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

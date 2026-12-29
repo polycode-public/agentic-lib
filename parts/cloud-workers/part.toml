@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+
+summary = "Claude Code cloud sessions build the tasks of the board, each on a private copy of the repository."
+suits = [
+  "many tasks at the same time",
+  "work that goes on while the laptop sleeps",
+  "tests that are too heavy for one computer",
+]
+proof = "A worker replies `ready: <codename>`, and its branch claude/<codename>-<task> lands."
+
+# The repository chooses its own code names.
+once = [".claude/skills/new-cloud-session/names/worker-any.txt"]
+
+[needs]
+accounts = [
+  "claude.ai with Claude Code cloud sessions",
+  "a GitHub organisation or user that can hold private repositories",
+]
+tools = ["gh, git, jq and the claude CLI"]
+cost = "None for a month on its own. The sessions count in the usage of the Claude plan."
+person = [
+  "make the cloud environment on claude.ai/code one time",
+  "give the Claude GitHub App access to each work repository",
+  "start each session in a terminal or from a link",
+]

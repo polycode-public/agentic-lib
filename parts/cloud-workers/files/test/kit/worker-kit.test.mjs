@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Polycode Limited
+
+// The commands of new-cloud-session.sh in an estate of its own: a repository `app` with workers beside a supervisor. A folder
+// of bare repositories stands in the place of GitHub, and a program answers for `gh`.
+
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { after, test } from "node:test";
+import { HERE } from "../../lib/repositories.mjs";
+
+const SKILL = ".claude/skills/new-cloud-session";
+const work = mkdtempSync(join(tmpdir(), "worker-kit-"));
+after(() => rmSync(work, { recursive: true, force: true }));
+
+const factory = join(work, "factory");
+const app = join(work, "app");
+const bare = join(work, "org/app-cloud-anvil.git");
+const pool = join(factory, SKILL, "pool-app.txt");
+mkdirSync(join(work, "programs"));
+// It says that each repository is there, and creates none.
+writeFileSync(join(work, "programs/gh"), '#!/bin/sh\ncase "$*" in *actions/permissions*--jq*) echo false ;; *contents*) echo "HTTP 404" >&2; exit 1 ;; "api repos/"*) [ -d "$HUB/${2#repos/}.git" ] ;; esac\n');
+chmodSync(join(work, "programs/gh"), 0o755);
+writeFileSync(join(work, "task.md"), "task: ab1\n");
+
+const person = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
+const env = { ...process.env, ...person, HOME: work, HUB: work, PATH: `${join(work, "programs")}${delimiter}${process.env.PATH}`, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.${work}/.insteadOf`, GIT_CONFIG_VALUE_0: "git@github.com:" };
+const git = (folder, ...args) => execFileSync("git", ["-C", folder, ...args], { encoding: "utf8", env, stdio: ["ignore", "pipe", "ignore"] }).trim();
+function script(...args) {
+  const { status, stdout, stderr } = spawnSync("bash", [join(factory, SKILL, "new-cloud-session.sh"), ...args], { encoding: "utf8", env, cwd: work });
+  return { status, stdout, text: `${stdout}${stderr}` };
+}
+function works(...args) {
+  const { status, stdout, text } = script(...args);
+  assert.equal(status, 0, text);
+  return stdout;
+}
+
+for (const part of [`${SKILL}/new-cloud-session.sh`, `${SKILL}/names`, "lib/pools.sh", "worker"]) cpSync(join(HERE, part), join(factory, part), { recursive: true });
+writeFileSync(join(factory, "repositories.toml"), '[supervisor]\nfolder = "factory"\ngithub = "org/factory"\n\n[app]\nfolder = "app"\ngithub = "org/app"\nworkers = "app-cloud"\nworker_setup = "CLAUDE.md"\n\n[site]\nfolder = "site"\ngithub = "org/site"\nworkers = "site-cloud"\nworker_setup = "CLAUDE.md"\n');
+writeFileSync(pool, "# The pool\nanvil\n");
+mkdirSync(bare, { recursive: true });
+mkdirSync(app);
+writeFileSync(join(app, "README.md"), "app\n");
+git(bare, "init", "-q", "--bare", "-b", "main");
+for (const folder of [factory, app]) {
+  git(folder, "init", "-q", "-b", "main");
+  git(folder, "add", "-A");
+  git(folder, "commit", "-q", "-m", "The first");
+}
+git(app, "remote", "add", "origin", "git@github.com:org/app.git");
+git(app, "update-ref", "refs/remotes/origin/main", "HEAD");
+
+test("the kit is one commit, a second push of it changes nothing, and a task stays beside it", () => {
+  assert.match(works("--repo", "app", "kit", "anvil"), /^kit: \w+ on the collab branch/m);
+  assert.match(works("--repo", "app", "kit", "anvil"), /^kit: current/m);
+  works("--repo", "app", "post", "anvil", join(work, "task.md"));
+  assert.match(works("--repo", "app", "kit", "anvil"), /^kit: current/m);
+  const files = git(bare, "ls-tree", "-r", "--name-only", "collab").split("\n");
+  assert.deepEqual(files, [".collab/anvil.md", ...readdirSync(join(factory, "worker")).sort().map((file) => `.collab/worker/${file}`)]);
+  assert.equal(git(bare, "show", "collab:.collab/worker/WORKER.md"), readFileSync(join(factory, "worker/WORKER.md"), "utf8").trim());
+  assert.equal(git(bare, "rev-list", "--count", "collab"), "2");
+});
+
+test("a command with no repository, or with one that has no workers, is refused", () => {
+  for (const args of [["--dry-run"], ["--repo", "supervisor", "--dry-run"]]) assert.match(script(...args).text, /--repo is needed/);
+});
+
+test("a pool with no file takes its first name from the list for any repository, and no name of another pool", () => {
+  const [first, second] = readFileSync(join(factory, SKILL, "names/worker-any.txt"), "utf8").split("\n").filter((line) => line && !line.startsWith("#"));
+  mkdirSync(join(work, "site"));
+  git(join(work, "site"), "init", "-q", "-b", "main");
+  git(join(work, "site"), "commit", "-q", "--allow-empty", "-m", "one");
+  git(join(work, "site"), "remote", "add", "origin", "git@github.com:org/site.git");
+  git(join(work, "site"), "update-ref", "refs/remotes/origin/main", "HEAD");
+  const next = () => works("--repo", "site", "--dry-run").match(/the next code name is (\w+)/)[1];
+  assert.equal(next(), first);
+  appendFileSync(pool, `${first}\n`);
+  assert.equal(next(), second);
+  assert.equal(existsSync(join(factory, SKILL, "pool-site.txt")), false, "a dry run writes no pool");
+});
+
+test("without the parts relay and aws, their commands name the part, and nothing else speaks of the relay", () => {
+  assert.match(script("relay-url").text, /the part relay gives it/);
+  assert.match(script("relay-key").text, /the part relay gives it/);
+  assert.match(script("--repo", "app", "creds", "anvil").text, /the part aws gives it/);
+  assert.doesNotMatch(script("--repo", "app", "kit", "anvil").text, /relay/);
+});
+
+test("a worker starts in the environment that the command keeps", () => {
+  assert.equal(script("environment", "x").status, 2);
+  works("environment", "env_abc123");
+  const words = execFileSync("bash", ["-c", `. "${factory}/lib/pools.sh"; worker_launch app anvil some-model low; printf '%s\\n' "\${WORKER_LAUNCH[@]}"`], { encoding: "utf8", env }).trim().split("\n");
+  assert.deepEqual(words.slice(0, 9), ["claude", "--model", "some-model", "--effort", "low", "--permission-mode", "auto", "--settings", JSON.stringify({ remote: { defaultEnvironmentId: "env_abc123" } })]);
+  assert.deepEqual(words.slice(9, 12), ["--name", "app anvil", "--cloud"]);
+  for (const name of ["start-workers.sh", "new-cloud-session.sh"]) assert.match(readFileSync(join(HERE, SKILL, name), "utf8"), /^ *worker_launch .*$[^]*"\$\{WORKER_LAUNCH\[@\]\}"/m, name);
+});
+
+test("a name of workers that a worker cannot know is refused", () => {
+  const file = join(factory, "repositories.toml");
+  const before = readFileSync(file, "utf8");
+  writeFileSync(file, before.replace('"app-cloud"', '"app-workers"'));
+  assert.match(script("--repo", "app", "kit", "anvil").text, /ends with -cloud/);
+  writeFileSync(file, before);
+});

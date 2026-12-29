@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+
+summary = "The board as a page on a private GitHub Pages site, renewed by each push to main."
+suits = [
+  "a team that reads the board",
+  "a board that a phone shows",
+]
+proof = "The site shows the board to a person who is signed in, and a browser that is signed out gets the sign-in page of GitHub."
+
+[needs]
+accounts = ["GitHub Enterprise Cloud, because only its organisations can make a Pages site private"]
+tools = ["gh, signed in with write access to the repository"]
+cost = "None for a month on its own. Each renewal uses about one minute of GitHub Actions."
+person = [
+  "say yes to GitHub Pages, and set the variable BOARD_PAGE",
+  "look at the site one time from a browser that is signed out",
+]

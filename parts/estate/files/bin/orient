@@ -1,0 +1,11 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Polycode Limited
+
+// Makes the skill orient-<name> of a repository of repositories.toml: what a session that starts here reads before it works
+// there. It takes the facts from the table and the documents from the checkout. It replaces no file.
+//
+//   bin/orient <name> --about "<what the repository is, in one sentence>"
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/programs/orient.mjs");

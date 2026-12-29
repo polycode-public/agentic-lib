@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+
+summary = "Read the security alerts, rank the findings of every source, and review the code by the kind of product."
+suits = [
+  "people who sign in",
+  "payments or personal data",
+  "an agent that holds credentials",
+  "a repository that becomes public",
+]
+proof = "`/security-alerts` gives a count or \"off\" for each repository, and git ignores the folder of the findings."
+
+[needs]
+accounts = ["for a private repository, the paid security features of GitHub when their alerts are wanted"]
+tools = [
+  "gh with read access to the alerts",
+  "gitleaks, for the scan of the history",
+]
+cost = "None for a month on its own."
+person = ["decide on each finding that is accepted and not corrected"]

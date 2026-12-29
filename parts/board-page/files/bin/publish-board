@@ -1,0 +1,33 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+#
+# Puts a fresh copy of the board page on the private Pages site of this repository: it writes the page, commits
+# it to the branch board-page, which holds nothing else, and starts the workflow board-page.yml.
+#
+#   bin/publish-board
+#
+# The page holds session links and local paths. So it stops when the repository or its site is not private, and the
+# workflow reads the same again before it deploys.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+repository=$(awk -F'"' '/^\[/{on=($0=="[supervisor]")} on && /^github = /{print $2}' repositories.toml)
+[ "$(gh api "repos/$repository" --jq .private)" = true ] || { echo "publish-board: $repository is not private" >&2; exit 1; }
+[ "$(gh api "repos/$repository/pages" --jq .public)" = false ] || { echo "publish-board: $repository has no private Pages site; the skill board-page turns one on" >&2; exit 1; }
+site=target/board/site
+rm -f "$site/index.html" "$site/state.json"
+bin/board --out "$site"
+index=$(mktemp -u)
+trap 'rm -f "$index"' EXIT
+for file in index.html state.json; do
+  blob=$(git hash-object -w "$site/$file")
+  GIT_INDEX_FILE=$index git update-index --add --cacheinfo "100644,$blob,$file"
+done
+tree=$(GIT_INDEX_FILE=$index git write-tree)
+git fetch -q origin "+refs/heads/board-page:refs/remotes/origin/board-page" 2>/dev/null || true
+parent=$(git rev-parse -q --verify refs/remotes/origin/board-page || true)
+commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "The board page of $(date -u +%Y-%m-%dT%H:%MZ)")
+# The page reaches no test, so the pre-push hook of the kit scans it for secrets and leaves the check out.
+SKIP_PUSH_TESTS=1 git push -q origin "$commit:refs/heads/board-page"
+gh workflow run board-page.yml -R "$repository"
+gh api "repos/$repository/pages" --jq .html_url
