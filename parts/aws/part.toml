@@ -8,6 +8,7 @@ summary = "Stacks on AWS in JavaScript CDK, deployed from main with no key, and 
 suits = [
   "an API or a function that runs on the internet",
   "data that a server keeps",
+  "a form that sends what a person types",
   "work that starts on a schedule or an event with no computer of a person",
   "a system that must cost nothing while nobody uses it",
 ]
@@ -21,7 +22,7 @@ once = [
 
 [needs]
 accounts = ["an AWS account, and a person who is an administrator of it"]
-tools = ["the AWS CLI 2, 2.32.0 or later for a sign-in with no IAM Identity Center", "gh, with write access to the repository", "jq", "the npm packages aws-cdk, aws-cdk-lib and constructs"]
+tools = ["the AWS CLI 2, 2.32.0 or later for a sign-in with no IAM Identity Center", "gh, with write access to the repository", "jq", "the npm packages of the CDK: npm install --save-dev aws-cdk@2 aws-cdk-lib@2 constructs@10"]
 cost = "About 0 USD a month for the example, because AWS charges it for each request. What you add has a cost of its own."
 person = ["sign in to AWS", "say yes to each write that sets up the account", "choose the limit of the budget alarm and the address for its mail"]
 

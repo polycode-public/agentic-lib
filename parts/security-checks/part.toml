@@ -3,7 +3,7 @@
 
 summary = "Checks that run by themselves in CI: the workflows, ESLint's security rules, npm audit, licences, personal data and CodeQL."
 suits = [
-  "a repository that becomes public",
+  "a repository that is public, or becomes public",
   "people who sign in",
   "payments or personal data",
   "packages from npm in what runs",

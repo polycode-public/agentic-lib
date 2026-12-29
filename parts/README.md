@@ -11,10 +11,10 @@ A part is one capability that a repository adds with `agentic-lib add <part>` an
 
 Stacks on AWS in JavaScript CDK, deployed from main with no key, and proved to answer.
 
-- **Suits an intent with:** an API or a function that runs on the internet; data that a server keeps; work that starts on a schedule or an event with no computer of a person; a system that must cost nothing while nobody uses it.
+- **Suits an intent with:** an API or a function that runs on the internet; data that a server keeps; a form that sends what a person types; work that starts on a schedule or an event with no computer of a person; a system that must cost nothing while nobody uses it.
 - **Skills:** `/aws-account`, `/aws-stack`.
 - **Accounts:** an AWS account, and a person who is an administrator of it.
-- **Tools:** the AWS CLI 2, 2.32.0 or later for a sign-in with no IAM Identity Center; gh, with write access to the repository; jq; the npm packages aws-cdk, aws-cdk-lib and constructs.
+- **Tools:** the AWS CLI 2, 2.32.0 or later for a sign-in with no IAM Identity Center; gh, with write access to the repository; jq; the npm packages of the CDK: npm install --save-dev aws-cdk@2 aws-cdk-lib@2 constructs@10.
 - **Cost:** About 0 USD a month for the example, because AWS charges it for each request. What you add has a cost of its own.
 - **Steps of a person:** sign in to AWS; say yes to each write that sets up the account; choose the limit of the budget alarm and the address for its mail.
 - **Proof:** A push to main deploys the example, the last step of the run says that its address answers, and bin/aws-remove leaves nothing of the repository in the account.
@@ -25,9 +25,8 @@ Tests in a browser that follow a person through the pages, on the laptop, in CI 
 
 - **Suits an intent with:** a page that a person uses; a form or a sign-in.
 - **Skills:** `/behaviour-tests`.
-- **Tools:** the Chromium of Playwright, about 500 MB.
+- **Tools:** the Chromium of Playwright, about 500 MB; the npm package of Playwright: npm install, then commit package-lock.json.
 - **Cost:** None for a month in a public repository. A private repository uses its GitHub Actions minutes.
-- **Steps of a person:** run `npm install` after the part is added, and commit package-lock.json.
 - **Proof:** The same journey passes against the local server and against a live address, and its screenshots show each step.
 
 ## board-page
@@ -129,7 +128,7 @@ Read the security alerts, rank the findings of every source, and review the code
 
 Checks that run by themselves in CI: the workflows, ESLint's security rules, npm audit, licences, personal data and CodeQL.
 
-- **Suits an intent with:** a repository that becomes public; people who sign in; payments or personal data; packages from npm in what runs; more than one person who changes the code.
+- **Suits an intent with:** a repository that is public, or becomes public; people who sign in; payments or personal data; packages from npm in what runs; more than one person who changes the code.
 - **Skills:** `/security-checks`.
 - **Accounts:** a GitHub account.
 - **Tools:** Node.js, npm and git.

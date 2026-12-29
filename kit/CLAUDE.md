@@ -12,6 +12,7 @@ Before you build anything new, read `.agentic-lib/INDEX.md`, which says what thi
 
 | Command | What it does |
 |---|---|
+| `bin/intent` | Says which criteria of `INTENT.md` have a task, a proof and a result, and what comes next |
 | `bin/state` | Reads git, GitHub and the board into one file, and prints what is there and what is unknown |
 | `bin/board` | Shows the state as a page on this machine |
 | `bin/worktree-add supervisor <name>` | Makes a worktree on the branch `claude/<name>` |
@@ -27,6 +28,7 @@ In these commands, in the skills and on the board, `supervisor` is the name of t
 1. Run the `handover` skill. No file, or a file with headings alone, means that there is nothing to take over.
 2. Read `NEXT.md` and each `PLAN_*.md` and `WAVE_SET_*.md` at the root. They are the active goals.
 3. Read the task list. Do not start new work before that.
+4. When `INTENT.md` still has the text of the template, or is written and nothing is planned, offer the person `/build-intent`.
 
 During work, put each new requirement of the operator in its `PLAN_<DESCRIPTION>.md`, and make one when there is none. A plan starts with the operator's own words, then gives the tasks and how to prove each one. Write progress in the plan as it lands.
 

@@ -14,9 +14,8 @@ once = [
 ]
 
 [needs]
-tools = ["the Chromium of Playwright, about 500 MB"]
+tools = ["the Chromium of Playwright, about 500 MB", "the npm package of Playwright: npm install, then commit package-lock.json"]
 cost = "None for a month in a public repository. A private repository uses its GitHub Actions minutes."
-person = ["run `npm install` after the part is added, and commit package-lock.json"]
 
 [rename]
 "gitignore" = ".gitignore"
