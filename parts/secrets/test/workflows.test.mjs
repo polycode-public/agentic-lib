@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Polycode Limited
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { configFaults, ignoreFaults } from "../files/lib/secrets/allowed.mjs";
+import { namesIn } from "../files/lib/secrets/workflows.mjs";
+import { newWorld, table } from "./world.mjs";
+
+const names = (text) => [...namesIn(text).names].sort();
+
+test("the names that a workflow reads are found in each form", () => {
+  const text = [
+    "a: ${{ secrets.ONE }}",
+    "b: ${{ secrets['two'] || secrets . THREE }}",
+    "c: ${{",
+    "  format('{0}', secrets.FOUR)",
+    "}}",
+    "# d: ${{ secrets.COMMENT }}",
+    "e: ${{ secrets.GITHUB_TOKEN }} ${{ needs.x.outputs.secrets.FIVE }} secrets.SIX",
+  ].join("\n");
+  assert.deepEqual(names(text), ["FOUR", "ONE", "THREE", "TWO"]);
+  assert.equal(namesIn(text).unnamed, false);
+});
+
+test("a workflow that passes secrets with no name is named", () => {
+  for (const text of ["secrets: inherit", "a: ${{ toJSON(secrets) }}", "a: ${{ secrets[matrix.name] }}"]) assert.equal(namesIn(text).unnamed, true, text);
+  assert.equal(namesIn("a: ${{ 'secrets' }}\nsecrets:\n  A: ${{ secrets.A }}").unnamed, false);
+});
+
+test("check names what is in the register and what is in the workflows, and only the second is a fault", (t) => {
+  const world = newWorld(t);
+  assert.equal(world.secrets("check").status, 0, world.secrets("check").out);
+  world.write(".github/workflows/deploy.yml", "a: ${{ secrets.deploy_token }}\nb: ${{ secrets.LOST }}\n");
+  world.write(".github/workflows/call.yaml", "a: ${{ secrets.LOST }}\nsecrets: inherit\n");
+  world.write("secrets.toml", table("DEPLOY_TOKEN") + table("OLD") + table("app/key", { held: "parameter-store", where: "eu-west-2" }));
+  const { status, out } = world.secrets("check");
+  assert.equal(status, 1);
+  assert.match(out, /^LOST: \.github\/workflows\/call\.yaml, \.github\/workflows\/deploy\.yml uses it, and it is not in secrets\.toml$/m);
+  assert.match(out, /^note: OLD: in secrets\.toml, and no workflow uses it$/m);
+  assert.match(out, /^note: \.github\/workflows\/call\.yaml: passes secrets with no name/m);
+  assert.doesNotMatch(out, /DEPLOY_TOKEN|app\/key/);
+  world.write("secrets.toml", table("DEPLOY_TOKEN") + table("LOST"));
+  assert.equal(world.secrets("check").status, 0);
+});
+
+test("a finding that the scan lets pass needs a reason", (t) => {
+  assert.deepEqual(ignoreFaults("# The hash of a fixture.\na.txt:rule:1\nb.txt:rule:2\n"), []);
+  assert.deepEqual(ignoreFaults("# The head of the file.\n\na.txt:rule:1\n#\nb.txt:rule:2\n"), [
+    ".gitleaksignore:3: no reason. Write it as a comment on the line above",
+    ".gitleaksignore:5: no reason. Write it as a comment on the line above",
+  ]);
+  const good = "[[allowlists]]\ndescription = \"An example\"\npaths = ['''a''']\n";
+  assert.deepEqual(configFaults(`[extend]\nuseDefault = true\n${good}`), []);
+  assert.deepEqual(configFaults(`${good}[[rules.allowlists]]\npaths = ["b"]\n[allowlist]\ndescription = ""\n`), [
+    ".gitleaks.toml:4: an allowlist with no reason. Write it as its description",
+    ".gitleaks.toml:6: an allowlist with no reason. Write it as its description",
+  ]);
+  const world = newWorld(t);
+  world.write(".gitleaksignore", "a.txt:rule:1\n");
+  assert.equal(world.secrets("check").status, 1);
+});
