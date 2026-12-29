@@ -56,9 +56,8 @@ The one backlog idea that still fits 8.0.0: an MCP server exposing the engine
 `claude -p` + Bedrock rather than the Copilot SDK. Status: **backlog → spec needed.**
 
 ### E5 — Runner hygiene
-`actions/checkout@v4` / `setup-node@v4` emit the Node-20-deprecation warning
-(forced to Node 24 from 2026-06-16). **Next:** bump the actions or set
-`FORCE_JAVASCRIPT_ACTIONS_TO_NODE24=true`. Status: **open, low.**
+Every action is on its Node 24 major. **Next:** consumers get it when the `v8` tag moves; then prove
+`init.yml` (the App token) and `transform.yml` on a runner. Status: **open, low.**
 
 ### E6 — Config consistency: `sonnet → haiku` (done)
 The seed `on-intent.yml`/`on-review.yml`/`on-schedule.yml` and `agentic-lib.toml`
