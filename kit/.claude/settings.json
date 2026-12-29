@@ -1,0 +1,62 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(grep:*)",
+      "Bash(ls:*)",
+      "Bash(gh issue list:*)",
+      "Bash(gh pr list:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr checks:*)",
+      "Bash(npm test:*)",
+      "Bash(bin/in supervisor npm test:*)",
+      "Bash(bin/state:*)"
+    ],
+    "deny": [
+      "Bash(git push --force:*)",
+      "Bash(git -C * push --force)",
+      "Bash(git -C * push --force *)",
+      "Bash(git rebase -i:*)",
+      "Bash(git -C * rebase -i *)",
+      "Bash(git branch -D main:*)",
+      "Bash(git -C * branch -D main)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/session-start.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-push.mjs",
+            "timeout": 15,
+            "statusMessage": "Checking push target"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/board-questions.mjs",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

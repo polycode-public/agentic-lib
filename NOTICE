@@ -24,6 +24,7 @@ have new words on the same subject. A program in `bin/` keeps its code in `lib/p
 | `kit/.claude/hooks/compact-ready-at-limit.mjs` | `.claude/hooks/compact-ready-at-limit.mjs` | `4d933b7` |
 | `kit/.claude/hooks/compact-ready-at-limit.test.mjs` | `.claude/hooks/compact-ready-at-limit.test.mjs` | `0b48d91` |
 | `kit/.claude/hooks/guard-push.mjs` | `.claude/hooks/guard-push.mjs` | `8f6f0b8` |
+| `kit/.claude/settings.json` | `.claude/settings.json` | `8f6f0b8` |
 | `kit/.claude/skills/auto-merge-dry-run/SKILL.md` | `.claude/skills/auto-merge-dry-run/SKILL.md` | `29d0bf5` |
 | `kit/.claude/skills/auto-merge/SKILL.md` | `.claude/skills/auto-merge/SKILL.md` | `ed27964` |
 | `kit/.claude/skills/board/SKILL.md` | `.claude/skills/board/SKILL.md` | `baec9d1` |

@@ -195,9 +195,9 @@ before it (no `cd … &&`, no variable assignment, no second command):
 gh pr merge <n> -R <owner/name> --merge
 ```
 
-The permission rule `Bash(gh pr merge:*)` of `.claude/settings.json` matches only a command with
-nothing before the `gh`. A merge behind a `cd … &&` prefix goes to the auto mode classifier instead, which can
-refuse a gated merge. Run the verification below as a separate call.
+The kit gives no permission for a merge, so the session's own mode decides, or a person says yes. A person who wants no
+question adds `Bash(gh pr merge:*)` to `.claude/settings.json`. That rule matches only a command with nothing before the
+`gh`. Run the verification below as a separate call.
 
 **Then verify the merge happened**, because a reported merge can be wrong:
 
