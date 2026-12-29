@@ -73,14 +73,14 @@ jobs:
       MARGINALIA_BASE_URL: ${{ vars.MARGINALIA_BASE_URL || 'https://marginalia.polycode.co.uk' }}
     steps:
       - name: Checkout caller repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       # The prompt/components live in agentic-lib, not the caller — a reusable
       # workflow checks out the caller, so fetch the engine's content explicitly.
       - name: Checkout engine (prompts/components)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: polycode-public/agentic-lib
           ref: v8
@@ -90,7 +90,7 @@ jobs:
       # Anthropic lane (no role secret).
       - name: Configure AWS credentials (Bedrock lane)
         if: ${{ env.CLAUDE_CODE_USE_BEDROCK == '1' && env.AWS_OIDC_ROLE != '' }}
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_OIDC_ROLE }}
           aws-region: ${{ vars.AWS_REGION || 'eu-west-2' }}
