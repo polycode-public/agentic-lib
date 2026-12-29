@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2025-2026 Polycode Limited
-# test.yml — lint + vitest + workflow validation for agentic-lib itself.
+# test.yml — lint + vitest + the tests of the kit + npm audit + workflow validation for agentic-lib itself.
 name: test
 on:
   push:
@@ -25,3 +25,5 @@ jobs:
       - run: npm run lint:workflows
       - run: npm run linting
       - run: npm test
+      - run: npm run test:kit
+      - run: npm run security

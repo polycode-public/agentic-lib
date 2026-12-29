@@ -13,8 +13,8 @@ describe("package.json", () => {
     expect(pkg.name).toBe("@polycode-public/agentic-lib");
   });
 
-  it("is version 8.x", () => {
-    expect(pkg.version).toMatch(/^8\./);
+  it("is version 9.x", () => {
+    expect(pkg.version).toMatch(/^9\./);
   });
 
   it("is dual-licensed AGPL-3.0-only OR MIT", () => {
@@ -37,6 +37,7 @@ describe("package.json", () => {
 
   it("ships the transform workflow + content via files[]", () => {
     expect(pkg.files).toContain(".github/workflows/transform.yml");
+    for (const folder of ["src/", "kit/", "parts/"]) expect(pkg.files).toContain(folder);
     expect(pkg.files).toContain("missions/");
     expect(pkg.files).toContain("seeds/");
     expect(pkg.files).toContain("components/");

@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Polycode Limited
+
+summary = "Issues and INTENT.md become draft pull requests in GitHub Actions, by one `claude -p` run for each trigger."
+
+once = ["agentic-lib.toml", "INTENT.md"]
+
+# The master of these files is seeds/, which `init --purge` also reads.
+[from]
+".github/workflows" = "seeds/workflows"
+"AGENTS.md" = "seeds/AGENTS.md"
+".mcp.json" = "seeds/.mcp.json"
+"agentic-lib.toml" = "seeds/agentic-lib.toml"
+"INTENT.md" = "seeds/INTENT.md"

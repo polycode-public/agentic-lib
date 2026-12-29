@@ -11,13 +11,13 @@ const CLI = join(ROOT, "bin/agentic-lib.js");
 const run = (args) => execFileSync("node", [CLI, ...args], { encoding: "utf8" });
 
 describe("bin/agentic-lib.js", () => {
-  it("prints version 8.x", () => {
-    expect(run(["version"]).trim()).toMatch(/^8\./);
+  it("prints version 9.x", () => {
+    expect(run(["version"]).trim()).toMatch(/^9\./);
   });
 
-  it("help mentions init and the mission library", () => {
+  it("help mentions each command and the mission library", () => {
     const help = run(["--help"]);
-    expect(help).toMatch(/init/);
+    for (const name of ["init", "update", "check", "add engine", "reset"]) expect(help).toContain(`  ${name}`);
     expect(help).toMatch(/--mission/);
   });
 

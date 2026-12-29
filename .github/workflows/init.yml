@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2025-2026 Polycode Limited
-# init.yml — reusable: run `agentic-lib init` (any flavour) against the caller repo
+# init.yml — reusable: run `agentic-lib add engine` or `init --purge` against the caller repo
 # and open a draft PR with the result. The remote analogue of on-intent, but for the
 # scaffolding/seed layer (workflows, AGENTS.md, agentic-lib.toml, .mcp.json,
 # package.json tooling, and — on `reset` — the product skeleton).
@@ -9,7 +9,7 @@ on:
   workflow_call:
     inputs:
       mode:
-        description: "init (refresh scaffolding, non-destructive) | reset (init --purge: reset product + clean the GitHub repo)"
+        description: "init (add engine: refresh scaffolding, non-destructive) | reset (init --purge: reset product + clean the GitHub repo)"
         type: string
         default: "init"
       mission:
@@ -23,7 +23,7 @@ on:
       ref:
         description: "agentic-lib ref to init from (the seed source)."
         type: string
-        default: "v8"
+        default: "v9"
 
 # One init at a time per ref.
 concurrency:
@@ -72,8 +72,8 @@ jobs:
       - name: Run agentic-lib init
         run: |
           set -euo pipefail
-          ARGS=(init)
-          [ "${MODE}" = "reset" ] && ARGS+=(--purge)
+          ARGS=(add engine)
+          [ "${MODE}" = "reset" ] && ARGS=(init --purge)
           [ -n "${MISSION}" ] && ARGS+=(--mission "${MISSION}")
           [ "${DRY_RUN}" = "true" ] && ARGS+=(--dry-run)
           echo "Running: agentic-lib ${ARGS[*]} (seed ref: ${REF})"

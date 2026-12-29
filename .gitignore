@@ -124,6 +124,6 @@ models/
 *.gguf
 
 # Claude Code inter-session messages (ephemeral, not committed)
-.claude/
+/.claude/
 /models/
 /tmp/

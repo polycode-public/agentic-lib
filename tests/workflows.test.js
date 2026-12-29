@@ -8,7 +8,7 @@ import yaml from "js-yaml";
 const WF = join(import.meta.dirname, "../.github/workflows");
 
 function stripForYaml(content) {
-  return content.replace(/\$\{\{[^}]*\}\}/g, "x").replace(/^(\s*run:\s*)(?!['"|>])([^\n]*:[^\n]*)$/gm, "$1'$2'"); // eslint-disable-line sonarjs/slow-regex
+  return content.replace(/\$\{\{[^}]*\}\}/g, "x").replace(/^(\s*run:\s*)(?!['"|>])([^\n]*:[^\n]*)$/gm, "$1'$2'"); // eslint-disable-line sonarjs/super-linear-regex
 }
 
 function load(name) {
@@ -37,6 +37,18 @@ describe(".github/workflows", () => {
       expect(doc.name).toBeTruthy();
       expect(doc.jobs).toBeTruthy();
     });
+  });
+});
+
+describe("init.yml — the reusable seed refresh", () => {
+  const doc = load("init.yml");
+
+  it("runs the engine part of v9", () => {
+    const { inputs } = (doc.on || doc.true).workflow_call;
+    expect(inputs.ref.default).toBe("v9");
+    const { run } = doc.jobs.init.steps.find(({ name }) => name === "Run agentic-lib init");
+    expect(run).toContain("ARGS=(add engine)");
+    expect(run).toContain('[ "${MODE}" = "reset" ] && ARGS=(init --purge)');
   });
 });
 

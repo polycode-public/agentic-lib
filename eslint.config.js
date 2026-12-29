@@ -11,6 +11,10 @@ const modifiedGoogleConfig = { ...google, rules: { ...google.rules } };
 delete modifiedGoogleConfig.rules["valid-jsdoc"];
 delete modifiedGoogleConfig.rules["require-jsdoc"];
 
+// The files of the kit and of the parts keep the format of the repository that they come from. They get the rules that
+// find errors (eslint's recommended set and the security set), and no rule about style.
+const COPIED = ["kit/**", "parts/**"];
+
 /** @type {import('eslint').Linter.FlatConfig[]} */
 export default [
   // Seed payloads are delivered verbatim into consumer repos and linted there in
@@ -18,9 +22,16 @@ export default [
   // them with agentic-lib's node-only config.
   { ignores: ["seeds/src-tests/**"] },
   js.configs.recommended,
-  modifiedGoogleConfig,
-  eslintPluginPrettierRecommended,
+  { languageOptions: { globals: { ...globals.node } } },
   {
+    files: COPIED,
+    languageOptions: { globals: { ...globals.browser } },
+    rules: { "no-empty": "warn", "no-unused-vars": "warn", "no-useless-escape": "warn" },
+  },
+  { ...modifiedGoogleConfig, ignores: COPIED },
+  { ...eslintPluginPrettierRecommended, ignores: COPIED },
+  {
+    ignores: COPIED,
     plugins: {
       promise,
       security,
@@ -75,8 +86,9 @@ export default [
     },
   },
   {
-    files: ["**/*.js"],
-    ignores: ["**/tests/**/*.js", "**/*.test.js", "eslint.config.js"],
+    files: ["**/*.js", "**/*.mjs"],
+    ignores: ["**/tests/**/*.js", "**/*.test.js", "**/*.test.mjs", "eslint.config.js"],
+    plugins: { security },
     rules: {
       ...security.configs.recommended.rules,
       "security/detect-non-literal-regexp": "off",
@@ -89,6 +101,11 @@ export default [
       "security/detect-object-injection": "off",
       "security/detect-unsafe-regex": "off",
     },
+  },
+  {
+    // The command writes files at the paths of the kit, so each path is computed.
+    files: ["src/**/*.mjs"],
+    rules: { "security/detect-non-literal-fs-filename": "off" },
   },
   {
     ignores: ["build/", "coverage/", "dist/", "exports/", "node_modules/", "_developers/", "eslint.config.js"],

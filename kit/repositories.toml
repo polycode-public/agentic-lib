@@ -1,0 +1,14 @@
+# The facts of this repository, and the repositories that it supervises.
+#
+# Each table holds string values. [supervisor] is this repository. The kit fills its files from the values of that table:
+# run `agentic-lib update` after a change to one. A table with another short name is a repository beside this one.
+#
+# `direct_to_main` is what may go to main with no pull request: "docs" is Markdown, `.claude/**` and the launcher, and
+# "all" is every file. `check` is the command that proves a change.
+
+[supervisor]
+folder = "{{folder}}"
+github = "{{github}}"
+visibility = "private"
+direct_to_main = "docs"
+check = "npm test"
