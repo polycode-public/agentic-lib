@@ -58,7 +58,7 @@ What it covers, so the brief need not be rewritten per session:
   own count, because no later run of that workflow and event replaced it: the workflow did not run.
   A cancelled run that a later run replaced is not a latest run and stays quiet.
 - **Low volume**: reds once each, readiness once per head, one tally.
-- **State from the API**: `gh run list -R <owner/name> --json` with `jq`, never a log grep.
+- **State from the API**: REST by `gh api` with `jq`, never a log grep. So it works in a cloud session too.
 - **Empty result sets counted**, not read as green.
 - **A failed `gh` call skips the cycle** instead of ending the loop.
 - **Probe merge-readiness every cycle, from push and pull_request events only.** A watch that only reports reds leaves a PR sitting green
@@ -66,8 +66,10 @@ What it covers, so the brief need not be rewritten per session:
   run of each distinct workflow on its branch from push or pull_request events** and call the PR ready when **none of those latest
   runs is still incomplete, and none of them failed**:
 
-      gh run list -R <owner/name> --branch <headRef> --limit 60 --json workflowName,status,conclusion,databaseId,event \
-        | jq '[.[] | select(.event == "push" or .event == "pull_request")] | group_by(.workflowName) | map(max_by(.databaseId))'
+      gh api "repos/<owner/name>/actions/runs?branch=<headRef>&per_page=60" \
+        --jq '[.workflow_runs[] | select(.event == "push" or .event == "pull_request")] | group_by([.workflow_id, .event]) | map(max_by(.id)) | .[] | [.id, .name, .event, .status, .conclusion] | @tsv'
+
+  A pull request whose branch has no run is not ready.
 
   Only push and pull_request events gate the merge readiness check. Workflow dispatch runs, scheduled runs, and other non-gating events
   do not affect merge readiness, preventing hand-dispatched workflows from blocking ready PRs.
@@ -91,7 +93,7 @@ worktree, a branch ahead of origin, a PR head that no longer equals the branch t
 
 The probe is a hint, not a verdict. It can be wrong in both directions: green checks on a stale head
 look ready and are not, and a PR whose runs have not registered yet looks unready and merely is
-early. `/auto-merge` is what settles it.
+early. `/auto-merge` is what settles it, and `bin/merge gates <n> --repo <repository>` shows each gate at once.
 
 If `/auto-merge` merges anything, the scope changes — the PR's branch leaves it and `main` gains a
 deploy. Re-read the scope on the next cycle rather than carrying the old one.
@@ -109,15 +111,14 @@ fixed together, pushed once. Many tests behind one failed deploy job are one
 failure. A run that delegates to another inherits its failure, so check whether two red runs are
 one cause.
 
-Open the run; never report its state from memory or from `gh pr checks -R <owner/name>`.
+Open the run; never report its state from memory or from a check summary.
 
 ```bash
-gh run view <run-id> -R <owner/name> --json jobs \
-  --jq '.jobs[]|select(.conclusion=="failure")|.steps[]|select(.conclusion=="failure")|[.number,.name]|@tsv'
+gh api "repos/<owner/name>/actions/runs/<run-id>/jobs?per_page=100" \
+  --jq '.jobs[]|select(.conclusion=="failure")|.id as $job|.steps[]|select(.conclusion=="failure")|[$job,.number,.name]|@tsv'
 ```
 
-`gh run view <run-id> -R <owner/name> --log-failed` often returns nothing useful when the failure is buried in a step's
-output. Fetch the job log directly, strip the ANSI codes, and tee before filtering:
+The first column is the id of the job. Fetch its log, strip the ANSI codes, and tee before filtering:
 
 ```bash
 gh api "repos/<owner/name>/actions/jobs/<job-id>/logs" --allow-escape-sequences \
@@ -157,7 +158,7 @@ All at once, in every repository in scope, each verified by reading:
 
 1. Every open PR's required checks pass.
 2. main's workflows are green on its latest commit **that runs them** — enumerate the real
-   workflows with `gh workflow list -R <owner/name>` rather than assuming a set, and say which commit you judged
+   workflows with `gh api "repos/<owner/name>/actions/workflows?per_page=100" --jq '.workflows[].name'` rather than assuming a set, and say which commit you judged
    against when the latest one triggers nothing.
 3. No run queued or in progress on any branch in scope, established by counting rows.
 

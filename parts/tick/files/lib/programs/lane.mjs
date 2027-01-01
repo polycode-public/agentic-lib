@@ -10,8 +10,9 @@ import { HERE, readRepositories } from "../repositories.mjs";
 import { ALLOWED, show } from "../state/commands.mjs";
 import { proveGuard } from "../state/guard.mjs";
 import { approvalOf, claimLane, fetchAll, landLanes, landingRefusal, nextSteps, readCloudSets, readLanes, startLane, tipOfBranch } from "../state/lanes.mjs";
-import { answerOf, mergePull, openPull, pullOf, readGates } from "../state/merge.mjs";
+import { answerOf, linesOf, mergePull, pullOf } from "../state/merge.mjs";
 import { makeRun } from "../state/run.mjs";
+import { openPull, readSetGates } from "../state/set-gates.mjs";
 import { fetchTickAndMain, gitAt, holdsLock } from "../state/tick.mjs";
 
 const USAGE = 'usage: bin/lane state | start <set> <task> --model <id> | claim --model <id> | land <set> <repository> --why "<task>: <words>" ... --model <id> | open <set> <repository> | wait <set> <repository> [--minutes <1 to 9>] | merge <set> <repository>  [--holder <name>]';
@@ -77,10 +78,9 @@ async function readPull() {
   const pull = (await pullOf(run, repository.github, cloudSet.branch)) ?? end(3, `stop: ${set} has no pull request in ${what}`);
   if (pull.state === "merged") end(0, `pull request ${pull.number} was merged before: ${pull.url}`);
   const head = (await tipOfBranch(git, cloudSet.branch)) ?? end(3, `stop: ${what} has no branch ${cloudSet.branch}`);
-  const gates = await readGates(run, { cloudSet, repository, number: pull.number, head, lanes, strange, approval: await approved(cloudSet) });
+  const gates = await readSetGates(run, { cloudSet, repository, number: pull.number, head, lanes, strange, approval: await approved(cloudSet) });
   return { gates, answer: answerOf(gates), pull, head, repository };
 }
-const linesOf = (gates) => gates.map(({ gate, state, text }) => `  ${state.padEnd(8)} ${gate}: ${text}`).join("\n");
 
 const VERBS = {
   async state() {

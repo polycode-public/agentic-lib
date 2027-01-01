@@ -1,0 +1,21 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026-2027 Polycode Limited
+
+// The gates of one pull request, its merge, and a new pull request, by GitHub's REST API. It works on the laptop and in a
+// cloud session, where the pr commands of gh do not. The skill auto-merge says when to run each one.
+//
+//   bin/merge gates <number>     prints each gate, and changes nothing
+//   bin/merge merge <number>     reads each gate again, and merges the head that they read when all pass
+//   bin/merge find <branch>      the newest pull request of a branch: open, closed or merged, and its address
+//   bin/merge open --head <branch> --title <text> [--body <text> | --body-file <file>] [--draft]
+//                                opens the pull request of a pushed branch to main. A branch that had one gets no second
+//
+//   --repo <name>    a repository of repositories.toml, in place of this one
+//
+// The first word of gates is the answer: pass, wait, stop or question. find says none when a branch has no pull request. It ends with 0 when it passes or when the work is
+// done, with 3 on each other answer, with 1 when a read or a write failed, and with 2 on a wrong use. A gate that this place
+// cannot read is a question. It reads GitHub alone: uncommitted work and commits that nobody pushed are not its gates.
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/programs/merge.mjs");

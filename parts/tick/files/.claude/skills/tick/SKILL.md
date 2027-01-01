@@ -179,7 +179,7 @@ and needs both:
    `main` now. Its task messages are the same in both. A set whose messages changed needs a new `start-set`.
 
 A `hold-set` stops a set at once, also before a tick reads it. Never write or change that line in a cloud tick. A set in two products is a question, because one read cannot judge two merges. So is a product with
-`own_merge_gate = "yes"` in `repositories.toml`. Never merge with another command. In a repository that stands alone the
+`own_merge_gate = "yes"` in `repositories.toml`. Never merge with another command: `bin/merge` does not read the approval of a set. In a repository that stands alone the
 name is `supervisor`: `Merge in the cloud: supervisor`, and `bin/lane merge <set> supervisor`.
 
 **The last step of a set deletes its files under `tasks/`**, after its merge and the proofs that its document names, in the
@@ -212,12 +212,12 @@ tick then, with the line. `bin/lane` asks it before each push of its own. Before
 
 A cloud session has a clone of each repository of its task. It has no AWS credentials, no relay key, no file of the
 laptop and no message to a worker. The GitHub proxy of a cloud session answers the REST API for those repositories
-alone, and refuses GraphQL, which `gh pr`, `gh issue` and `bin/state` with no `board` use. Its Node is 22, and `bin/`
-and `lib/` run on it.
+alone, and refuses GraphQL. In `bin/state` the workers and each other repository then say `UNKNOWN` with that cause. Its Node is 22, and
+`bin/` and `lib/` run on it.
 
 | Step of "One tick" in `collab-loop` | A cloud tick |
 |---|---|
-| State | `bin/state board` and `bin/lane state`. `bin/state workers`, `repositories` and the deployments are the laptop's |
+| State | `bin/state board` and `bin/lane state`. `bin/state repositories` answers for the repositories of its task. `bin/state workers` is the laptop's |
 | Land, Dispatch, Stale | does them for a set with task messages, by `bin/lane`. It leaves those of every other set |
 | Setup, Re-sync | leaves them: each reads or writes a worker's repository |
 | Local | leaves it |

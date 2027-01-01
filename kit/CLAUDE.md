@@ -16,6 +16,7 @@ Before you build anything new, read `.agentic-lib/INDEX.md`, which says what thi
 | `bin/state` | Reads git, GitHub and the board into one file, and prints what is there and what is unknown |
 | `bin/board` | Shows the state as a page on this machine |
 | `bin/worktree-add supervisor <name>` | Makes a worktree on the branch `claude/<name>` |
+| `bin/merge` | `gates <number>` reads each gate of a pull request, `find <branch>` finds one, `open` opens one, and `merge <number>` merges it when all pass. `/auto-merge` alone runs `merge` |
 | `bin/watch-ci` | Reports the runs of `main` and of each open pull request until they end |
 | `bin/measure daily` | Writes the measures of a day |
 | `bin/in <repository> <command>` | Runs a command in the folder of a repository of `repositories.toml` |

@@ -1,4 +1,5 @@
 <!-- component: agents/definition-of-done -->
+
 ## Definition of done
 
 Done is **mechanical, not self-assessed**. A transformation is complete when the

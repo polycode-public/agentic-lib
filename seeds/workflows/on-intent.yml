@@ -37,5 +37,5 @@ jobs:
       type: deliver-intent
       work_item: ${{ inputs.work_item || (github.event.issue && github.event.issue.number) || 'INTENT.md' }}
       max_turns: 30
-      model: haiku       # system-under-test; Bedrock lane runs ANTHROPIC_MODEL (Haiku 4.5)
+      model: haiku # system-under-test; Bedrock lane runs ANTHROPIC_MODEL (Haiku 4.5)
     secrets: inherit

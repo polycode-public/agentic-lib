@@ -6,6 +6,7 @@
 //
 //   bin/state                        reads everything, and prints what the file holds and what is unknown
 //   bin/state repositories           worktrees, branches, pull requests, runs and issues of each repository
+//   bin/state issues                 the open issues of each repository, with their labels and their days
 //   bin/state workers --repo <repository> [--base <branch>]
 //                                    one line for each worker: setup, task, branch, status, landed on <branch>
 //   bin/state handover               the handover file, with its branches and labels against the evidence

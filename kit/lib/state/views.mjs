@@ -64,6 +64,14 @@ export function repositoriesView({ repositories }, now) {
   ]);
 }
 
+// Each open issue with its days: an alarm issue is one that has the label `alarm`.
+export function issuesView({ repositories }, now) {
+  return Object.entries(repositories).flatMap(([name, { github, issues }]) => [
+    `## ${name}: ${github}`,
+    ...linesOf(issues, "the issues were not read", (value) => (value.length ? value.map(({ number, title, labels, createdAt, updatedAt }) => `- issue #${number} ${title} [${labels.join(", ")}] opened ${createdAt.slice(0, 10)}, changed ${updatedAt.slice(0, 10)}`) : ["- no open issue"]), now),
+  ]);
+}
+
 const columns = (worker, setup, task, branch, status, landed) => [worker.padEnd(8), setup.padEnd(14), task.padEnd(22), branch.padEnd(18), status.padEnd(9), landed].join(" ");
 
 // A worker's line shows the first task of its file.

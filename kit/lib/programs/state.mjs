@@ -9,7 +9,7 @@ import { HERE, readRepositories } from "../repositories.mjs";
 import { ageText, unknownsOf } from "../state/reading.mjs";
 import { makeRun } from "../state/run.mjs";
 import { joinState, readFile, readState, writeFile } from "../state/state.mjs";
-import { boardView, handoverView, repositoriesView, roadmapView, workersView } from "../state/views.mjs";
+import { boardView, handoverView, issuesView, repositoriesView, roadmapView, workersView } from "../state/views.mjs";
 import { readPools } from "../state/workers.mjs";
 
 const fail = (message) => {
@@ -30,6 +30,7 @@ const pools = readPools(HERE, repositories);
 const pool = values.repo;
 const VIEWS = {
   repositories: { parts: ["repositories"], print: repositoriesView },
+  issues: { parts: ["repositories"], print: issuesView },
   workers: { parts: ["workers"], print: (state, now) => workersView(state, pools[pool], now) },
   handover: { parts: ["repositories", "handover"], print: handoverView },
   board: { parts: [], print: (state, now) => (values.roadmap === undefined ? boardView(state, now) : roadmapView(state, values.roadmap === "default" ? null : values.roadmap)) },

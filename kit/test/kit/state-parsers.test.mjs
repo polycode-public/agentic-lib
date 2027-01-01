@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { firstSentence, parseBoard, parsePlan, parseWaveSet, questionsOf, scopeOf } from "../../lib/state/board.mjs";
 import { contentOn, parseBranches, parseWorktrees, sameContent } from "../../lib/state/checkout.mjs";
 import { liveOf } from "../../lib/state/deployments.mjs";
-import { alarmsOf, graphql, parseRuns, readOpenItems } from "../../lib/state/github.mjs";
+import { alarmsOf, graphql, readIssues, readPulls, readRuns } from "../../lib/state/github.mjs";
 import { labelsOfPatch, parseHandover, placeBranches } from "../../lib/state/handover.mjs";
 import { ageText, keepLast, unknownsOf } from "../../lib/state/reading.mjs";
 import { causeOf, makeRun } from "../../lib/state/run.mjs";
@@ -43,11 +43,34 @@ test("content: a branch is on its base when none of its files differs there", as
   assert.equal(await contentOn(git([], ["a"]), "ref", "base"), "empty");
 });
 
-test("runs: only those that have not ended", () => {
-  const run = { databaseId: 7, workflowName: "deploy", headBranch: "main", headSha: "abc", event: "push", createdAt: "2027-01-05T11:00:00Z" };
-  assert.deepEqual(parseRuns(JSON.stringify([{ ...run, status: "completed" }, { ...run, status: "in_progress" }])), [
-    { id: 7, workflow: "deploy", branch: "main", sha: "abc", event: "push", status: "in_progress", createdAt: "2027-01-05T11:00:00Z" },
-  ]);
+// Answers a path of REST from a table, as `gh api` does.
+const rest = (answers) => async (command, [verb, path]) => {
+  assert.deepEqual([command, verb], ["gh", "api"]);
+  assert.ok(Object.hasOwn(answers, path), path);
+  return JSON.stringify(answers[path]);
+};
+
+test("runs: only those that have not ended, with the name of their workflow", async () => {
+  const one = { id: 7, workflow_id: 3, name: "deploy of a change", head_branch: "main", head_sha: "abc", event: "push", created_at: "2027-01-05T11:00:00Z" };
+  const runs = (...statuses) => ({ "repos/org/a/actions/runs?per_page=100": { workflow_runs: statuses.map((status) => ({ ...one, status })) } });
+  const names = { "repos/org/a/actions/workflows?per_page=100": { workflows: [{ id: 3, name: "deploy" }] } };
+  assert.deepEqual(await readRuns(rest({ ...runs("completed", "in_progress"), ...names }), "org/a"), [{ id: 7, workflow: "deploy", branch: "main", sha: "abc", event: "push", status: "in_progress", createdAt: "2027-01-05T11:00:00Z" }]);
+  assert.deepEqual(await readRuns(rest(runs("completed")), "org/a"), []);
+});
+
+test("issues: each page, and no pull request", async () => {
+  const issue = (number, more = {}) => ({ number, title: "t", html_url: "u", labels: [{ name: "ops" }], created_at: "c", updated_at: "d", ...more });
+  const first = [issue(200, { pull_request: {} }), ...Array.from({ length: 99 }, (_, index) => issue(199 - index))];
+  const issues = await readIssues(rest({ "repos/org/a/issues?state=open&per_page=100&page=1": first, "repos/org/a/issues?state=open&per_page=100&page=2": [issue(1)] }), "org/a");
+  assert.equal(issues.length, 100);
+  assert.deepEqual(issues.at(-1), { number: 1, title: "t", url: "u", labels: ["ops"], createdAt: "c", updatedAt: "d" });
+});
+
+test("pull requests: each one says whether it merges, and unknown while GitHub works it out", async () => {
+  const pull = (number) => ({ number, title: "t", html_url: "u", draft: false, head: { ref: `claude/${number}`, sha: "f00" }, created_at: "c" });
+  const answers = { "repos/org/a/pulls?state=open&per_page=100&page=1": [pull(2), pull(1)], "repos/org/a/pulls/2": { mergeable_state: "blocked" }, "repos/org/a/pulls/1": { mergeable_state: null } };
+  const pulls = await readPulls(rest(answers), "org/a");
+  assert.deepEqual(pulls.map(({ branch, merge }) => [branch, merge]), [["claude/2", "BLOCKED"], ["claude/1", "UNKNOWN"]]);
 });
 
 test("alarms: the environment, the deployment and the family come from the name", () => {
@@ -65,20 +88,12 @@ test("alarms: the environment, the deployment and the family come from the name"
   );
 });
 
-test("GitHub: one repository that fails does not take the others with it", async () => {
-  const page = (nodes, next = null) => ({ pageInfo: { hasNextPage: next !== null, endCursor: next }, nodes });
-  const issue = (number) => ({ number, title: "t", url: "u", createdAt: "c", updatedAt: "d", labels: { nodes: [{ name: "ops" }] } });
-  const run = async (_command, _args, { input }) => {
-    if (input.includes("after: ")) return JSON.stringify({ data: { r: { issues: page([issue(1)]) } } });
-    const stdout = JSON.stringify({ data: { r0: { pulls: page([]), issues: page([issue(2)], "next") }, r1: null }, errors: [{ path: ["r1"], message: "Could not resolve" }] });
+test("GraphQL: one repository that fails does not take the others with it", async () => {
+  const run = async () => {
+    const stdout = JSON.stringify({ data: { r0: { a: 1 }, r1: null }, errors: [{ path: ["r1"], message: "Could not resolve" }] });
     throw Object.assign(new Error("gh: Could not resolve"), { stdout });
   };
-  const items = await readOpenItems(run, [
-    { name: "a", github: "org/a" },
-    { name: "b", github: "org/b" },
-  ]);
-  assert.deepEqual(items.a.issues.map(({ number, labels }) => [number, labels]), [[2, ["ops"]], [1, ["ops"]]]);
-  assert.deepEqual(items.b, { cause: "Could not resolve" });
+  assert.deepEqual(await graphql(run, []), { data: { r0: { a: 1 }, r1: null }, causes: { r1: "Could not resolve" } });
   await assert.rejects(graphql(async () => { throw Object.assign(new Error("no answer in 40 seconds"), { stdout: "" }); }, []), /no answer/);
 });
 

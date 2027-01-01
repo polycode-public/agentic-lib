@@ -73,6 +73,15 @@ const documents = (existsSync(SKILLS) ? readdirSync(SKILLS, { recursive: true })
   // In a repository that stands alone, a skill of its own can name what it wants.
   .filter((file) => !pinned || !isAlone(own) || pinned[file]);
 
+// gh pr and gh issue use GraphQL, which GitHub refuses to a cloud session. A step that needs one says "on the laptop".
+export const laptopOnly = (text) => text.split("\n").flatMap((line, index) => (/\bgh\s+(pr|issue)\b/.test(line) && !line.includes("on the laptop") ? [`${index + 1}: ${line.trim()}`] : []));
+
+test("each skill of the kit works in a cloud session: it names gh pr and gh issue only for the laptop", () => {
+  const files = readdirSync(SKILLS, { recursive: true }).map((file) => join(".claude/skills", file)).filter((file) => /\.(md|sh|mjs|py)$/.test(file) && (!pinned || pinned[file]?.set === "kit"));
+  assert.deepEqual(files.flatMap((file) => laptopOnly(readFileSync(join(HERE, file), "utf8")).map((line) => `${file}:${line}`)), []);
+  assert.deepEqual(laptopOnly("a\n`gh pr list -R a/b`\nbounded 20 gh issue list\nOn a screen on the laptop, `gh pr view 1`\ngh project x"), ["2: `gh pr list -R a/b`", "3: bounded 20 gh issue list"]);
+});
+
 for (const document of documents) {
   test(`${document}: each command names its repository`, { skip: !mustName(document, { files: pinned, alone: isAlone(own) }) && "its commands act on this repository" }, () => {
     const problems = commandsOf(readFileSync(join(HERE, document), "utf8"))

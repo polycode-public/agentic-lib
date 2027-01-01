@@ -12,6 +12,7 @@ one trigger runs **one whole transformation** (work item → PR-ready branch) vi
 decomposition and memory live in the marginalia supervisor graph.
 
 <!-- assembled: components/agents/house-conventions.md -->
+
 ## House conventions
 
 - **Runtime**: Node.js 24+, ES modules. No TypeScript build step.
@@ -24,6 +25,7 @@ decomposition and memory live in the marginalia supervisor graph.
   lines; leave the test suite green.
 
 <!-- assembled: components/agents/definition-of-done.md -->
+
 ## Definition of done
 
 Done is mechanical: the change is in the files and makes the suite pass. The
@@ -32,6 +34,7 @@ and operator do). **Never merge; never decide scope.** Oversized intents are spl
 into work items by the supervisor; you execute exactly one, statelessly.
 
 <!-- assembled: components/agents/provenance.md -->
+
 ## Provenance contract
 
 Every PR carries a closure trailer — `fixes #N` / `Fixes #N` — for the work item it

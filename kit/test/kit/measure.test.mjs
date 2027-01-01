@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Polycode Limited
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -10,14 +10,16 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { flakyJobs, jobMinutes, prodDeploys, testRuns } from "../../lib/measure/ci.mjs";
 import { namedFiles, parseNamed, startText } from "../../lib/measure/documents.mjs";
+import { measuredMinutes } from "../../lib/intent/size.mjs";
 import { fieldsNotFound, findings, parseLimits, readLimits, setRanOn } from "../../lib/measure/findings.mjs";
 import { changedAgain, codeWithTest, commitKinds, faultsFound, hotFiles, kindOf, parseLog } from "../../lib/measure/git.mjs";
-import { dailyRows } from "../../lib/measure/measure.mjs";
+import { dailyRows, setRow } from "../../lib/measure/measure.mjs";
 import { measured, rowsOf, setField, writeRow } from "../../lib/measure/rows.mjs";
 import { makeSources } from "../../lib/measure/sources.mjs";
 import { agentUse, tokensPerTask, transcriptFiles, typedIn } from "../../lib/measure/transcripts.mjs";
 import { setStart, setTasks, setWaves, setWorkers, tasksInSeries } from "../../lib/measure/wave-sets.mjs";
 import { changesFiles, cover, landedBranches, landingsOf, postsOf, reportOf, waitToLand, workerTime } from "../../lib/measure/workers.mjs";
+import { makeRun } from "../../lib/state/run.mjs";
 
 const at = (text) => Date.parse(`${text}Z`);
 const raw = (file, blob) => `:100644 100644 ${"1".repeat(40)} ${blob.repeat(40)} M\t${file}`;
@@ -310,6 +312,59 @@ test("the row of a day of a repository that stands alone has its commits, its do
   } finally {
     rmSync(here, { recursive: true });
   }
+});
+
+test("a set that sub-agents built starts when its status first says approved, and its time sizes the next set", async () => {
+  const home = mkdtempSync(join(tmpdir(), "measure-"));
+  try {
+    const here = join(home, "one");
+    const git = (at, ...args) => {
+      const day = `2030-01-05T${at}:00Z`;
+      const { status, stderr } = spawnSync("git", ["-C", here, ...args], { encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "A", GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_NAME: "A", GIT_COMMITTER_EMAIL: "a@example.com", GIT_AUTHOR_DATE: day, GIT_COMMITTER_DATE: day } });
+      assert.equal(status, 0, stderr);
+    };
+    const origin = join(home, "origin.git");
+    mkdirSync(here);
+    git("08:00", "init", "-q", "-b", "main");
+    git("08:00", "init", "-q", "--bare", "-b", "main", origin);
+    git("08:00", "remote", "add", "origin", origin);
+    const write = (at, status) => {
+      writeFileSync(join(here, "WAVE_SET_OAK.md"), `# WAVE SET: oak\n\n## Status\n\n${status}\n\n## The set\n\n| Task |\n|---|\n| ABC1 |\n| ABC2 |\n\nThe operator approved the plan.\n`);
+      git(at, "add", "-A");
+      git(at, "commit", "-q", "-m", status);
+    };
+    write("09:00", "defined 2030-01-04, not approved.");
+    write("10:00", "defined 2030-01-04, approved 2030-01-05.");
+    write("10:30", "building wave 1.");
+    mkdirSync(join(here, "plans/archive"), { recursive: true });
+    git("12:00", "mv", "WAVE_SET_OAK.md", "plans/archive/WAVE_SET_OAK.md");
+    git("12:00", "commit", "-q", "-m", "archived");
+    git("12:00", "push", "-q", "origin", "main");
+    const real = makeRun();
+    const pulls = [{ headRefName: "claude/oak-set", mergedAt: "2030-01-05T10:45:00Z" }, { headRefName: "claude/elm-set", mergedAt: "2030-01-05T11:00:00Z" }];
+    const run = async (command, args, options) => (command === "git" ? real(command, args, options) : args[1].includes("/pulls?") ? JSON.stringify(pulls) : Promise.reject(new Error("HTTP 403")));
+    const repositories = { supervisor: { name: "supervisor", folder: "one", github: "org/one", path: here } };
+    const row = await setRow({ sources: makeSources(run), run, here, repositories, now: new Date("2030-01-07T12:00:00Z") }, "OAK");
+    assert.deepEqual([row.measures.startedAt, row.measures.hoursToMain, row.measures.workers, row.measures.tasks], [{ value: "2030-01-05T10:00:00.000Z" }, { value: 0.8 }, { value: 0 }, { value: 2 }]);
+    assert.match(row.measures.hoursToProd.unknown, /put on prod/);
+    assert.match(measuredMinutes([row]).agents.source, /^1 set that this repository measured/);
+
+    // A clone with one commit has the whole history read first.
+    const shallow = join(home, "shallow");
+    git("12:00", "clone", "-q", "--depth", "1", `file://${origin}`, shallow);
+    const again = await setRow({ sources: makeSources(run), run, here: shallow, repositories: { supervisor: { ...repositories.supervisor, path: shallow } }, now: new Date("2030-01-07T12:00:00Z") }, "oak");
+    assert.deepEqual(again.measures.startedAt, row.measures.startedAt);
+  } finally {
+    rmSync(home, { recursive: true });
+  }
+});
+
+test("the post to a worker wins over the status, and a set with neither has no start", () => {
+  const version = (at, status) => ({ at, text: `## Status\n\n${status}\n` });
+  const workers = [{ tasks: [{ base: "claude/oak-w01", postedAt: 7 }] }];
+  assert.equal(setStart.of(workers, "oak", [version(3, "approved")]), 7);
+  assert.equal(setStart.of(workers, "elm", [version(2, "defined"), version(3, "building wave 1"), version(4, "approved")]), 3);
+  assert.throws(() => setStart.of([], "oak", [version(2, "defined")]), /never said approved or building/);
 });
 
 test("a task behind another in a lane shares a file when no other lane of the wave changes it", () => {

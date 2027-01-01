@@ -72,7 +72,7 @@ Run `/refine` first before the session's first wave, or when the board gained ro
 
 ### 4. Merge
 
-On the `MERGEABLE` event, run `/auto-merge`. It runs `gh pr merge <n> -R <owner/name> --merge` as a command of its own. Then verify the merge, update the local `main`, close the rows ("Merging the pull request" in `/do-next`) and watch that `main`. Merge one pull request at a time, and wait for the deploy of the first to end. A pull request that follows a row of another repository merges after that row is live.
+On the `MERGEABLE` event, run `/auto-merge`. It runs `bin/merge merge <n> --repo <repository>` as a command of its own. Then verify the merge, update the local `main`, close the rows ("Merging the pull request" in `/do-next`) and watch that `main`. Merge one pull request at a time, and wait for the deploy of the first to end. A pull request that follows a row of another repository merges after that row is live.
 
 ### 5. Close the cycle
 

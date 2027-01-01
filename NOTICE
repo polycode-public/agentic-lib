@@ -108,6 +108,7 @@ have new words on the same subject. A program in `bin/` keeps its code in `lib/p
 | `kit/lib/state/commands.mjs` | `lib/state/commands.mjs` | `ed27964` |
 | `kit/lib/state/github.mjs` | `lib/state/github.mjs` | `ef69d83` |
 | `kit/lib/state/handover.mjs` | `lib/state/handover.mjs` | `ef69d83` |
+| `kit/lib/state/merge.mjs` | `lib/state/merge.mjs` | `dc01a6c` |
 | `kit/lib/state/pushes.mjs` | `lib/state/pushes.mjs` | `ed27964` |
 | `kit/lib/state/reading.mjs` | `lib/state/reading.mjs` | `ef69d83` |
 | `kit/lib/state/run.mjs` | `lib/state/run.mjs` | `ef69d83` |
@@ -169,7 +170,7 @@ have new words on the same subject. A program in `bin/` keeps its code in `lib/p
 | `parts/tick/files/lib/programs/tick.mjs` | `bin/tick` | `ed27964` |
 | `parts/tick/files/lib/state/guard.mjs` | `lib/state/guard.mjs` | `ed27964` |
 | `parts/tick/files/lib/state/lanes.mjs` | `lib/state/lanes.mjs` | `75de834` |
-| `parts/tick/files/lib/state/merge.mjs` | `lib/state/merge.mjs` | `dc01a6c` |
+| `parts/tick/files/lib/state/set-gates.mjs` | `lib/state/merge.mjs` | `dc01a6c` |
 | `parts/tick/files/test/kit/cloud-supervisor.test.mjs` | `test/cloud-supervisor.test.mjs` | `81794d2` |
 | `parts/tick/files/test/kit/lane-world.mjs` | `test/lane-world.mjs` | `8f3d462` |
 | `parts/tick/files/test/kit/lanes-approval-changed.test.mjs` | `test/lanes-approval.test.mjs` | `ed27964` |

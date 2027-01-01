@@ -43,7 +43,7 @@ Name the evidence for each item. The file's own words are not evidence. `<checko
 |---|---|---|
 | 1. Running | A command, Monitor, sub-agent or wakeup | It ended with the old process. Read its log. When it finished, take the result. Otherwise start it again with its command, if still wanted |
 | 2. Batches | A branch | The report's line for it; `git -C <checkout> log --oneline -1 <branch>` against the tip in the file |
-| 2. Batches | A pull request or a run | `gh pr view <n> -R <owner/name> --json state,mergeStateStatus`; `gh run view <id> -R <owner/name> --json status,conclusion` |
+| 2. Batches | A pull request or a run | `bin/merge gates <n> --repo <repository>`, which also says when it is merged or closed; `gh run view <id> -R <owner/name> --json status,conclusion` |
 | 2. Batches | A wave set | The plan's Status and wave state lines |
 | 3. Operator steps | A step | Its row on `NEXT.md`, and a sign in the repository that it is done |
 | 4. Paths | A path | `[ -e <path> ]`. A scratchpad path of an old session is gone, so use the copy under `target/` |

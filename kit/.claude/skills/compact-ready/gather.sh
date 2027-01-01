@@ -49,13 +49,19 @@ worktrees() { # repository folder -> one line for each worktree with its branch,
   done
 }
 
+pulls() { # GitHub name -> one line for each open pull request. By REST, which a cloud session has too
+  numbers=$(bounded 20 gh api "repos/$1/pulls?state=open&per_page=100" --jq '.[].number' 2>/dev/null) || return 1
+  for number in $numbers; do
+    bounded 20 gh api "repos/$1/pulls/$number" --jq '"- pull request #\(.number) \(.head.ref): \(.mergeable_state // "unknown" | ascii_upcase)"' 2>/dev/null || return 1
+  done
+}
+
 read_repo() { # short name, GitHub name
   dir=$(product_checkout "$1")
   slug="$2"
   [ -d "$dir" ] || { echo "- UNKNOWN: no checkout at $dir"; return; }
   worktrees "$dir"
-  bounded 20 gh pr list -R "$slug" --state open --json number,headRefName,mergeStateStatus \
-    --jq '.[]|"- pull request #\(.number) \(.headRefName): \(.mergeStateStatus)"' 2>/dev/null || echo "- UNKNOWN: the pull requests were not read"
+  pulls "$slug" || echo "- UNKNOWN: the pull requests were not read"
   bounded 20 gh run list -R "$slug" --limit 30 --json workflowName,status,headBranch,databaseId,createdAt \
     --jq '.[]|select(.status!="completed")|"- run \(.databaseId) \(.workflowName) on \(.headBranch): \(.status) since \(.createdAt)"' 2>/dev/null || echo "- UNKNOWN: the runs were not read"
 }

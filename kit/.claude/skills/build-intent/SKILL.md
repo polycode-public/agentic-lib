@@ -144,7 +144,7 @@ Write `approved <date>` in the status of the set, unless the answer was "only th
 
 - **A step that only the person can do** stops that task alone. Print the step once, with its address or command in full, put its row on the board, and go on with all work that does not need it.
 - **When a set is live,** run the proof of each criterion that it completes, on the live thing. Then define the next set as in step 5, and go on. Ask nothing.
-- **The next size comes from this set.** With cloud workers, `bin/measure set <NAME>` writes its time in `measures/wave-sets.jsonl`, and `bin/intent size` reads it there. For a set by sub-agents, give its times: `--task-minutes`, `--gate-minutes`, `--end-minutes`. `--task-cost` gives the cost.
+- **The next size comes from this set.** After the merge, and the deploy when there is one, `bin/measure set <NAME>` writes its time in `measures/wave-sets.jsonl`, and `bin/intent size` reads it there. The start is the first task post to a cloud worker. For a set by sub-agents it is the commit that wrote `approved` or `building` in the status of the set, so push that commit before the first lane starts. To use other times, give `--task-minutes`, `--gate-minutes` and `--end-minutes`. `--task-cost` gives the cost.
 
 ## 8. Prove it, and rest
 

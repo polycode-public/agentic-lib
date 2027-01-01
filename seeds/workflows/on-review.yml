@@ -35,5 +35,5 @@ jobs:
       type: address-review
       work_item: ${{ inputs.work_item || github.event.pull_request.number || github.event.issue.number }}
       max_turns: 30
-      model: haiku       # system-under-test; Bedrock lane runs ANTHROPIC_MODEL (Haiku 4.5)
+      model: haiku # system-under-test; Bedrock lane runs ANTHROPIC_MODEL (Haiku 4.5)
     secrets: inherit

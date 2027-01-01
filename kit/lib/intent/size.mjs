@@ -75,7 +75,8 @@ const medianOf = (numbers) => {
 // tasks and workers, and the median of the sets counts. A way of work with no measured set keeps the time of MINUTES.
 export function measuredMinutes(rows) {
   const sets = rows.flatMap(({ measures = {} }) => {
-    const [tasks, hours, workers] = ["tasks", "hoursToProd", "workers"].map((name) => measures[name]?.value);
+    const [tasks, toProd, toMain, workers] = ["tasks", "hoursToProd", "hoursToMain", "workers"].map((name) => measures[name]?.value);
+    const hours = toProd ?? toMain;
     if (!(tasks > 0 && hours > 0 && workers >= 0)) return [];
     const way = workers > 0 ? "workers" : "agents";
     const lanes = Math.min(tasks, workers || CHAIN);
@@ -88,7 +89,7 @@ export function measuredMinutes(rows) {
       if (own.length === 0) return [way, times];
       const factor = medianOf(own);
       const [task, gate, end] = [times.task, times.gate, times.end].map((minutes) => Math.max(1, Math.round(minutes * factor)));
-      return [way, { task, gate, end, source: `${plural(own.length, "set")} that this repository measured, from dispatch to live (measures/wave-sets.jsonl)` }];
+      return [way, { task, gate, end, source: `${plural(own.length, "set")} that this repository measured, from dispatch to live, or to main where nothing deploys (measures/wave-sets.jsonl)` }];
     }),
   );
 }

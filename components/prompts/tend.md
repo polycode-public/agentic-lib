@@ -1,4 +1,5 @@
 <!-- prompt: tend (one-shot, scheduled) -->
+
 # Transformation: tend
 
 A scheduled maintenance pass. Make at most **one** small, self-contained

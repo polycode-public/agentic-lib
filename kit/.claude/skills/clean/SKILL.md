@@ -52,7 +52,7 @@ EOF
 `merged` and `content-on-main` (a squashed worktree branch whose every change already sits on
 `main`) are candidates. `UNIQUE` never is; list it under "kept" with its commit count. A branch
 with an open pull request is kept whatever the diff says
-(`gh pr list -R <owner/name> --state open --json headRefName`). A bare `origin` or `origin/HEAD` is a
+(`bin/state repositories` lists them). A bare `origin` or `origin/HEAD` is a
 symbolic ref, never a branch.
 
 **2. Worktrees of merged branches, in every repository.** `git -C <checkout> worktree list
@@ -97,7 +97,7 @@ open items (`- [ ]` entries, or the plan's open tasks) and their labels. Report 
 **8. GitHub issues needing attention, in every repository.**
 
 ```bash
-gh issue list -R <owner/name> --state open --limit 100 --json number,title,labels,updatedAt
+bin/state issues
 ```
 
 An open issue with the label `alarm` is a candidate to close when its cause is gone, with the evidence in
@@ -115,8 +115,8 @@ For each, read the failed step (`gh run view <id> -R <owner/name> --log-failed`,
 cause in one line. A red on `main` is reported first. A red on a dependabot branch usually means
 two grouped updates must land in order; say which PR lands first.
 
-**10. Open pull requests, in every repository.** `gh pr list -R <owner/name> --json
-number,title,headRefName,mergeable,statusCheckRollup`: number, branch, mergeable, failed checks.
+**10. Open pull requests, in every repository.** `bin/state repositories` gives the number and the branch of each, and
+`bin/merge gates <n> --repo <repository>` whether it merges and which checks failed.
 Report only. A merge goes through `/auto-merge` and nothing else.
 
 **11. Security alerts, in every repository.**
@@ -160,7 +160,8 @@ Run the agreed actions in category order and report each command's result.
 - **Build output.** `rm -rf` the directories named in the table, then the install command of each
   repository whose libraries went, in the foreground with a 600 s timeout.
 - **Inbox blocks.** Act on each, then change its marker to `[read]`.
-- **Issues.** `gh issue close <n> -R <owner/name> --comment "<the evidence>"`.
+- **Issues.** the evidence first, `gh api repos/<owner/name>/issues/<n>/comments -f body="<the evidence>"`, then
+  `gh api -X PATCH repos/<owner/name>/issues/<n> -f state=closed`.
 
 `git -C <checkout> worktree remove` and `git -C <checkout> branch -D` can be denied to the session by
 the permission settings. When a command is denied, print the whole remaining block for that category in a

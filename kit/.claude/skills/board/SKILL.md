@@ -110,7 +110,7 @@ Columns:
   - `waiting`: only a future time or an event with no actor moves it. `Status` names that time or event.
   - `blocked`: it waits on another item, a decision not yet made, or an outside party.
 
-  A change that is on `main` and waits only for a passive event is `waiting`. A branch that `git -C <checkout> ls-remote --heads origin` does not list is not in flight. Nor is a branch whose pull request `gh pr list -R <owner/name> --state all --head <branch>` reports `MERGED`.
+  A change that is on `main` and waits only for a passive event is `waiting`. A branch that `git -C <checkout> ls-remote --heads origin` does not list is not in flight. Nor is a branch whose pull request is merged: `bin/merge find <branch> --repo <repository>` says so.
 - `Where`: for an in-flight row, the short name of the repository, the branch, the pull request and each running run (`app: claude/brent-docs, PR #12`). Read it from `bin/state repositories`. For another row give `—`.
 - `Needs`: one of three.
   - `machine-ask`: a session does the work, and a person authenticates or approves. Examples are an SSO login, a command that the session's policy denies, or a write that needs the operator's yes.
@@ -160,13 +160,13 @@ A plan whose every open task is in a set is listed here only.
 
 **Part 2e. Plans with no open task.** One line each, as a candidate for `plans/archive/`. A render does not archive.
 
-**Part 3. Alarm issues.** Read the open issues with the label `alarm` in each repository:
+**Part 3. Alarm issues.** Read the open issues of each repository, and take those with the label `alarm`:
 
 ```bash
-gh issue list -R <owner/name> --state open --label alarm --limit 200 --json number,title,createdAt,updatedAt
+bin/state issues
 ```
 
-With none, print one sentence: `No open alarm issue.` Otherwise print one row for each cause:
+A repository whose issues are `UNKNOWN` is not without alarms: say that it was not read. With none, print one sentence: `No open alarm issue.` Otherwise print one row for each cause:
 
 | Repository | Cause | Issues | Recommended action | NEXT.md item |
 

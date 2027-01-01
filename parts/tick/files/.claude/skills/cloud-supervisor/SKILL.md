@@ -123,7 +123,7 @@ evidence, with its time.
 | The tick runs | `RemoteTrigger` with `list_runs` for the tick, and `get_run_log` for its words |
 | The set is approved, the lane started | `bin/lane state` |
 | The worker is done | `git -C <checkout> ls-remote --heads origin 'claude/<set>-*'` |
-| The pull request, its checks | `gh pr list -R <github> --head claude/<set>-set --state all --json number,state,url,mergedAt` |
+| The pull request, its checks | `bin/merge find claude/<set>-set --repo <product>`, then `bin/merge gates <n> --repo <product>` |
 | Merged, and live | `gh run list -R <github> --branch main --limit 3` |
 
 | What is seen | What to do |

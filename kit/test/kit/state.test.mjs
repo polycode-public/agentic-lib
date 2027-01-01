@@ -12,7 +12,7 @@ import { after, test } from "node:test";
 import { HERE } from "../../lib/repositories.mjs";
 import { handoverPath } from "../../lib/state/handover.mjs";
 import { joinState, readEvents, readFile, readState, writeFile } from "../../lib/state/state.mjs";
-import { boardView, handoverView, repositoriesView, roadmapView, workersView } from "../../lib/state/views.mjs";
+import { boardView, handoverView, issuesView, repositoriesView, roadmapView, workersView } from "../../lib/state/views.mjs";
 
 const NOW = new Date("2027-01-05T12:00:00Z");
 const LATER = new Date("2027-01-05T12:14:00Z");
@@ -40,16 +40,25 @@ const repositories = {
 const pools = { garden: ["anvil", "bugle", "cyclone"] };
 const names = pools.garden;
 
-const issues = [{ number: 9, title: "[ALARM] prod-env-x", url: "u", createdAt: "c", updatedAt: "d", labels: { nodes: [{ name: "alarm" }, { name: "ops" }] } }];
-const connection = (nodes) => ({ pageInfo: { hasNextPage: false }, nodes });
-const pull = { number: 4, title: "t", url: "u", isDraft: false, headRefName: "claude/a", headRefOid: "f00", mergeStateStatus: "CLEAN", createdAt: "c" };
+const issues = [{ number: 9, title: "[ALARM] prod-env-x", url: "u", createdAt: "2027-01-02T10:00:00Z", updatedAt: "2027-01-03T10:00:00Z", labels: [{ name: "alarm" }, { name: "ops" }] }, { number: 4, title: "t", pull_request: {}, labels: [] }].map(({ url, createdAt, updatedAt, ...one }) => ({ ...one, html_url: url, created_at: createdAt, updated_at: updatedAt }));
+const pull = { number: 4, title: "t", html_url: "u", draft: false, head: { ref: "claude/a", sha: "f00" }, created_at: "c" };
 const worker = (task, { setups = [] } = {}) => ({ pushedAt: "p", branches: { totalCount: 3 }, setups: { nodes: setups.map((name) => ({ name, target: { committedDate: "2027-01-04T10:00:00Z", message: `x\n\nClaude-Session: https://claude.ai/code/session_${name.split("-")[0]}` } })) }, tasks: { text: task }, lease: null, collab: { target: { history: { nodes: [{ committedDate: "2027-01-05T11:30:00Z" }] } } } });
 
 function graphqlAnswer(query) {
-  if (query.includes("MERGED")) return { r0: { b0: { nodes: [] }, b1: { nodes: [] } }, r1: { b0: { nodes: [] }, b1: { nodes: [{ number: 3 }] } } };
-  if (query.includes("mergeStateStatus")) return { r0: { pulls: connection([]), issues: connection([]) }, r1: { pulls: connection([pull]), issues: connection(issues) } };
   if (query.includes("collab:.collab")) return { anvil: worker("task: ab1\nbase: main\n", { setups: ["anvil-setup-aaaaaaa"] }), bugle: worker("task: ab2\n", { setups: ["bugle-setup-bbbbbbb"] }), cyclone: worker("") };
   return { anvil: { t0: { target: { oid: "0123456789", committedDate: "2027-01-05T11:50:00Z", message: "x\n\nCollab-Status: done" } } }, bugle: { t0: null } };
+}
+
+// The reads by REST, which each repository has of its own.
+function restAnswer(path) {
+  const isGarden = path.includes("org/garden");
+  if (path.includes("/pulls?state=all")) return path.endsWith("garden/pulls?state=all&per_page=100&head=org:claude/gone") ? [{ number: 3, state: "closed", merged_at: "2027-01-04T10:00:00Z", html_url: "u" }] : [];
+  if (path.includes("/pulls/4")) return { ...pull, mergeable_state: "clean" };
+  if (path.includes("/pulls?")) return isGarden ? [pull] : [];
+  if (path.includes("/issues?")) return isGarden ? issues : [];
+  if (path.includes("/actions/workflows")) return { workflows: [{ id: 1, name: "deploy" }] };
+  if (path.includes("/actions/runs?")) return { workflow_runs: [{ id: 7, workflow_id: 1, name: "deploy of a change", head_branch: "main", head_sha: "abc", event: "push", status: isGarden ? "queued" : "completed", created_at: "2027-01-05T11:00:00Z" }] };
+  throw new Error(`no answer for ${path}`);
 }
 
 const commitText = (time) => {
@@ -92,9 +101,10 @@ function gitAnswer(path, args) {
 const runWith = (down = []) => async (command, args, { input = "" } = {}) => {
   const what = command === "gh" ? `gh ${args[0]}` : command === "git" ? `git ${args[2]}` : command;
   if (down.includes(what)) throw Object.assign(new Error("no answer in 20 seconds"), { stdout: "" });
+  if (what === "gh api" && args[1] !== "graphql") return JSON.stringify(restAnswer(args[1]));
+  if (what === "gh api" && down.includes("graphql")) throw Object.assign(new Error("gh: GitHub GraphQL is not available (HTTP 403)"), { stdout: "" });
   if (what === "gh api") return JSON.stringify({ data: graphqlAnswer(JSON.parse(input).query) });
   if (what === "gh run" && args.includes("--workflow")) return JSON.stringify([{ databaseId: 6, headSha: "1234567890", status: "completed", conclusion: "success", updatedAt: "2027-01-05T09:00:00Z", url: "u" }]);
-  if (what === "gh run") return JSON.stringify([{ databaseId: 7, workflowName: "deploy", headBranch: "main", headSha: "abc", event: "push", status: args[3] === "org/garden" ? "queued" : "completed", createdAt: "2027-01-05T11:00:00Z" }]);
   if (command === "git") return gitAnswer(args[1], args.slice(2));
   throw new Error(`no answer for ${command}`);
 };
@@ -131,6 +141,12 @@ test("the view of the repositories", async () => {
     "- run 7 deploy on main: queued since 2027-01-05T11:00:00Z",
     "- issue #9 [ALARM] prod-env-x [alarm, ops]",
   ]);
+});
+
+test("the view of the issues has the label and the days of each, and never none for a read that failed", async () => {
+  const lines = ["## supervisor: org/factory", "- no open issue", "## garden: org/garden", "- issue #9 [ALARM] prod-env-x [alarm, ops] opened 2027-01-02, changed 2027-01-03"];
+  assert.deepEqual(issuesView(await read(), NOW), lines);
+  assert.equal(issuesView(await read({ down: ["gh api"] }), NOW).filter((line) => line.startsWith("- UNKNOWN: the issues were not read")).length, 2);
 });
 
 test("the view of the workers, with and without a base", async () => {
@@ -184,6 +200,14 @@ test("a read that fails with no earlier file is unknown, and never none", async 
   assert.deepEqual(repositoriesView(state, NOW).filter((line) => line.includes("issues were")), Array(2).fill("- UNKNOWN: the issues were not read (no answer in 20 seconds). There is no earlier read."));
   assert.ok(workersView(state, names, NOW).includes("UNKNOWN: anvil was not read (no answer in 20 seconds). There is no earlier read."));
   assert.deepEqual([state.alarms.value, state.workers.anvil.value], [null, null]);
+});
+
+test("where GitHub refuses GraphQL, a repository has its own facts, and what GraphQL reads is unknown with the cause", async () => {
+  const state = await read({ down: ["graphql"] });
+  assert.deepEqual(repositoriesView(state, NOW), repositoriesView(await read(), NOW));
+  assert.ok(workersView(state, names, NOW).includes("UNKNOWN: anvil was not read (gh: GitHub GraphQL is not available (HTTP 403)). There is no earlier read."));
+  assert.deepEqual(handoverView(state, NOW), handoverView(await read(), NOW));
+  assert.equal(state.alarms.unknown, undefined);
 });
 
 test("the setup of a worker is unknown when the product was not fetched", async () => {

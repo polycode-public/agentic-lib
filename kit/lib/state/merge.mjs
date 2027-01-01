@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Polycode Limited
 
-// The one pull request of a set, and the gates of /auto-merge, by GitHub's REST API. A cloud session gets a 403 from
-// GraphQL. Each gate answers pass, wait (a later read can pass), stop (something must change) or question (this place
-// cannot read it, so a person decides).
+// The gates of a merge, for each pull request, by GitHub's REST API, because a cloud session gets a 403 from GraphQL. This is
+// their one master: bin/merge reads them for the skills auto-merge and watch, and a part can add gates of its own. Each
+// gate answers pass, wait (a later read can pass), stop (something must change) or question (this place cannot read it, so a
+// person decides). A gate that was not read is a question, and never a pass.
+
+import { graphql, repositoryField } from "./github.mjs";
 
 const PAGE = 100;
 
@@ -24,19 +27,17 @@ export async function pullOf(run, github, branch) {
 }
 
 // A pull request that a person closed stays closed: only a branch with none gets one.
-export async function openPull(run, github, { set, branch, lanes, by }) {
+export async function openOnce(run, github, { branch, title, body, draft = false }) {
   const found = await pullOf(run, github, branch);
   if (found) return { ...found, opened: false };
-  const list = lanes.map(({ task, branch: from }) => `- ${task}, from \`${from}\``).join("\n");
-  const body = `Wave set ${set}, built and landed in the cloud. One commit for each task:\n\n${list}\n\nGenerated with [Claude Code](https://claude.com/claude-code)${by.session ? `\n\nhttps://claude.ai/code/${by.session}` : ""}\n`;
-  const { number, html_url: url } = await send(run, "POST", `repos/${github}/pulls`, { title: `${set}: ${lanes.map(({ task }) => task).join(", ")}`, head: branch, base: "main", body });
+  const { number, html_url: url } = await send(run, "POST", `repos/${github}/pulls`, { title, head: branch, base: "main", body, draft });
   return { number, state: "open", url, opened: true };
 }
 
-const pass = (text) => ({ state: "pass", text });
-const wait = (text) => ({ state: "wait", text });
-const stop = (text) => ({ state: "stop", text });
-const question = (text) => ({ state: "question", text });
+export const pass = (text) => ({ state: "pass", text });
+export const wait = (text) => ({ state: "wait", text });
+export const stop = (text) => ({ state: "stop", text });
+export const question = (text) => ({ state: "question", text });
 
 // The latest verdict of each reviewer. A comment changes no earlier verdict.
 export function reviewGate(reviews) {
@@ -46,8 +47,26 @@ export function reviewGate(reviews) {
   return against.length ? stop(`${against.join(", ")} asked for changes`) : pass("nobody asks for changes");
 }
 
-// The threads of the comments on lines. GitHub's REST has no field for a resolved thread, and the proxy of a cloud session
-// answers them by a route of its own. A comment that is in no thread means that the threads were not all read.
+// The threads of the comments on lines, as { resolved, path, comment_ids }. GitHub's REST has no field for a resolved thread.
+// The proxy of a cloud session answers them by a route of its own, which GitHub itself does not have. Every other place has
+// GraphQL, which that proxy refuses. So each place has one way, and where none answers, the gate is a question.
+async function readThreads(run, github, number) {
+  let first;
+  try {
+    const answer = await get(run, `repos/${github}/pulls/${number}/ccr/review_threads`);
+    return Array.isArray(answer) ? answer : answer.threads;
+  } catch (error) {
+    first = error.message;
+  }
+  try {
+    const { data } = await graphql(run, [`${repositoryField("r", github)} { pullRequest(number: ${Number(number)}) { reviewThreads(first: ${PAGE}) { nodes { isResolved path comments(first: ${PAGE}) { nodes { databaseId } } } } } }`]);
+    return data.r.pullRequest.reviewThreads.nodes.map(({ isResolved, path, comments }) => ({ resolved: isResolved, path, comment_ids: comments.nodes.map(({ databaseId }) => databaseId) }));
+  } catch (error) {
+    throw new Error(`no way to read the threads answered (${first}; ${error.message})`);
+  }
+}
+
+// A comment that is in no thread means that the threads were not all read.
 export function threadGate(comments, threads) {
   if (comments.length === 0) return pass("no review thread");
   const read = new Set(threads.flatMap((thread) => thread.comment_ids));
@@ -59,6 +78,7 @@ export function threadGate(comments, threads) {
 export function mergeableGate({ draft, mergeable, mergeable_state: state }) {
   if (draft) return stop("it is a draft");
   if (mergeable === false || state === "dirty") return stop("it conflicts with main");
+  if (state === "behind") return stop("it is behind main, and a rule of main asks for a branch that is up to date");
   if (mergeable === null || state === "unknown") return wait("GitHub is working out whether it merges");
   return state === "clean" ? pass("it merges cleanly") : wait(`GitHub calls it ${state}`);
 }
@@ -87,38 +107,20 @@ export function requiredGate(rules, checks) {
   return bad.length ? stop(`${bad.join(", ")} did not pass, and main needs it`) : pass(needed.length ? `main's checks passed: ${needed.join(", ")}` : "main names no check");
 }
 
-// Every gate of one pull request: [{ gate, state, text }]. `approval` is that of approvalOf, `lanes` and `strange` those
-// of readLanes, and `head` the tip of the set's branch on origin.
-export async function readGates(run, { cloudSet, repository, number, head, lanes, strange, approval }) {
-  const { github, name } = repository;
+// The gates that each pull request has, as { <gate>: read }. `head` is the commit that is to merge.
+export function pullGates(run, github, { number, head }) {
   const at = `repos/${github}`;
-  const homes = [...new Set(cloudSet.briefs.map((brief) => brief.repository))];
-  const readers = {
-    "approval"() {
-      if (approval.reason) return question(approval.reason);
-      if (!approval.fromForm) return question(`GitHub's own form did not make the command ${approval.id}, so it can be a session's`);
-      if (!approval.merges.includes(name)) return question(`the document of ${cloudSet.set} did not say "Merge in the cloud: ${name}" when it was approved, or does not say it now`);
-      if (approval.changed.length) return question(`the task message of ${approval.changed.join(", ")} is not the one that ${approval.id} approved`);
-      return pass(`${approval.id} approved a document that merges ${name} in the cloud`);
-    },
-    "one product": () => (homes.length === 1 ? pass(name) : question(`the set is in ${homes.join(" and ")}, and the laptop reads the order of their deploys`)),
-    "own merge gate": () => (repository.own_merge_gate === "yes" ? question(`the merge gate of ${name} does not run here`) : pass("none")),
-    "landed"() {
-      const open = lanes.filter(({ state }) => state !== "landed");
-      if (open.length) return stop(open.map(({ task, state }) => `${task} is ${state}`).join(", "));
-      return strange ? question(`${strange} commits of the branch are no landing, so somebody else works on it`) : pass("each commit is a landing at the tip of its lane");
-    },
+  return {
     async "head and merge"() {
       const pull = await get(run, `${at}/pulls/${number}`);
       if (pull.state !== "open") return stop(`it is ${pull.merged ? "merged" : "closed"}`);
+      if (pull.base.ref !== "main") return stop(`it goes to ${pull.base.ref}, and these gates are for main`);
       return pull.head.sha === head ? mergeableGate(pull) : wait(`its head is ${pull.head.sha.slice(0, 9)}, and the branch is at ${head.slice(0, 9)}`);
     },
     "reviews": async () => reviewGate(whole(await get(run, `${at}/pulls/${number}/reviews?per_page=${PAGE}`), "reviews")),
     async "threads"() {
       const comments = whole(await get(run, `${at}/pulls/${number}/comments?per_page=${PAGE}`), "review comments");
-      if (comments.length === 0) return threadGate([], []);
-      const answer = await get(run, `${at}/pulls/${number}/ccr/review_threads`);
-      return threadGate(comments, Array.isArray(answer) ? answer : answer.threads);
+      return threadGate(comments, comments.length === 0 ? [] : await readThreads(run, github, number));
     },
     "runs": async () => runGate(whole((await get(run, `${at}/actions/runs?head_sha=${head}&per_page=${PAGE}`)).workflow_runs, "runs")),
     async "required checks"() {
@@ -130,7 +132,21 @@ export async function readGates(run, { cloudSet, repository, number, head, lanes
       return going.length ? wait(`on main: ${going.map((one) => one.name).join(", ")}`) : pass("nothing runs on main");
     },
   };
-  return Promise.all(
+}
+
+// Whether the branch of a pull request is where its head is. A commit that GitHub did not take into the pull request yet
+// would be left behind.
+export async function tipGate(run, github, { branch, from, head }) {
+  if (from !== github) return question(`its branch is in ${from ?? "a repository that is gone"}, and not in ${github}`);
+  const { object } = await get(run, `repos/${github}/git/ref/heads/${branch.split("/").map(encodeURIComponent).join("/")}`);
+  return object.sha === head ? pass(`${branch} is at ${head.slice(0, 9)}`) : wait(`${branch} is at ${object.sha.slice(0, 9)}, and the head of the pull request is ${head.slice(0, 9)}`);
+}
+
+export const ownGate = ({ name, own_merge_gate: own }) => (own === "yes" ? question(`the merge gate of ${name} does not run here`) : pass("none"));
+
+// Reads each gate of { <gate>: read }: [{ gate, state, text }].
+export const readAll = (readers) =>
+  Promise.all(
     Object.entries(readers).map(async ([gate, read]) => {
       try {
         return { gate, ...(await read()) };
@@ -139,7 +155,8 @@ export async function readGates(run, { cloudSet, repository, number, head, lanes
       }
     }),
   );
-}
+
+export const linesOf = (gates) => gates.map(({ gate, state, text }) => `  ${state.padEnd(8)} ${gate}: ${text}`).join("\n");
 
 // The answer of all gates: the worst of them decides.
 export const answerOf = (gates) => ["stop", "question", "wait"].find((state) => gates.some((gate) => gate.state === state)) ?? "pass";

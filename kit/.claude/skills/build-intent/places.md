@@ -11,11 +11,11 @@ Read this once, at the start. The steps are those of `SKILL.md`, with these diff
 
 | In the steps | Here |
 |---|---|
-| `gh pr`, `gh issue` and `gh api graphql` | GitHub answers 403, because they use GraphQL. Use the GitHub tools of the session, or `gh api repos/<owner/name>/...` |
-| Open a pull request | `gh api repos/<owner/name>/pulls -f title=<title> -f head=<branch> -f base=main -f body=<body>` |
-| `/auto-merge` | Its gates hold. Read them by REST: `pulls/<n>`, `commits/<sha>/check-runs` and `pulls/<n>/comments`. REST does not say whether a thread is resolved, so a comment with no answer blocks. Then `gh api -X PUT repos/<owner/name>/pulls/<n>/merge -f merge_method=merge -f sha=<head>` |
+| A command of GitHub | REST works: `bin/merge`, `bin/state`, `bin/watch-ci`, `gh run` and `gh api repos/<owner/name>/...`, for the repositories of the session alone. GraphQL gets a 403, so `gh pr`, `gh issue` and `gh api graphql` work on the laptop alone |
+| Open a pull request | `bin/merge open --head <branch> --title <title> --body-file <file>` |
+| `/auto-merge` and `/watch` | They work as on the laptop. `bin/merge gates <n>` reads an open review thread here too. A `question` is never a pass: put it on the board |
 | The command `agentic-lib` | It comes from another repository, and the session can get a 403 for that. Then take the package `@polycode-public/agentic-lib` at the same version from npm. When neither answers, `add` is a step of the person on their own computer. Print it, and go on with the plan |
-| `bin/state` | `bin/state board` answers. The parts that read GitHub say UNKNOWN |
+| `bin/state` | It answers for the repositories of the session. The cloud workers, and a repository that the session does not have, say `UNKNOWN` with the cause |
 | A cloud account or a package registry | There is no sign-in. GitHub Actions deploys from `main`. The setup of the account is a step of the person, on their own computer or in their browser |
 | `/loop` and a wait | The machine pauses after a few minutes with no activity. Wait for a run in a command that polls, with a limit of ten minutes, and start it again |
 | `/collab-loop` | It starts sessions from a computer with a terminal. Here use `/iterate` |

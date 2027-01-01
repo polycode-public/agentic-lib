@@ -5,14 +5,14 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { flakyJobs, jobMinutes, prodDeploys, pullsMerged, testRuns } from "./ci.mjs";
 import { readChecks } from "../documents/checked.mjs";
 import { machineText, namedFiles, parseNamed, startText } from "./documents.mjs";
 import { changedAgain, codeWithTest, commitKinds, dayWindow, factoryCommits, faultsFound, hotFiles } from "./git.mjs";
 import { DAY, addDays, dayOf, startOf } from "./numbers.mjs";
 import { known, measured, unknown } from "./rows.mjs";
-import { hoursToProd, setStart, setWorkers, taskCount, tasksInSeries } from "./wave-sets.mjs";
+import { hoursToMain, hoursToProd, setStart, setWorkers, taskCount, tasksInSeries } from "./wave-sets.mjs";
 import { changesFiles, landedBranches, landingsOf, postsOf, reportOf, startsOf, waitToLand, workerTime } from "./workers.mjs";
 import { agentUse, operatorMessages, tokensPerTask, transcriptFiles } from "./transcripts.mjs";
 import { isAlone, productsAndSupervisor, productsOf } from "../repositories.mjs";
@@ -28,7 +28,7 @@ const NO_SOURCE = {
 };
 
 export const DEFINITIONS = [commitKinds, factoryCommits, codeWithTest, changedAgain, hotFiles, faultsFound, namedFiles, startText, machineText, pullsMerged, prodDeploys, testRuns, jobMinutes, flakyJobs, workerTime, waitToLand, landedBranches, tokensPerTask, operatorMessages].map(({ name, definition }) => [name, definition]);
-export const SET_DEFINITIONS = [setStart, hoursToProd, taskCount, setWorkers, tasksInSeries].map(({ name, definition }) => [name, definition]);
+export const SET_DEFINITIONS = [setStart, hoursToProd, hoursToMain, taskCount, setWorkers, tasksInSeries].map(({ name, definition }) => [name, definition]);
 
 const once = (read) => {
   const held = new Map();
@@ -221,7 +221,13 @@ export async function setRow({ sources, run, here, repositories, now }, name) {
   const about = merges.length ? Math.min(...merges) : now.getTime();
   const reads = makeReads({ sources, run, here, repositories, since: about - 30 * DAY });
   const workers = reads.workers(about - 4 * DAY);
-  const start = await measured(async () => setStart.of(await workers, set));
+  const start = await measured(async () => {
+    const posts = await workers;
+    // It fetches the main of this repository, whose history has the status of the set.
+    await reads.log("supervisor");
+    return setStart.of(posts, set, await sources.setVersions(repositories.supervisor, basename(setFile(here, set))));
+  });
+  const mergedAt = merges.length ? Math.max(...merges) : null;
 
   const row = { set, readAt: now.toISOString(), measures: {}, repositories: {} };
   let end = null;
@@ -243,9 +249,10 @@ export async function setRow({ sources, run, here, repositories, now }, name) {
   const noProd = "no merged pull request of the set was put on prod";
   row.measures[setStart.name] = start.value ? known(new Date(start.value).toISOString()) : start;
   row.measures[hoursToProd.name] = end && start.value ? known(hoursToProd.of(start.value, end)) : unknown(start.unknown ?? noProd);
+  row.measures[hoursToMain.name] = mergedAt && start.value ? known(hoursToMain.of(start.value, mergedAt)) : unknown(start.unknown ?? "no pull request of the set merged");
   row.measures[taskCount.name] = await measured(() => taskCount.of(text));
   row.measures[tasksInSeries.name] = await measured(async () => tasksInSeries.of((await Promise.all(productsAndSupervisor(repositories).map((product) => reads.log(product)))).flat(), text));
-  row.measures[setWorkers.name] = end && start.value ? await measured(async () => setWorkers.of(await workers, set, start.value, end)) : unknown(start.unknown ?? noProd);
+  row.measures[setWorkers.name] = mergedAt && start.value ? await measured(async () => setWorkers.of(await workers, set, start.value, end ?? mergedAt)) : unknown(start.unknown ?? noProd);
   return row;
 }
 

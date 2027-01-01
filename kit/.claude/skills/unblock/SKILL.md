@@ -21,15 +21,15 @@ Read `NEXT.md` in full. After a `/board` render, take the rows that it showed. W
 
 ## 2. Test each row against evidence
 
-Name the evidence for each row. Never mark a row current from memory. `<owner/name>` is the GitHub name in `repositories.toml` of the row's repository.
+Name the evidence for each row. Never mark a row current from memory. `<repository>` is the short name in `repositories.toml` of the row's repository, and `<owner/name>` its `github`.
 
 | The row waits on | Read |
 |---|---|
 | Another row | Is it on `NEXT.md`, or open in its plan? |
 | A date | Today's date |
-| A merge or a deploy | `gh pr list -R <owner/name> --state all --head <branch>`, `gh run list -R <owner/name>` |
+| A merge or a deploy | `bin/merge find <branch> --repo <repository>`, `gh run list -R <owner/name>` |
 | A secret or a variable | `gh secret list -R <owner/name>`, `gh variable list -R <owner/name>` |
-| A GitHub setting or an issue | `gh issue list -R <owner/name>`, `gh api repos/<owner/name>/...` |
+| A GitHub setting or an issue | `bin/state issues`, `gh api repos/<owner/name>/...` |
 | A message or a reply | The inboxes, the repositories and the mail connector |
 | A console value | The API or CLI first |
 | A third-party release | The registry, for example `bin/in app npm view <package> <field>` |
