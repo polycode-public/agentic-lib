@@ -10,6 +10,13 @@ description: Set up the AWS account that this repository deploys to, new or exis
 
 Use this once for each repository, and again when it leaves AWS. For the stacks, use the skill `aws-stack`.
 
+There are two ways to the same role, with the same trust and the same variable:
+
+| The person has | Use |
+|---|---|
+| A browser alone | The skill `onboard`. A link opens a stack in the AWS console that makes the provider, the role, the bootstrap and the budget alarm. Step 1 below says how to get an account |
+| A command line with the AWS CLI | The steps below, which end with `bin/aws-setup` |
+
 **Each write to AWS or GitHub waits for the person's yes.** Show the command and say what it does. Run it after the yes, read the result, and give it. A read needs no yes. A yes for one command is not a yes for the next. A step on an AWS page is the person's, because it needs their sign-in, their card or their phone. Never ask for a password, a key or a code.
 
 ## 1. The account
@@ -107,5 +114,6 @@ This deletes the stacks and the data in them. Say which data that is, from `AWS_
 2. After the yes, run `bin/aws-remove --confirm {{github}}`. It takes the repository variables, then the stacks with the tag of this repository in each region, then the two roles.
 3. Give the person each line that starts with `kept`. A bucket or a table that a stack keeps by its own setting still costs money until the person deletes it.
 4. The provider and the bootstrap stay, because other projects can use them. So do the files that the CDK uploaded. `cdk gc` finds uploaded files that no stack uses: https://docs.aws.amazon.com/cdk/v2/guide/ref-cli-cmd-gc.html
-5. When the account was for this repository alone, the person can close it. AWS keeps it for 90 days, in which it can be opened again. https://docs.aws.amazon.com/accounts/latest/reference/manage-acct-closing.html
-6. Take the `aws_` lines out of `repositories.toml` and remove the part.
+5. When the access came from the skill `onboard`, its stack has the roles, the bootstrap and perhaps the provider. Remove it last, by "Take the access away" of that skill.
+6. When the account was for this repository alone, the person can close it. AWS keeps it for 90 days, in which it can be opened again. https://docs.aws.amazon.com/accounts/latest/reference/manage-acct-closing.html
+7. Take the `aws_` lines out of `repositories.toml` and remove the part.

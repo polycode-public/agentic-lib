@@ -24,11 +24,11 @@ Pages that people with disabilities can use: checks to WCAG 2.2 AA on each pull 
 Stacks on AWS in JavaScript CDK, deployed from main with no key, and proved to answer.
 
 - **Suits an intent with:** an API or a function that runs on the internet; data that a server keeps; a form that sends what a person types; work that starts on a schedule or an event with no computer of a person; a system that must cost nothing while nobody uses it.
-- **Skills:** `/aws-account`, `/aws-stack`.
+- **Skills:** `/aws-account`, `/aws-stack`, `/onboard`.
 - **Accounts:** an AWS account, and a person who is an administrator of it.
-- **Tools:** the AWS CLI 2, 2.32.0 or later for a sign-in with no IAM Identity Center; gh, with write access to the repository; jq; the npm packages of the CDK: npm install --save-dev aws-cdk@2 aws-cdk-lib@2 constructs@10.
+- **Tools:** a browser is enough for the setup, by the skill onboard; for the setup from a command line: the AWS CLI 2, 2.32.0 or later for a sign-in with no IAM Identity Center, gh with write access to the repository, and jq; the npm packages of the CDK: npm install --save-dev aws-cdk@2 aws-cdk-lib@2 constructs@10.
 - **Cost:** About 0 USD a month for the example, because AWS charges it for each request. What you add has a cost of its own.
-- **Steps of a person:** sign in to AWS; say yes to each write that sets up the account; choose the limit of the budget alarm and the address for its mail.
+- **Steps of a person:** sign in to AWS; make the access stack from a link, or say yes to each write that sets up the account; choose the limit of the budget alarm and the address for its mail.
 - **Proof:** A push to main deploys the example, the last step of the run says that its address answers, and bin/aws-remove leaves nothing of the repository in the account.
 
 ## behaviour

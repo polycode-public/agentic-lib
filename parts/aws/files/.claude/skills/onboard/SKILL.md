@@ -1,0 +1,58 @@
+---
+name: onboard
+description: Take a person from a new repository to a first live deploy, with a browser alone. Lists what the chosen parts need (accounts, secrets, steps of a person), tests each access, and gives the one next step, such as the link that makes the access to AWS. Safe to stop and to run again in another session, also in the cloud. Invoke for "/onboard", "connect AWS", "I have no command line", "what do you need from me", after a part was added, or when a deploy is skipped because the variable AWS_DEPLOY_ROLE_ARN is not there.
+---
+
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (C) 2026-2027 Polycode Limited -->
+
+# onboard
+
+```bash
+bin/onboard
+```
+
+It prints one line for each need, then the one next step. It reads GitHub and files, so it works with no sign-in to AWS. It keeps no state: run it again after each step, in this session or in another one.
+
+| A line starts with | It means |
+|---|---|
+| `met` | The access was read, and it is right |
+| `open` | It was read, and it is not there yet |
+| `not read` | This session cannot read it. The line says where the person sees it. Never take it for met or for open |
+
+Give the person **one step at a time**, with each address in full, and wait until they say that it is done. Then run the program again. When a step is the session's own, do it.
+
+- A page of AWS or of GitHub is the person's, because it needs their sign-in. Never ask for a password, a key, a code or the value of a secret.
+- In a cloud session GitHub does not show the variables, the secrets and the OIDC subject. The proof is then the deploy that ran.
+
+## The access to AWS
+
+The step gives a link that opens the AWS console with a stack filled in. Before you give it, say these three things:
+
+1. **What it makes:** a role that only `main` of this repository can take, GitHub's identity provider, the bootstrap of the CDK, and a budget alarm when they type an address. It makes no key.
+2. **What it allows:** a push to `main` can then change everything in the account, because the bootstrap deploys with `AdministratorAccess`. So an account with a live system of another project is a poor place for a first try.
+3. **What it costs:** the stack itself, nothing. The files of the deploys cost cents in a month.
+
+The program reads the template at the public address and compares its hash with `lib/onboard/published.json`. When they differ, or there is no address, it gives the other way: the person uploads `lib/onboard/template.json` of this repository in the console.
+
+After the first look at the account, choose the options and run the program again:
+
+| The account has | Option |
+|---|---|
+| The identity provider `token.actions.githubusercontent.com` | `--provider there` |
+| The stack `CDKToolkit` in the region | `--bootstrap there` |
+
+| The stack ends with | Do this |
+|---|---|
+| `already exists` for the provider, or a name with `cdk-hnb659fds` | Delete the stack that failed, and use the option of the table above |
+| `already exists` for `<project>-deploy` | Another repository has a folder of that name, or `bin/aws-setup` made the role. Ask the person. Do not delete it |
+
+## Take the access away
+
+Each of these deletes something, so each waits for the person's yes.
+
+1. Delete the other stacks of this repository first, because the access stack holds the role that deletes them. `AWS_ACCOUNT.md` lists them. In the console: CloudFormation, the stack, **Delete**.
+2. In S3, open the bucket `cdk-hnb659fds-assets-<account>-<region>` and choose **Empty**. AWS does not delete a bucket that has files. Leave this out when `CdkBootstrap` was `there`.
+3. When another repository came to use the identity provider that this stack made, stop: the provider goes with the stack. IAM, **Roles**, shows each role that trusts it.
+4. Delete the stack `<project>-access`. It takes all that it made. A provider and a bootstrap that were `there` stay.
+5. Delete the variable `AWS_DEPLOY_ROLE_ARN` in the settings of the repository.

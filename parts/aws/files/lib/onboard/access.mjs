@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026-2027 Polycode Limited
+
+// The access stack: the link that opens it in the browser, filled in for one repository, and what must hold for it before a
+// person gets the link.
+
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+
+const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
+export const templateText = () => read("template.json");
+export const published = () => JSON.parse(read("published.json"));
+export const TEMPLATE_PATH = "lib/onboard/template.json";
+export const ROLE_VARIABLE = "AWS_DEPLOY_ROLE_ARN";
+
+export const stackName = (project) => `${project}-access`;
+export const roleArn = ({ account, project }) => `arn:aws:iam::${account}:role/${project}-deploy`;
+
+// GitHub puts the ids of the owner and the repository in the subject of each repository that was made after this day.
+// https://docs.github.com/en/actions/reference/security/oidc
+const IDS_SINCE = Date.parse("2026-07-16T00:00:00Z");
+
+// The subject of a job on main. `prefix` is GitHub's own answer. A cloud session cannot read it, and then it is made from
+// what GitHub says of the repository.
+export function subjectOf(repository, prefix) {
+  const { full_name: name, id, owner, created_at: made } = repository;
+  const [login, own] = name.split("/");
+  const withIds = Date.parse(made) >= IDS_SINCE;
+  return `${prefix ?? (withIds ? `repo:${login}@${owner.id}/${own}@${id}` : `repo:${name}`)}:ref:refs/heads/main`;
+}
+
+// A value of the template with its functions worked out, for these parameters.
+export function resolve(template, given, { account, region }) {
+  const defaults = Object.entries(template.Parameters).map(([name, { Default }]) => [name, Default]);
+  const values = { ...Object.fromEntries(defaults), ...given, "AWS::AccountId": account, "AWS::Region": region, "AWS::Partition": "aws" };
+  const work = (value) => {
+    if (Array.isArray(value)) return value.map(work);
+    if (value === null || typeof value !== "object") return value;
+    const [[name, inner], ...more] = [...Object.entries(value), []];
+    if (more.length === 1) {
+      if (name === "Ref") return values[inner] ?? `<${inner}>`;
+      if (name === "Fn::Sub") return inner.replace(/\$\{([^}]+)\}/g, (_all, key) => values[key] ?? `<${key}>`);
+      if (name === "Fn::GetAtt") return `<${inner.join(".")}>`;
+      if (name === "Fn::Equals") return work(inner[0]) === work(inner[1]);
+      if (name === "Fn::Not") return !work(inner[0]);
+    }
+    return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, work(one)]));
+  };
+  const holds = (condition) => !condition || work(template.Conditions[condition]);
+  return Object.fromEntries(Object.entries(template.Resources).filter(([, { Condition }]) => holds(Condition)).map(([id, resource]) => [id, work(resource)]));
+}
+
+const NAMES = ["RoleName", "BucketName", "RepositoryName", "Name", "PolicyName"];
+const AUDIENCE = "token.actions.githubusercontent.com:aud";
+const SUBJECT = "token.actions.githubusercontent.com:sub";
+
+// Whether a subject is main of this repository, with its ids or without them.
+function isOwnSubject(subject, repository) {
+  const [, login, own] = String(subject).match(/^repo:([^/@*?]+)(?:@\d+)?\/([^/@*?]+)(?:@\d+)?:ref:refs\/heads\/main$/) ?? [];
+  return `${login}/${own}`.toLowerCase() === repository.toLowerCase();
+}
+
+// What is wrong with the stack for this repository. `parameters` are those of the link.
+export function accessProblems(template, parameters, { account, region, project, repository }) {
+  const problems = [];
+  for (const [name, value] of Object.entries(parameters)) {
+    const { AllowedPattern: pattern, AllowedValues: values } = template.Parameters[name] ?? {};
+    if (!template.Parameters[name]) problems.push(`the template has no parameter ${name}`);
+    else if ((pattern && !new RegExp(`^(?:${pattern})$`).test(value)) || (values && !values.includes(value))) problems.push(`the template does not take ${name} ${value}`);
+  }
+  const resources = resolve(template, parameters, { account, region });
+  for (const [id, { Type, Properties = {} }] of Object.entries(resources)) {
+    for (const { Effect, Principal, Condition = {} } of Properties.AssumeRolePolicyDocument?.Statement ?? []) {
+      if (Effect !== "Allow" || Principal.Service === "cloudformation.amazonaws.com") continue;
+      if (Principal.Federated) {
+        if (Condition.StringEquals?.[AUDIENCE] !== "sts.amazonaws.com") problems.push(`${id} trusts another audience`);
+        const subject = Condition.StringEquals?.[SUBJECT];
+        if (!isOwnSubject(subject, repository)) problems.push(`${id} trusts ${subject ?? "a pattern"}, which is not main of ${repository}`);
+      } else if (Condition.ArnEquals?.["aws:PrincipalArn"] !== roleArn({ account, project })) problems.push(`${id} can be used by another role than ${project}-deploy`);
+    }
+    // The CDK finds its bootstrap by names of its own. The name of an inline policy is inside its role.
+    const names = [...(Type === "AWS::IAM::Policy" ? [] : NAMES.map((key) => Properties[key])), Properties.Budget?.BudgetName].filter(Boolean);
+    for (const name of names) if (!name.startsWith(`${project}-`) && !/^(cdk-|\/cdk-bootstrap\/)hnb659fds[-/]/.test(name)) problems.push(`${id} has the name ${name}, which does not start with ${project}-`);
+  }
+  return problems;
+}
+
+// The parameters that the link fills in. The address for the budget's mail is not one: the person types it on the page,
+// so that it is in no link and in no file.
+export const parametersOf = ({ project, repository, subject, provider = "make", bootstrap = "make" }) => ({ Project: project, Repository: repository, Subject: subject, GitHubProvider: provider, CdkBootstrap: bootstrap });
+
+const consoleOf = (region) => `https://${region}.console.aws.amazon.com/cloudformation/home?region=${region}#/stacks/create`;
+
+// https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cfn-console-create-stacks-quick-create-links.html
+export function quickCreateLink({ region, project, templateUrl, parameters }) {
+  const query = { templateURL: templateUrl, stackName: stackName(project), ...Object.fromEntries(Object.entries(parameters).map(([name, value]) => [`param_${name}`, value])) };
+  return `${consoleOf(region)}/review?${Object.entries(query).map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join("&")}`;
+}
+export const uploadPage = (region) => consoleOf(region);
+
+// Why the published template cannot be used, or null. `get` gives the bytes of an address.
+export function publicationProblem({ sha256, templateUrl }, get) {
+  if (!templateUrl) return "this version of the template has no public address yet";
+  if (!/^https:\/\/[a-z0-9.-]+\.s3\.[a-z0-9-]+\.amazonaws\.com\//.test(templateUrl)) return `${templateUrl} is no address of S3`;
+  let bytes;
+  try {
+    bytes = get(templateUrl);
+  } catch (error) {
+    return `${templateUrl} was not read: ${error.message.split("\n")[0]}`;
+  }
+  return createHash("sha256").update(bytes).digest("hex") === sha256 ? null : `${templateUrl} holds another template than this repository`;
+}

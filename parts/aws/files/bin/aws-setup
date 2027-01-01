@@ -3,7 +3,8 @@
 # Copyright (C) 2026 Polycode Limited
 #
 # Lets the deploy workflow of this repository deploy to its AWS account. The account, the region and the profile are those of
-# repositories.toml. A second run makes each part match the files again. Each write is printed before it runs.
+# repositories.toml. A second run makes each part match the files again. Each write is printed before it runs. The skill
+# onboard gives the same role from a browser, with no command line.
 #
 #   bin/aws-setup --dry-run         reads, and prints each write in its place
 #   bin/aws-setup                   does the writes: the GitHub OIDC provider and the CDK bootstrap when the account has none, the
@@ -25,7 +26,7 @@ for argument in "$@"; do
   case $argument in
     --dry-run) DRY=1 ;;
     --cloud-workers) WORKERS=1 ;;
-    *) sed -n '8,12p' "$0" | sed 's/^# *//' >&2; exit 2 ;;
+    *) sed -n '9,13p' "$0" | sed 's/^# *//' >&2; exit 2 ;;
   esac
 done
 WORK=$(mktemp -d)
@@ -60,6 +61,9 @@ if present aws cloudformation describe-stacks --stack-name CDKToolkit --region "
     die "the CDK bootstrap of $REGION has no role $EXECUTION_ROLE, so it has a qualifier of its own. infra/iam/deploy.json names the default one"
   echo "CDK bootstrap in $REGION: present"
   echo "CloudFormation deploys with: $(jq -r '[.AttachedPolicies[].PolicyName] | join(", ")' <<<"$FOUND")"
+elif present aws iam get-role --role-name "$EXECUTION_ROLE" --output json; then
+  # The access stack of the skill onboard has the bootstrap in it, for the deploy role of its own repository alone.
+  echo "CDK bootstrap in $REGION: present, in a stack that is not CDKToolkit"
 else
   run "$CDK_CLI" bootstrap "aws://$ACCOUNT/$REGION"
   echo "CloudFormation deploys with: AdministratorAccess, the default of the bootstrap"

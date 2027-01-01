@@ -1,0 +1,877 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Lets the main branch of one GitHub repository deploy to this account with the AWS CDK. No key is made.",
+  "Parameters": {
+    "Project": {
+      "Type": "String",
+      "AllowedPattern": "[A-Za-z][A-Za-z0-9-]{0,39}",
+      "Description": "The start of each name: the folder of the repository"
+    },
+    "Repository": {
+      "Type": "String",
+      "AllowedPattern": "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",
+      "Description": "The owner and the name on GitHub"
+    },
+    "Subject": {
+      "Type": "String",
+      "AllowedPattern": "repo:[A-Za-z0-9_.@-]+/[A-Za-z0-9_.@-]+:ref:refs/heads/main",
+      "Description": "What GitHub says of a job on main of this repository. Keep it as the link gives it"
+    },
+    "GitHubProvider": {
+      "Type": "String",
+      "AllowedValues": [
+        "make",
+        "there"
+      ],
+      "Default": "make",
+      "Description": "The identity provider token.actions.githubusercontent.com. An account has one: choose there when IAM lists it"
+    },
+    "CdkBootstrap": {
+      "Type": "String",
+      "AllowedValues": [
+        "make",
+        "there"
+      ],
+      "Default": "make",
+      "Description": "The bootstrap of the CDK in this region. Choose there when CloudFormation lists the stack CDKToolkit"
+    },
+    "BudgetLimit": {
+      "Type": "Number",
+      "MinValue": 1,
+      "Default": 10,
+      "Description": "US dollars in a month. A mail goes out at 80 percent"
+    },
+    "BudgetMail": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "|[^@\\s]+@[^@\\s]+",
+      "Description": "The address for the mail of the budget. Empty: no budget"
+    }
+  },
+  "Conditions": {
+    "MakeProvider": {
+      "Fn::Equals": [
+        {
+          "Ref": "GitHubProvider"
+        },
+        "make"
+      ]
+    },
+    "MakeBootstrap": {
+      "Fn::Equals": [
+        {
+          "Ref": "CdkBootstrap"
+        },
+        "make"
+      ]
+    },
+    "MakeBudget": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "BudgetMail"
+            },
+            ""
+          ]
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "Provider": {
+      "Type": "AWS::IAM::OIDCProvider",
+      "Condition": "MakeProvider",
+      "Properties": {
+        "Url": "https://token.actions.githubusercontent.com",
+        "ClientIdList": [
+          "sts.amazonaws.com"
+        ]
+      }
+    },
+    "DeployRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": {
+          "Fn::Sub": "${Project}-deploy"
+        },
+        "Description": {
+          "Fn::Sub": "Deploys of ${Repository} from main, by the CDK bootstrap roles"
+        },
+        "MaxSessionDuration": 3600,
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "GitHubOidcMainOfThisRepository",
+              "Effect": "Allow",
+              "Principal": {
+                "Federated": {
+                  "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+                }
+              },
+              "Action": "sts:AssumeRoleWithWebIdentity",
+              "Condition": {
+                "StringEquals": {
+                  "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+                  "token.actions.githubusercontent.com:sub": {
+                    "Fn::Sub": "${Subject}"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "deploy",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "AssumeTheCdkBootstrapRoles",
+                  "Effect": "Allow",
+                  "Action": "sts:AssumeRole",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/cdk-hnb659fds-deploy-role-${AWS::AccountId}-${AWS::Region}"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/cdk-hnb659fds-file-publishing-role-${AWS::AccountId}-${AWS::Region}"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/cdk-hnb659fds-image-publishing-role-${AWS::AccountId}-${AWS::Region}"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/cdk-hnb659fds-lookup-role-${AWS::AccountId}-${AWS::Region}"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "project",
+            "Value": {
+              "Ref": "Project"
+            }
+          },
+          {
+            "Key": "repository",
+            "Value": {
+              "Ref": "Repository"
+            }
+          }
+        ]
+      }
+    },
+    "Budget": {
+      "Type": "AWS::Budgets::Budget",
+      "Condition": "MakeBudget",
+      "Properties": {
+        "Budget": {
+          "BudgetName": {
+            "Fn::Sub": "${Project}-monthly"
+          },
+          "BudgetType": "COST",
+          "TimeUnit": "MONTHLY",
+          "BudgetLimit": {
+            "Amount": {
+              "Ref": "BudgetLimit"
+            },
+            "Unit": "USD"
+          }
+        },
+        "NotificationsWithSubscribers": [
+          {
+            "Notification": {
+              "NotificationType": "ACTUAL",
+              "ComparisonOperator": "GREATER_THAN",
+              "Threshold": 80,
+              "ThresholdType": "PERCENTAGE"
+            },
+            "Subscribers": [
+              {
+                "SubscriptionType": "EMAIL",
+                "Address": {
+                  "Ref": "BudgetMail"
+                }
+              }
+            ]
+          },
+          {
+            "Notification": {
+              "NotificationType": "FORECASTED",
+              "ComparisonOperator": "GREATER_THAN",
+              "Threshold": 100,
+              "ThresholdType": "PERCENTAGE"
+            },
+            "Subscribers": [
+              {
+                "SubscriptionType": "EMAIL",
+                "Address": {
+                  "Ref": "BudgetMail"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "StagingBucket": {
+      "Type": "AWS::S3::Bucket",
+      "Condition": "MakeBootstrap",
+      "DeletionPolicy": "Delete",
+      "UpdateReplacePolicy": "Delete",
+      "Properties": {
+        "BucketName": {
+          "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
+        },
+        "AccessControl": "Private",
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "aws:kms"
+              }
+            }
+          ]
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        },
+        "VersioningConfiguration": {
+          "Status": "Enabled"
+        },
+        "LifecycleConfiguration": {
+          "Rules": [
+            {
+              "Id": "CleanupOldVersions",
+              "Status": "Enabled",
+              "NoncurrentVersionExpiration": {
+                "NoncurrentDays": 30
+              }
+            },
+            {
+              "Id": "AbortIncompleteMultipartUploads",
+              "Status": "Enabled",
+              "AbortIncompleteMultipartUpload": {
+                "DaysAfterInitiation": 1
+              }
+            }
+          ]
+        }
+      }
+    },
+    "StagingBucketPolicy": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Condition": "MakeBootstrap",
+      "Properties": {
+        "Bucket": {
+          "Ref": "StagingBucket"
+        },
+        "PolicyDocument": {
+          "Id": "AccessControl",
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AllowSSLRequestsOnly",
+              "Action": "s3:*",
+              "Effect": "Deny",
+              "Resource": [
+                {
+                  "Fn::Sub": "${StagingBucket.Arn}"
+                },
+                {
+                  "Fn::Sub": "${StagingBucket.Arn}/*"
+                }
+              ],
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              },
+              "Principal": "*"
+            }
+          ]
+        }
+      }
+    },
+    "ContainerAssetsRepository": {
+      "Type": "AWS::ECR::Repository",
+      "Condition": "MakeBootstrap",
+      "Properties": {
+        "ImageTagMutability": "IMMUTABLE",
+        "LifecyclePolicy": {
+          "LifecyclePolicyText": "{\n  \"rules\": [\n    {\n      \"rulePriority\": 1,\n      \"description\": \"Untagged images should not exist, but expire any older than one year\",\n      \"selection\": {\n        \"tagStatus\": \"untagged\",\n        \"countType\": \"sinceImagePushed\",\n        \"countUnit\": \"days\",\n        \"countNumber\": 365\n      },\n      \"action\": { \"type\": \"expire\" }\n    }\n  ]\n}\n"
+        },
+        "RepositoryName": {
+          "Fn::Sub": "cdk-hnb659fds-container-assets-${AWS::AccountId}-${AWS::Region}"
+        },
+        "RepositoryPolicyText": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "LambdaECRImageRetrievalPolicy",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": [
+                "ecr:BatchGetImage",
+                "ecr:GetDownloadUrlForLayer"
+              ],
+              "Condition": {
+                "StringLike": {
+                  "aws:sourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:*"
+                  }
+                }
+              }
+            },
+            {
+              "Sid": "EmrServerlessImageRetrievalPolicy",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "emr-serverless.amazonaws.com"
+              },
+              "Action": [
+                "ecr:BatchGetImage",
+                "ecr:GetDownloadUrlForLayer",
+                "ecr:DescribeImages"
+              ],
+              "Condition": {
+                "StringLike": {
+                  "aws:sourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:emr-serverless:${AWS::Region}:${AWS::AccountId}:/applications/*"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "EmptyOnDelete": true
+      }
+    },
+    "FilePublishingRole": {
+      "Type": "AWS::IAM::Role",
+      "Condition": "MakeBootstrap",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Ref": "AWS::AccountId"
+                }
+              },
+              "Condition": {
+                "Null": {
+                  "sts:ExternalId": "true"
+                },
+                "ArnEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/${Project}-deploy"
+                  }
+                }
+              }
+            },
+            {
+              "Action": "sts:TagSession",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Ref": "AWS::AccountId"
+                }
+              },
+              "Condition": {
+                "ArnEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/${Project}-deploy"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "RoleName": {
+          "Fn::Sub": "cdk-hnb659fds-file-publishing-role-${AWS::AccountId}-${AWS::Region}"
+        },
+        "Tags": [
+          {
+            "Key": "aws-cdk:bootstrap-role",
+            "Value": "file-publishing"
+          }
+        ]
+      }
+    },
+    "ImagePublishingRole": {
+      "Type": "AWS::IAM::Role",
+      "Condition": "MakeBootstrap",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Ref": "AWS::AccountId"
+                }
+              },
+              "Condition": {
+                "Null": {
+                  "sts:ExternalId": "true"
+                },
+                "ArnEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/${Project}-deploy"
+                  }
+                }
+              }
+            },
+            {
+              "Action": "sts:TagSession",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Ref": "AWS::AccountId"
+                }
+              },
+              "Condition": {
+                "ArnEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/${Project}-deploy"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "RoleName": {
+          "Fn::Sub": "cdk-hnb659fds-image-publishing-role-${AWS::AccountId}-${AWS::Region}"
+        },
+        "Tags": [
+          {
+            "Key": "aws-cdk:bootstrap-role",
+            "Value": "image-publishing"
+          }
+        ]
+      }
+    },
+    "LookupRole": {
+      "Type": "AWS::IAM::Role",
+      "Condition": "MakeBootstrap",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Ref": "AWS::AccountId"
+                }
+              },
+              "Condition": {
+                "Null": {
+                  "sts:ExternalId": "true"
+                },
+                "ArnEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/${Project}-deploy"
+                  }
+                }
+              }
+            },
+            {
+              "Action": "sts:TagSession",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Ref": "AWS::AccountId"
+                }
+              },
+              "Condition": {
+                "ArnEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/${Project}-deploy"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "RoleName": {
+          "Fn::Sub": "cdk-hnb659fds-lookup-role-${AWS::AccountId}-${AWS::Region}"
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/ReadOnlyAccess"
+          }
+        ],
+        "Policies": [
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Sid": "DontReadSecrets",
+                  "Effect": "Deny",
+                  "Action": [
+                    "kms:Decrypt"
+                  ],
+                  "Resource": "*"
+                }
+              ],
+              "Version": "2012-10-17"
+            },
+            "PolicyName": "LookupRolePolicy"
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "aws-cdk:bootstrap-role",
+            "Value": "lookup"
+          }
+        ]
+      }
+    },
+    "FilePublishingRoleDefaultPolicy": {
+      "Type": "AWS::IAM::Policy",
+      "Condition": "MakeBootstrap",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "s3:GetObject*",
+                "s3:GetBucket*",
+                "s3:GetEncryptionConfiguration",
+                "s3:List*",
+                "s3:DeleteObject*",
+                "s3:PutObject*",
+                "s3:Abort*"
+              ],
+              "Resource": [
+                {
+                  "Fn::Sub": "${StagingBucket.Arn}"
+                },
+                {
+                  "Fn::Sub": "${StagingBucket.Arn}/*"
+                }
+              ],
+              "Condition": {
+                "StringEquals": {
+                  "aws:ResourceAccount": [
+                    {
+                      "Fn::Sub": "${AWS::AccountId}"
+                    }
+                  ]
+                }
+              },
+              "Effect": "Allow"
+            },
+            {
+              "Action": [
+                "kms:Decrypt",
+                "kms:DescribeKey",
+                "kms:Encrypt",
+                "kms:ReEncrypt*",
+                "kms:GenerateDataKey*"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Sub": "arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/AWS_MANAGED_KEY"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "Roles": [
+          {
+            "Ref": "FilePublishingRole"
+          }
+        ],
+        "PolicyName": {
+          "Fn::Sub": "cdk-hnb659fds-file-publishing-role-default-policy-${AWS::AccountId}-${AWS::Region}"
+        }
+      }
+    },
+    "ImagePublishingRoleDefaultPolicy": {
+      "Type": "AWS::IAM::Policy",
+      "Condition": "MakeBootstrap",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "ecr:PutImage",
+                "ecr:InitiateLayerUpload",
+                "ecr:UploadLayerPart",
+                "ecr:CompleteLayerUpload",
+                "ecr:BatchCheckLayerAvailability",
+                "ecr:DescribeRepositories",
+                "ecr:DescribeImages",
+                "ecr:BatchGetImage",
+                "ecr:GetDownloadUrlForLayer"
+              ],
+              "Resource": {
+                "Fn::Sub": "${ContainerAssetsRepository.Arn}"
+              },
+              "Effect": "Allow"
+            },
+            {
+              "Action": [
+                "ecr:GetAuthorizationToken"
+              ],
+              "Resource": "*",
+              "Effect": "Allow"
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "Roles": [
+          {
+            "Ref": "ImagePublishingRole"
+          }
+        ],
+        "PolicyName": {
+          "Fn::Sub": "cdk-hnb659fds-image-publishing-role-default-policy-${AWS::AccountId}-${AWS::Region}"
+        }
+      }
+    },
+    "DeploymentActionRole": {
+      "Type": "AWS::IAM::Role",
+      "Condition": "MakeBootstrap",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Ref": "AWS::AccountId"
+                }
+              },
+              "Condition": {
+                "Null": {
+                  "sts:ExternalId": "true"
+                },
+                "ArnEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/${Project}-deploy"
+                  }
+                }
+              }
+            },
+            {
+              "Action": "sts:TagSession",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Ref": "AWS::AccountId"
+                }
+              },
+              "Condition": {
+                "ArnEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/${Project}-deploy"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Sid": "DeployPermissions",
+                  "Effect": "Allow",
+                  "Action": [
+                    "cloudformation:CreateChangeSet",
+                    "cloudformation:DeleteChangeSet",
+                    "cloudformation:ExecuteChangeSet",
+                    "cloudformation:CreateStack",
+                    "cloudformation:UpdateStack",
+                    "cloudformation:RollbackStack",
+                    "cloudformation:ContinueUpdateRollback"
+                  ],
+                  "Resource": "*"
+                },
+                {
+                  "Sid": "PipelineCrossAccountArtifactsBucket",
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetObject*",
+                    "s3:GetBucket*",
+                    "s3:List*",
+                    "s3:Abort*",
+                    "s3:DeleteObject*",
+                    "s3:PutObject*"
+                  ],
+                  "Resource": "*",
+                  "Condition": {
+                    "StringNotEquals": {
+                      "s3:ResourceAccount": {
+                        "Ref": "AWS::AccountId"
+                      }
+                    }
+                  }
+                },
+                {
+                  "Sid": "PipelineCrossAccountArtifactsKey",
+                  "Effect": "Allow",
+                  "Action": [
+                    "kms:Decrypt",
+                    "kms:DescribeKey",
+                    "kms:Encrypt",
+                    "kms:ReEncrypt*",
+                    "kms:GenerateDataKey*"
+                  ],
+                  "Resource": "*",
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "s3.${AWS::Region}.amazonaws.com"
+                      }
+                    }
+                  }
+                },
+                {
+                  "Action": "iam:PassRole",
+                  "Resource": {
+                    "Fn::Sub": "${CloudFormationExecutionRole.Arn}"
+                  },
+                  "Effect": "Allow"
+                },
+                {
+                  "Sid": "CliPermissions",
+                  "Action": [
+                    "cloudformation:DeleteStack",
+                    "cloudformation:UpdateTerminationProtection",
+                    "sts:GetCallerIdentity"
+                  ],
+                  "Resource": "*",
+                  "Effect": "Allow"
+                },
+                {
+                  "Sid": "CliStagingBucket",
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetObject*",
+                    "s3:GetBucket*",
+                    "s3:List*"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::Sub": "${StagingBucket.Arn}"
+                    },
+                    {
+                      "Fn::Sub": "${StagingBucket.Arn}/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "ReadVersion",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ssm:GetParameter",
+                    "ssm:GetParameters"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${CdkBootstrapVersion}"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "Refactor",
+                  "Effect": "Allow",
+                  "Action": [
+                    "cloudformation:CreateStackRefactor",
+                    "cloudformation:ExecuteStackRefactor"
+                  ],
+                  "Resource": "*"
+                }
+              ],
+              "Version": "2012-10-17"
+            },
+            "PolicyName": "default"
+          }
+        ],
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/AWSCloudFormationReadOnlyAccess"
+          }
+        ],
+        "RoleName": {
+          "Fn::Sub": "cdk-hnb659fds-deploy-role-${AWS::AccountId}-${AWS::Region}"
+        },
+        "Tags": [
+          {
+            "Key": "aws-cdk:bootstrap-role",
+            "Value": "deploy"
+          }
+        ]
+      }
+    },
+    "CloudFormationExecutionRole": {
+      "Type": "AWS::IAM::Role",
+      "Condition": "MakeBootstrap",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudformation.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/AdministratorAccess"
+          }
+        ],
+        "RoleName": {
+          "Fn::Sub": "cdk-hnb659fds-cfn-exec-role-${AWS::AccountId}-${AWS::Region}"
+        }
+      }
+    },
+    "CdkBootstrapVersion": {
+      "Type": "AWS::SSM::Parameter",
+      "Condition": "MakeBootstrap",
+      "Properties": {
+        "Type": "String",
+        "Name": {
+          "Fn::Sub": "/cdk-bootstrap/hnb659fds/version"
+        },
+        "Value": "34"
+      }
+    }
+  },
+  "Outputs": {
+    "RoleArn": {
+      "Description": "The value of the repository variable AWS_DEPLOY_ROLE_ARN",
+      "Value": {
+        "Fn::GetAtt": [
+          "DeployRole",
+          "Arn"
+        ]
+      }
+    }
+  }
+}
