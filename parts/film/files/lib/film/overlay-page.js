@@ -19,6 +19,7 @@
     .headline { padding: 12px 20px; border-left: 5px solid #6ea0ff; font-size: 28px; line-height: 1.3; font-weight: 700; }
     .headline b { color: #ffd166; }
     .chapter { padding: 6px 14px; font-size: 18px; line-height: 1.3; }
+    .stamp { transition: none; padding: 3px 8px; font-size: 14px; line-height: 1.3; font-variant-numeric: tabular-nums; }
     .pointer { position: absolute; left: 0; top: 0; width: 30px; height: 30px; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 45%)); }
     .ring { position: absolute; width: 0; height: 0; border: 3px solid #2f6fed; border-radius: 50%; transform: translate(-50%, -50%); }
     .paint { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; background: #808080; opacity: 0.01; }`;
@@ -54,8 +55,8 @@
       const sheet = new CSSStyleSheet();
       sheet.replaceSync(LOOK);
       root.adoptedStyleSheets = [sheet];
-      parts = { headline: make("div", "label headline"), chapter: make("div", "label chapter"), paint: make("div", "paint"), pointer: arrow(), root };
-      root.append(parts.chapter, parts.headline, parts.pointer, parts.paint);
+      parts = { headline: make("div", "label headline"), chapter: make("div", "label chapter"), stamp: make("div", "label stamp"), paint: make("div", "paint"), pointer: arrow(), root };
+      root.append(parts.chapter, parts.headline, parts.stamp, parts.pointer, parts.paint);
       move(pointer);
     }
     if (!host.isConnected) document.documentElement.append(host);
@@ -105,7 +106,7 @@
 
   const api = {
     /** Writes the words, still out of sight, and gives their sizes and what the page shows. */
-    write({ headline, keyWord, chapter }) {
+    write({ headline, keyWord, chapter, stamp }) {
       build();
       parts.headline.replaceChildren(
         ...(headline ?? "").split(/\s+/).flatMap((word, index) => {
@@ -115,8 +116,9 @@
         }),
       );
       parts.chapter.textContent = chapter ?? "";
+      parts.stamp.textContent = stamp ?? "";
       const size = ({ offsetWidth, offsetHeight }) => ({ width: offsetWidth + 1, height: offsetHeight });
-      return { headline: size(parts.headline), chapter: size(parts.chapter), view: { width: innerWidth, height: innerHeight }, obstacles: obstacles() };
+      return { headline: size(parts.headline), chapter: size(parts.chapter), stamp: size(parts.stamp), view: { width: innerWidth, height: innerHeight }, obstacles: obstacles() };
     },
     show(places) {
       for (const [name, spot] of Object.entries(places)) {

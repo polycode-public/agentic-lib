@@ -12,7 +12,7 @@ import { filmFaults } from "./checks.mjs";
 import { checkTools } from "./encode.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const USAGE = `usage: bin/film make <name> [--base-url <address>] [--commit <sha>] [--out <folder>] [--voice]
+const USAGE = `usage: bin/film make <name> [--base-url <address>] [--commit <sha>] [--served-at <time>] [--out <folder>] [--voice]
        bin/film check <folder>
        bin/film tools`;
 const load = async (path) => (await import(pathToFileURL(join(ROOT, path)).href)).default;
@@ -23,7 +23,7 @@ function options() {
   try {
     const { values, positionals } = parseArgs({
       allowPositionals: true,
-      options: { "base-url": { type: "string" }, "commit": { type: "string" }, "out": { type: "string" }, "voice": { type: "boolean" } },
+      options: { "base-url": { type: "string" }, "commit": { type: "string" }, "served-at": { type: "string" }, "out": { type: "string" }, "voice": { type: "boolean" } },
     });
     const [command, subject, ...rest] = positionals;
     if (rest.length > 0 || !["make", "check", "tools"].includes(command)) throw new Error("give one command");
@@ -56,10 +56,11 @@ function report(folder) {
   for (const { still } of record.steps) console.log(`  ${still}`);
 }
 
-async function make({ subject: name, "base-url": base, commit = commitOfCheckout(), out = join(ROOT, "target/film"), voice = false }) {
+async function make({ subject: name, "base-url": base, commit = commitOfCheckout(), "served-at": servedAt, out = join(ROOT, "target/film"), voice = false }) {
   // The name goes in paths, so it holds nothing that a path reads.
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name) || name === "settings") throw new Usage(`"${name}" is no name of a film: use small letters, digits and hyphens`);
   if (commit !== null && !/^[0-9a-f]{7,64}$/.test(commit)) throw new Usage("--commit needs the id of a commit");
+  if (servedAt !== undefined && (!commit || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.test(servedAt))) throw new Usage("--served-at needs a time such as 2027-01-31T09:15:00Z, and a commit");
   if (!existsSync(join(ROOT, "films", `${name}.js`))) throw new Error(`There is no films/${name}.js`);
   const address = base && addressOf(base);
   checkTools();
@@ -74,6 +75,7 @@ async function make({ subject: name, "base-url": base, commit = commitOfCheckout
       settings: await load("films/settings.js"),
       address: address ?? server.address,
       commit,
+      servedAt,
       out: resolve(out),
       voice,
     });

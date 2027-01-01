@@ -63,6 +63,9 @@ async function film({ page, steps, sounds, capture, overlay, secrets, clock, fol
   return done;
 }
 
+/** The version that the address served, and when: "0123456789ab  2027-01-31 09:15 UTC". */
+export const stampOf = (commit, servedAt) => `${commit.slice(0, 12)}  ${servedAt.slice(0, 16).replace("T", " ")} UTC`;
+
 /** A folder that holds a film goes. Each other folder with something in it stays, because its content is not this program's. */
 function clear(folder, name) {
   if (!existsSync(folder)) return;
@@ -73,7 +76,7 @@ function clear(folder, name) {
 /**
  * Makes the film in `<out>/<name>/` and gives that folder. The pictures stay in a temporary folder, which goes at the end.
  */
-export async function record({ name, film: script, settings, address, commit, out, voice = false, env = process.env }) {
+export async function record({ name, film: script, settings, address, commit, servedAt, out, voice = false, env = process.env }) {
   const steps = stepsOfFilm(script);
   const target = join(out, name);
   clear(target, name);
@@ -92,7 +95,7 @@ export async function record({ name, film: script, settings, address, commit, ou
     browser = await chromium.launch();
     const context = await browser.newContext({ viewport, deviceScaleFactor: scale, baseURL: address });
     page = await context.newPage();
-    const overlay = await Overlay.on(page);
+    const overlay = await Overlay.on(page, { stamp: servedAt && stampOf(commit, servedAt) });
     const capture = new Capture(page, pictures);
     const clock = new Clock();
     const look = () => refuseOnPage(page, secrets, "The page");
@@ -130,6 +133,7 @@ export async function record({ name, film: script, settings, address, commit, ou
       description: script.description,
       address: `${origin}${pathname}`,
       commit,
+      ...(servedAt && { servedAt }),
       recordedAt: new Date(clock.start).toISOString(),
       ...size,
       fps,

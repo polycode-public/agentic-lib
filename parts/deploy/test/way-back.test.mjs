@@ -30,6 +30,8 @@ test("a bad change is found by the smoke journey, and the last good version serv
   assert.equal(one.red, false, one.results.at(-1).text);
   assert.equal(world.fact().version, first);
   assert.match(await world.serves(), /first/);
+  const record = () => JSON.parse(readFileSync(`${world.root}/target/good.json`, "utf8"));
+  assert.deepEqual(record(), { version: first, before: null, address: `${world.address}/` });
 
   world.write(FUNCTION, BAD);
   const bad = world.commit("bad");
@@ -49,6 +51,7 @@ test("a bad change is found by the smoke journey, and the last good version serv
   assert.equal((await push(world)).red, false);
   assert.match(await world.serves(), /third/);
   assert.equal(world.fact().version, third);
+  assert.deepEqual(record(), { version: third, before: first, address: `${world.address}/` });
 
   world.write("NOTES.txt", "text");
   const fourth = world.commit("no stack changes");

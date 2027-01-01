@@ -4,7 +4,7 @@
 // The holding page on the stack hello and on an API that has a sign-in.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ import { judge } from "../../aws/files/infra/lib/rules.mjs";
 import { create } from "../../aws/files/infra/stacks/hello.mjs";
 import { ask } from "../../aws/files/infra/lib/proof.mjs";
 import { hold, holdingPage } from "../files/infra/lib/holding.mjs";
-import { smoke } from "../files/lib/deploy/steps.mjs";
+import { good, smoke } from "../files/lib/deploy/steps.mjs";
 
 const outdir = mkdtempSync(join(tmpdir(), "deploy-holding-"));
 after(() => rmSync(outdir, { recursive: true, force: true }));
@@ -66,4 +66,18 @@ test("with the holding page on, the smoke step passes on that page alone", async
   await smoke(tree, { address });
   text = "Service Unavailable";
   await assert.rejects(smoke(tree, { address }), /another page than deploy\/holding\.html/);
+});
+
+test("a holding page leaves no record for a film", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "deploy-good-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "target"));
+  const kept = [];
+  const live = { lastGood: () => ({ version: "a", stacks: {} }), keep: (fact) => kept.push(fact) };
+  const done = { version: "b", stacks: { x: "1" }, address: "https://app.example/" };
+  good({ root, names: { holding: true, stage: "prod" } }, live, done);
+  assert.deepEqual(kept, [{ version: "a", stacks: { x: "1" } }]);
+  assert.ok(!existsSync(join(root, "target/good.json")));
+  good({ root, names: { stage: "prod" } }, live, done);
+  assert.deepEqual(JSON.parse(readFileSync(join(root, "target/good.json"), "utf8")), { version: "b", before: "a", address: "https://app.example/" });
 });

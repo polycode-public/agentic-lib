@@ -110,7 +110,7 @@ A change of who can see the repository is a step of the person: `https://github.
 
 Write three documents on `main`, in the forms of `.claude/skills/build-intent/forms.md`:
 
-1. The plan, with the name and the form of the skill `write-plan`: its roadmap, the person's words verbatim, the assumptions, the map of the criteria, and the tasks. Each task has the criterion that it serves and its own proof. A criterion that no test can prove says which person checks it, and what they look at.
+1. The plan, with the name and the form of the skill `write-plan`: its roadmap, the person's words verbatim, the assumptions, the map of the criteria, and the tasks. Each task has the criterion that it serves and its own proof. A criterion that no test can prove says which person checks it, and what they look at. With the parts `film` and `deploy`, the proof of a criterion about a page can be a film: write `film <name> on the live address`. Then give the film its line in `shows` of `films/settings.js`. Each deploy that changes the page makes the film again, and its link in the comment of the pull request goes in `## The result`.
 2. `WAVE_SET_<NAME>.md` for the first set. The code name comes from `/do-next`. Do not run `/wave-set` for it, because that skill asks questions that are answered here.
 3. `NEXT.md`: a row for each step that only the person can do, under `## Human-driven` or `## Machine-ask`. `/iterate` writes the row of a task when the task starts.
 

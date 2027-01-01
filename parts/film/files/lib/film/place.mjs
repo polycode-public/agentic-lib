@@ -21,6 +21,7 @@ const at = (size, view, [x, y]) => ({
 // In the order of preference, as shares of the width and the height.
 export const HEADLINE = [[0.5, 1], [1, 0.5], [0, 0.5], [0.5, 0], [1, 1], [0, 1], [1, 0], [0, 0]];
 export const CHAPTER = [[0, 0], [1, 0], [0, 1], [1, 1]];
+export const STAMP = [[1, 1], [0, 1], [1, 0], [0, 0]];
 
 /** The first place that covers nothing of the page, or else the one that covers least. */
 export function place(size, view, places, obstacles) {

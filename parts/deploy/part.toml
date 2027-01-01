@@ -20,4 +20,4 @@ once = [
 [needs]
 cost = "None for a month on its own: the one SSM parameter of each stage has no charge. Each stack of a branch costs what the same stack of prod costs, for a day at most unless you change the limit."
 tools = ["the tools of the parts aws and behaviour"]
-person = ["run bin/aws-setup again after this part is added, because the deploy role gets a permission", "say what the smoke journey must prove"]
+person = ["run bin/aws-setup again after this part is added, because the deploy role gets a permission", "say what the smoke journey must prove", "before DEPLOY_FILM is on, look at each film that a deploy will publish"]

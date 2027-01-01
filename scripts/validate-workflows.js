@@ -21,7 +21,7 @@ const OWNER = "polycode-public";
 
 function stripForYaml(content) {
   const inQuotes = (_line, key, command) => `${key}'${command.replaceAll("'", "''")}'`;
-  return content.replace(/\$\{\{[^}]*\}\}/g, "x").replace(/^(\s*run:\s*)(?!['"|>])([^\n]*:[^\n]*)$/gm, inQuotes); // eslint-disable-line sonarjs/super-linear-regex
+  return content.replace(/\$\{\{[^}]*\}\}/g, "x").replace(/^([ \t]*run:[ \t]*)(?!['"|>])([^\n]*:[^\n]*)$/gm, inQuotes); // eslint-disable-line sonarjs/super-linear-regex
 }
 
 // What is wrong with the version of each action that the jobs use.

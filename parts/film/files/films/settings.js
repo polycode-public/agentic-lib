@@ -12,6 +12,13 @@ export default {
   // The environment variables whose values no film shows. A field for a password is always safe.
   secrets: ["TEST_USER_PASSWORD"],
 
+  // The films that prove a deploy: the files that make the pages of each film. When a deploy changes one of them, the
+  // workflow deploy-film makes the film again on the live address. A film with no line here is never made by a deploy.
+  // The patterns are those of path.matchesGlob in Node.js: "site/**" is each file below site/.
+  shows: {
+    contact: ["site/**"],
+  },
+
   // The command that makes the voice, when you ask for it with --voice. It writes an mp3 of {text} in {file}.
   // This one is Amazon Polly, with the AWS CLI and an AWS profile that may call polly:SynthesizeSpeech.
   voice: ["aws", "polly", "synthesize-speech", "--engine", "neural", "--voice-id", "Amy", "--output-format", "mp3", "--text", "{text}", "{file}"],

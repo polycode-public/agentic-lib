@@ -87,6 +87,16 @@ jobs:
       - name: Keep this version as the last good one
         if: hashFiles('bin/deploy') != ''
         run: bin/deploy good --stage "$DEPLOY_STAGE"
+      # For deploy-film.yml. The deploy is good already, so nothing that goes wrong here may make it red and start the way back.
+      - name: Keep what this deploy changed
+        if: vars.DEPLOY_FILM == 'on' && hashFiles('target/good.json') != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: deployed-${{ inputs.stage }}
+          path: target/good.json
+          overwrite: true
       - name: Keep the screenshots of the smoke journeys
         if: ${{ !cancelled() && hashFiles('bin/deploy') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

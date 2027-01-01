@@ -58,8 +58,36 @@ const RULES = {
   },
   "the options are off until a variable says on": (all) => {
     const problems = [];
-    for (const [name, job] of [...jobsOf(read("deploy-branch.yml", all)).filter(([, { needs }]) => !needs), ["ci", read("deploy.yml", all).jobs.ci]])
-      if (!new RegExp(`vars\\.DEPLOY_${name === "ci" ? "CI" : "BRANCHES"} == 'on'`).test(job.if)) problems.push(`${name} is on by itself`);
+    for (const [name, job] of [...jobsOf(read("deploy-branch.yml", all)).filter(([, { needs }]) => !needs), ["ci", read("deploy.yml", all).jobs.ci], ["film", read("deploy-film.yml", all).jobs.film]])
+      if (!new RegExp(`vars\\.DEPLOY_${{ ci: "CI", film: "FILM" }[name] ?? "BRANCHES"} == 'on'`).test(job.if)) problems.push(`${name} is on by itself`);
+    return problems;
+  },
+  "a film is a run of its own, and holds no deploy": (all) => {
+    const problems = [];
+    for (const name of ["deploy.yml", "deploy-stage.yml"]) if (/film-proof|deploy-film\.yml$/m.test(all[name].replace(/^\s*#.*$/gm, ""))) problems.push(`${name} makes a film`);
+    const { steps } = read("deploy-stage.yml", all).jobs.deploy;
+    const good = steps.findIndex(({ run }) => run?.includes("deploy good"));
+    const keep = steps.findIndex(({ with: given }) => given?.path === "target/good.json");
+    if (keep <= good) problems.push("the record is kept before the version is good");
+    if (steps[keep]["continue-on-error"] !== true) problems.push("the record can make the deploy red");
+    if (!steps[keep].if.includes("vars.DEPLOY_FILM == 'on'")) problems.push("the record is on by itself");
+    const { on, jobs } = read("deploy-film.yml", all);
+    if (JSON.stringify(on.workflow_run) !== '{"workflows":["deploy"],"types":["completed"]}') problems.push("the trigger");
+    for (const needed of ["conclusion == 'success'", "head_repository.full_name == github.repository", "head_branch == 'main'", "event == 'push'"]) if (!jobs.film.if.includes(`github.event.workflow_run.${needed}`)) problems.push(`the film does not ask for ${needed}`);
+    if (jobs.publish.if !== "${{ !cancelled() && needs.film.outputs.films != '' }}") problems.push("the comment does not come after a film that failed");
+    if (/continue-on-error/.test(JSON.stringify(jobs.film.steps.filter(({ run }) => run)))) problems.push("a film that failed is green");
+    if (!read("deploy-film.yml", all).concurrency.group.includes("github.event.workflow_run.id")) problems.push("GitHub can drop the film of a deploy");
+    if (/issue (create|edit)|issues: write/.test(all["deploy-film.yml"])) problems.push("it opens an issue");
+    return problems;
+  },
+  "the job that films has no right to write, and the job that writes runs no package": (all) => {
+    const { film, publish } = read("deploy-film.yml", all).jobs;
+    const problems = [];
+    if (JSON.stringify(film.permissions) !== '{"actions":"read","contents":"read"}') problems.push("the rights of the film");
+    if (JSON.stringify(publish.permissions) !== '{"contents":"write","pull-requests":"write"}') problems.push("the rights of the comment");
+    if (publish.steps.some(({ run = "" }) => /npm|npx|film-proof make/.test(run))) problems.push("a package in the job that writes");
+    if (/secrets\./.test(JSON.stringify(publish))) problems.push("a secret in the job that writes");
+    for (const { uses = "", with: given } of [...film.steps, ...publish.steps]) if (uses.startsWith("actions/checkout@") && given["persist-credentials"] !== false) problems.push("the token stays in the checkout");
     return problems;
   },
   "the code of a branch runs in no job that can sign in": (all) => {
@@ -100,10 +128,21 @@ const FAULTS = [
   [3, "deploy-stage.yml", "run: bin/deploy smoke", "run: true"],
   [4, "deploy-branch.yml", "vars.DEPLOY_BRANCHES == 'on' && github.event_name != ", "github.event_name != "],
   [4, "deploy.yml", "vars.DEPLOY_CI == 'on' && ", ""],
-  [5, "deploy-branch.yml", "    permissions:\n      contents: read\n    outputs:", "    permissions:\n      id-token: write\n      contents: read\n    outputs:"],
-  [6, "deploy-stage.yml", "    timeout-minutes: 55\n", ""],
-  [6, "deploy-branch.yml", 'stage-of "$BRANCH"', "stage-of ${{ inputs.branch }}"],
-  [6, "deploy-check.yml", "@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7", "@v7"],
+  [4, "deploy-film.yml", "vars.DEPLOY_FILM == 'on' && ", ""],
+  [5, "deploy-stage.yml", "        continue-on-error: true\n", ""],
+  [5, "deploy-stage.yml", "vars.DEPLOY_FILM == 'on' && ", ""],
+  [5, "deploy-stage.yml", "        run: bin/deploy good --stage", "        run: bin/film-proof make; bin/deploy good --stage"],
+  [5, "deploy-film.yml", "github.event.workflow_run.conclusion == 'success' && ", ""],
+  [5, "deploy-film.yml", "github.event.workflow_run.head_repository.full_name == github.repository &&", ""],
+  [5, "deploy-film.yml", "${{ !cancelled() && needs.film.outputs.films != '' }}", "needs.film.outputs.films != ''"],
+  [5, "deploy-film.yml", "        run: bin/film-proof make", "        continue-on-error: true\n        run: bin/film-proof make"],
+  [5, "deploy-film.yml", "deploy-film-${{ inputs.run || github.event.workflow_run.id }}", "deploy-film"],
+  [6, "deploy-film.yml", "      actions: read\n      contents: read\n", "      actions: read\n      contents: write\n"],
+  [6, "deploy-film.yml", "        run: bin/film-proof publish", "        run: npm ci && bin/film-proof publish"],
+  [7, "deploy-branch.yml", "    permissions:\n      contents: read\n    outputs:", "    permissions:\n      id-token: write\n      contents: read\n    outputs:"],
+  [8, "deploy-stage.yml", "    timeout-minutes: 55\n", ""],
+  [8, "deploy-branch.yml", 'stage-of "$BRANCH"', "stage-of ${{ inputs.branch }}"],
+  [8, "deploy-check.yml", "@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7", "@v7"],
 ];
 for (const [index, file, from, to] of FAULTS) {
   const [name, rule] = Object.entries(RULES)[index];

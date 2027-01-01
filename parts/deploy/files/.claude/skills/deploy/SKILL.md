@@ -1,6 +1,6 @@
 ---
 name: deploy
-description: Deploy main with a smoke journey on the live address, know which version is the last good one, and read what the way back did when a deploy was bad. Holds the options for a stage ci, a set of stacks for a branch, and a holding page. Invoke for "/deploy", "which version is live", "the deploy is red", "did it go back", "deploy this branch", "put up a holding page", and before a change to stored data.
+description: Deploy main with a smoke journey on the live address, know which version is the last good one, and read what the way back did when a deploy was bad. Holds the options for a stage ci, a set of stacks for a branch, a holding page, and a film of the live pages as the proof. Invoke for "/deploy", "which version is live", "the deploy is red", "did it go back", "deploy this branch", "put up a holding page", "film the deploy", and before a change to stored data.
 ---
 
 <!-- SPDX-License-Identifier: MIT -->
@@ -67,6 +67,8 @@ A stack whose files are not in its template exports `publish(outputs, live)`, an
 | `names` | The names of the stage |
 | `as(role)` | The environment for a command that works as another role |
 
+Let `publish` also write `version.txt` beside the address, with `live.version` as its text. Then the live address says which commit it serves, and a film of it holds that.
+
 The deploy role can write to no bucket. So the stack makes a role with a name that ends in `-publish`, which trusts the role `<project>-deploy` and may write to that bucket alone. CloudFormation deletes no bucket that holds files, so the stack also exports `empty(outputs, live)`, which the sweep calls first.
 
 ## Options
@@ -93,6 +95,28 @@ gh workflow run deploy.yml -R {{github}} --ref main
 ```
 
 Each HTTP API answers 503 with the page until the variable is `off` and the workflow runs again. Functions that start on a schedule or a queue go on.
+
+**A film of the live pages.** It needs the part `film`. After each deploy that became good, the workflow `deploy-film` films each journey whose pages changed, on the live address. The films go to the release `films`, and the pull request gets one comment with the links.
+
+1. In `films/settings.js`, give each film the files of its pages: `shows: { contact: ["site/**"] }`. That line is all. A film with no line is never made by a deploy, because nobody said which change concerns it, and a film at each deploy costs about five minutes of GitHub Actions. The run names the films with no line.
+2. **Look before you switch it on.** In a public repository each film is public at once, and no person looks at it first. Make each film of `shows` one time with `bin/film make <name> --base-url <live address>`, and go through this list with the person:
+   - The journey signs in as the test user, and never as a person. `TEST_USER_NAME` and `TEST_USER_PASSWORD` are secrets of the repository.
+   - No page of the film shows a name, an address, a mail, an order or a number of a real person: also in a list, a menu, a count or a message.
+   - No page shows what is not public yet, or an address that only the team knows.
+   - The data that the journey writes on the live system does no harm, and the next deploy can write it again.
+   - The page shows no key, token or link that opens something. The film hides what a step types in a field for a password, and finds the values of `secrets` in `films/settings.js`. It knows no other secret.
+3. Say that the page can change later, and that nobody looks then. When that is too much, leave it off, or film a journey that shows no data of people.
+4. After the yes: `gh variable set DEPLOY_FILM -R {{github}} --body on`.
+
+| What | How it is |
+|---|---|
+| The commit and the time in the picture | They come from the live address: its `version.txt`, and the time of its answer. With no `version.txt`, the newest deploy that succeeded says the commit |
+| A film that fails | The run of `deploy-film` is red, and the comment says so. The deploy stays green, and nothing goes back. No issue opens |
+| Film a deploy again | `gh workflow run deploy-film.yml -R {{github}} --ref main -f run=<the id of the run of deploy>`. It changes the comment |
+| The release `films` | One pre-release for all deploys, so "Latest" stays a version. The example film has 0.5 MB, so 100 deploys with one such film have about 50 MB. GitHub sets no limit on the whole and takes no money for it. Above 900 files the oldest go |
+| Immutable releases | The release `films` gets new files, so GitHub refuses it when the repository has that setting on. Leave the setting off, or this option |
+
+A film that must go: `gh release delete-asset films <file> -R {{github}}`. Delete the artifact of the run too, because it holds the same film.
 
 ## Leave
 

@@ -27,6 +27,11 @@ The first time on a machine: `npx playwright install chromium`, then `brew insta
 `--commit` is written in the record of the film: give the commit that the address serves.
 A film of a live address changes live data. Use a test user, and data that does no harm.
 
+With `--served-at <time>`, the commit and that time stand small in a corner of the picture, and in the record.
+
+**A deploy can make the film by itself,** as the proof of what is live. Give the film a line in `shows` of `films/settings.js`, with the files that
+make its pages. The skill `deploy` of the part deploy says how to switch it on, and what to look at before.
+
 ## The files of a film, in `target/film/<name>/`
 
 | File | What it is |
@@ -34,7 +39,7 @@ A film of a live address changes live data. Use a test user, and data that does 
 | `<name>.mp4` | H.264, with a fixed frame rate |
 | `<name>.vtt` | The captions. The picture does not hold them, so publish this file with the film |
 | `<name>.transcript.md` | The words, for a person who cannot see or hear the film |
-| `<name>.film.json` | The record: the address, the commit, the chapters and the time of each step |
+| `<name>.film.json` | The record: the address, the commit, the time at which it was served, the chapters and the time of each step |
 | `stills/` | The page after each step, with no pointer and no headline |
 
 ## Write the words

@@ -74,10 +74,14 @@ export async function smoke(tree, { address, outputs }) {
 }
 
 // A holding page passes no journey, so the last good version stays the one before it.
-export function good(tree, live, { version, stacks }) {
+//
+// target/good.json is for the workflow deploy-film: what serves now, and what served before.
+export function good(tree, live, { version, stacks, address }) {
   const held = tree.names.holding;
-  live.keep({ version: held ? (live.lastGood()?.version ?? null) : version, stacks });
+  const before = live.lastGood()?.version ?? null;
+  live.keep({ version: held ? before : version, stacks });
   say(held ? `The holding page serves. The last good version stays as it was.` : `${version} serves. It is the last good version of ${tree.names.stage}.`);
+  if (!held) writeFileSync(join(tree.root, "target/good.json"), JSON.stringify({ version, before, address }));
 }
 
 // Answers whether a version that passed the smoke journey serves at the end.

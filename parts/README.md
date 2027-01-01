@@ -74,7 +74,7 @@ Each deploy is checked by a journey on the live address, and the last good versi
 - **Skills:** `/deploy`.
 - **Tools:** the tools of the parts aws and behaviour.
 - **Cost:** None for a month on its own: the one SSM parameter of each stage has no charge. Each stack of a branch costs what the same stack of prod costs, for a day at most unless you change the limit.
-- **Steps of a person:** run bin/aws-setup again after this part is added, because the deploy role gets a permission; say what the smoke journey must prove.
+- **Steps of a person:** run bin/aws-setup again after this part is added, because the deploy role gets a permission; say what the smoke journey must prove; before DEPLOY_FILM is on, look at each film that a deploy will publish.
 - **Proof:** A change that breaks the live address ends its run red, and the run names the earlier version that serves again.
 
 ## design

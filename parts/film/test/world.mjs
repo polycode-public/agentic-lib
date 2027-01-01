@@ -45,9 +45,12 @@ export function journey(folder, name, steps, { words = {}, settings = {} } = {})
   );
 }
 
-export function film(folder, args, env = {}) {
+export const film = (folder, args, env) => run(folder, "film", args, env);
+
+/** Runs a program of bin/. It does not block, because this process is the live address. */
+export function run(folder, name, args, env = {}) {
   return new Promise((done) => {
-    const program = spawn(process.execPath, [join(folder, "bin/film"), ...args], { cwd: folder, env: { ...process.env, ...env } });
+    const program = spawn(process.execPath, [join(folder, "bin", name), ...args], { cwd: folder, env: { ...process.env, ...env } });
     let output = "";
     for (const stream of [program.stdout, program.stderr]) stream.on("data", (data) => (output += data));
     program.on("close", (status) => done({ status, output }));

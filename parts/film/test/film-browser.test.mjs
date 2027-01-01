@@ -56,6 +56,27 @@ test("the example journey is a film, and one source makes the test and the film"
   assert.match(stopped.output, /words for the step "Send the message", and the journey has no such step/);
 });
 
+test("the commit and the time stand in the picture from the first frame to the last", options, async () => {
+  const folder = lay();
+  journey(folder, "still", [["Open", 'await page.goto("./");']]);
+  const address = await site({ "/": "<h1>Here</h1>" });
+  const commit = "0123456789abcdef0123456789abcdef01234567";
+  const of = (out, ...more) => film(folder, ["make", "still", "--base-url", address, "--commit", commit, "--out", join(folder, out), ...more]);
+  const made = await Promise.all([of("plain"), of("stamped", "--served-at", "2027-01-31T09:15:20.000Z")]);
+  for (const { status, output } of made) assert.equal(status, 0, output);
+  assert.equal(record(folder, "still", "stamped").servedAt, "2027-01-31T09:15:20.000Z");
+  assert.equal(record(folder, "still", "stamped").commit, commit);
+  // The page stands still, so the two films differ by the stamp alone.
+  const grey = (out, at) => spawnSync("ffmpeg", ["-v", "error", ...at, "-i", join(folder, out, "still/still.mp4"), "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "-"]).stdout;
+  for (const at of [[], ["-sseof", "-0.2"]]) {
+    const [plain, stamped] = [grey("plain", at), grey("stamped", at)];
+    const places = [...plain].flatMap((value, index) => (Math.abs(value - stamped[index]) > 60 ? [index] : []));
+    assert.ok(places.length > 1500, `${places.length} points differ`);
+    const [left, top] = [Math.min(...places.map((index) => index % 640)), Math.floor(places[0] / 640)];
+    assert.ok(left > 300 && top > 420, `they are in one corner, from ${left}, ${top}`);
+  }
+});
+
 test("a step that fails makes no film, and leaves a picture of the page", options, async () => {
   const folder = lay();
   journey(folder, "fails", [["Open", 'await page.goto("./"); await page.getByRole("button", { name: "Absent" }).click({ timeout: 300 });']]);

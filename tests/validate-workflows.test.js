@@ -57,6 +57,14 @@ describe("validate-workflows.js", () => {
     expect(withJob("uses: polycode-public/agentic-lib/.github/workflows/transform.yml@v9").code).toBe(0);
   });
 
+  it("passes an input that is called run", () => {
+    const input =
+      "on:\n  workflow_dispatch:\n    inputs:\n      run:\n        description: the id\n        required: true\n";
+    writeFileSync(join(folder, "x.yml"), `name: x\n${input}jobs:\n  a:\n    steps: []\n`);
+    const { code, out } = validate(folder);
+    expect(code, out).toBe(0);
+  });
+
   it("passes a command that has a colon and single quotes", () => {
     const { code, out } = withJob("steps:\n      - run: git -c a.b='!c d' fetch origin 'x:y'");
     expect(code, out).toBe(0);
