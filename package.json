@@ -1,7 +1,7 @@
 {
   "name": "@polycode-public/agentic-lib",
-  "version": "9.0.0",
-  "description": "The intentïon delivery engine — a thin wrapper over claude -p + Bedrock that runs one whole transformation per trigger and opens a draft PR.",
+  "version": "9.1.0",
+  "description": "A versioned software factory for Claude Code: one command lays skills, programs, hooks and a board in a repository, updates them and checks them.",
   "type": "module",
   "scripts": {
     "build": "echo \"Nothing to build\"",
@@ -58,11 +58,11 @@
     "src/",
     "kit/",
     "parts/",
+    "!parts/*/test/",
     ".github/workflows/transform.yml",
     "components/",
     "missions/",
     "seeds/",
-    "scripts/",
     "MODELS.md",
     "LICENSE",
     "LICENSE-MIT",

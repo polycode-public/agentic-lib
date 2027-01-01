@@ -8,7 +8,7 @@ The one-shot delivery engine (one `claude -p` run for each trigger, in GitHub Ac
 
 You need Node.js 24 or later, git and Claude Code. The board and the pull requests also need `gh`, signed in.
 
-The package is not on npm. `npx` reads it from the tag on GitHub.
+`npx` reads the package from npm, where its provenance names the commit that it was built from.
 
 1. Make a repository. When it has a GitHub remote `origin` before step 2, `init` reads its name from it.
 
@@ -19,14 +19,16 @@ The package is not on npm. `npx` reads it from the tag on GitHub.
 2. Lay the kit.
 
    ```sh
-   npx -y github:polycode-public/agentic-lib#v9.0.0 init
+   npx -y @polycode-public/agentic-lib@9.1.0 init
    ```
 
 3. Read `repositories.toml`. Set `github` and `visibility`, then run `update`.
 
    ```sh
-   npx -y github:polycode-public/agentic-lib#v9.0.0 update
+   npx -y @polycode-public/agentic-lib@9.1.0 update
    ```
+
+   The `.npmrc` of the kit makes npm wait until a version has been public for 14 days. While `9.1.0` is newer than that, npm answers `ETARGET` here. Then put `--min-release-age=0` after `npx -y`.
 
 4. Commit.
 
@@ -46,20 +48,20 @@ A repository that has files of its own keeps them. When a file of the kit would 
 
 ## The commands
 
-Each is `npx -y github:polycode-public/agentic-lib#v9.0.0 <command>`.
+Each is `npx -y @polycode-public/agentic-lib@9.1.0 <command>`.
 
-| Command           | What it does                                                                                           |
-| ----------------- | ------------------------------------------------------------------------------------------------------ |
-| `init`            | Lays the kit in a repository that has no pin                                                           |
-| `update`          | Moves the repository to the version that runs, and fills a changed fact                                |
-| `check`           | Ends with 1 when a laid file or a merged value differs                                                 |
-| `list`            | Lists the parts, and says which are added                                                              |
-| `add <part>`      | Lays a part, and each part that it requires                                                            |
-| `remove <part>`   | Takes a part away: its files and its merged values                                                     |
-| `remove-examples` | Takes away the example files of the parts, but not one that the repository changed                     |
-| `index`           | Writes `.agentic-lib/INDEX.md`: what the repository has. `index --check` ends with 1 when it is behind |
-| `version`         | Shows the version                                                                                      |
-| `--help`          | Shows each command                                                                                     |
+| Command           | What it does                                                                                                     |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `init`            | Lays the kit in a repository that has no pin                                                                     |
+| `update`          | Moves the repository to the version that runs, and fills a changed fact                                          |
+| `check`           | Ends with 1 when a laid file or a merged value differs                                                           |
+| `list`            | Lists the parts, and says which are added                                                                        |
+| `add <part>`      | Lays a part, and each part that it requires                                                                      |
+| `remove <part>`   | Takes a part away: its files and its merged values                                                               |
+| `remove-examples` | Takes away the example files of the parts, but not one that the repository changed                               |
+| `index`           | Writes `.agentic-lib/INDEX.md`: what the repository has. `index --check` ends with 1 when it is there and behind |
+| `version`         | Shows the version                                                                                                |
+| `--help`          | Shows each command                                                                                               |
 
 `--target <dir>` names another repository. `--dry-run` prints each write and writes nothing. [`src/README.md`](src/README.md) has the rules of each command.
 
@@ -77,6 +79,7 @@ The kit is what each repository gets. A part is one capability more. [`parts/REA
 | `engine`          | Issues and `INTENT.md` become draft pull requests in GitHub Actions                                  |
 | `estate`          | The checkouts of several repositories stay current                                                   |
 | `github-settings` | The settings of the GitHub repository in one file, with a plan and an apply                          |
+| `npm`             | A package on npm from a tag, with provenance and no token, proved before and after the publication   |
 | `relay`           | A signed, encrypted channel that wakes the coordinator when a cloud worker reports                   |
 | `secrets`         | Where a secret may be, a register of replacement dates, and a scan of each pull request              |
 | `security`        | Read the security alerts, rank the findings, review the code                                         |

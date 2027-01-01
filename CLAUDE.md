@@ -2,7 +2,7 @@
 
 agentic-lib is a versioned software factory for Claude Code. `bin/agentic-lib.js` lays files in another repository, records them in a pin, updates them and checks them. The one-shot delivery engine is one part of it. `README.md` is for a user, `src/README.md` for the command, `CONCEPT.md` for the why.
 
-Package `@polycode-public/agentic-lib`, not on npm yet. Licence `(AGPL-3.0-only OR MIT)`; the files of `kit/` and `parts/` have an MIT header.
+Package `@polycode-public/agentic-lib`, on npm from version 9.1.0. Licence `(AGPL-3.0-only OR MIT)`; the files of `kit/` and `parts/` have an MIT header.
 
 ## Folders
 
@@ -56,8 +56,11 @@ A part claims few keys of a merged file. The kit leaves the script `test` to the
 ## Release
 
 - A merge to `main` publishes nothing. `test.yml` runs.
-- A tag `vN.N.N` starts `release.yml`: `npm test`, `npm publish`, then it moves the tag `vN` of that version.
-- A consumer of the kit names a version (`#v9.0.0`). A consumer of the engine names a major tag in its workflows. `seeds/workflows/` names `v8`.
+- A tag `vN.N.N` starts `release.yml`. It uses the program of the part `npm`, `parts/npm/files/bin/npm-release`: the tests, `npm pack` and an install of the packed file, the publication by GitHub OIDC with provenance, then an install from npm and a check of the provenance. Last, it moves the tag `vN` of that version.
+- The tag must equal the version in `package.json` and `package-lock.json`. A second run on a published version publishes nothing and is green.
+- No npm token exists. npm trusts `release.yml` of this repository by its name: do not rename the file.
+- `tests/installed.mjs` is what the release runs on the installed package.
+- A consumer of the kit names a version (`@polycode-public/agentic-lib@9.1.0`). A consumer of the engine names a major tag in its workflows. `seeds/workflows/` names `v8`.
 
 ## The engine
 

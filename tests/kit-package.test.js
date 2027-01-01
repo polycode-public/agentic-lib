@@ -60,8 +60,16 @@ describe("this package", () => {
     from = packed(ROOT);
   });
 
-  it.each(["src", "kit", "parts"])("has every file of %s/", (folder) => {
+  it.each(["src", "kit"])("has every file of %s/", (folder) => {
     expect(filesUnder(join(from, folder))).toEqual(filesUnder(join(ROOT, folder)));
+  });
+
+  // The tests that a part lays are in its files/, so they are in the package.
+  it("has every file of parts/, but for the tests that run here alone", () => {
+    const isTestHere = (path) => PARTS.some((name) => path.startsWith(join(name, "test/")));
+    expect(filesUnder(join(from, "parts"))).toEqual(
+      filesUnder(join(ROOT, "parts")).filter((path) => !isTestHere(path)),
+    );
   });
 
   const pinned = (repo) => readJson(repo, ".agentic-lib/kit.json").parts;

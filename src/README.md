@@ -58,7 +58,7 @@ Put the file in `kit/` at the path that it has in the repository. Set its execut
 
 `leave` and the left side of `[rename]` are paths in `kit/`. Every other path is the path in the repository. A key that `kit.toml` does not know, and a path with no file, are errors. A path of `[merge]` needs no file: a part can give the first fragment.
 
-`npm test` fails when a file of `kit/` or `parts/` does not reach the npm package, or when git ignores it.
+`npm test` fails when a file of `kit/` or `parts/` does not reach the npm package, or when git ignores it. The tests of the parts, `parts/<name>/test/`, stay out of the package.
 
 ## Facts
 

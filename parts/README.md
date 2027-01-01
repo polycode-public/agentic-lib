@@ -99,6 +99,18 @@ The settings of the GitHub repository in one file, with a plan and an apply, and
 - **Steps of a person:** say yes to the list that `apply` prints; set the value of each secret and variable that the plan reports as absent.
 - **Proof:** `bin/github-settings apply` writes the settings, and a second run of it changes nothing.
 
+## npm
+
+A package on npm from a tag, by GitHub OIDC with provenance and no token, proved before and after the publication.
+
+- **Suits an intent with:** a library or a command that other people install; a tool that npx runs; a package that must show which commit it was built from.
+- **Skills:** `/npm-release`.
+- **Accounts:** an npm account with two-factor authentication, and an organisation on npm when the scope of the package is not that account; a public repository on GitHub, because npm makes no provenance for a private one.
+- **Tools:** Node.js 24 and npm.
+- **Cost:** None for a month. A public package on npm and GitHub Actions in a public repository are free.
+- **Steps of a person:** for a new package, do the steps that `bin/npm-release setup` prints, one time: a placeholder, the trusted publisher and the end of token access; push the tag of each release.
+- **Proof:** The run of the tag vN.N.N installs that version from npm, runs it, and prints the repository, the tag and the commit of its provenance.
+
 ## relay
 
 A signed, encrypted channel that wakes the coordinator at the moment a cloud worker reports.

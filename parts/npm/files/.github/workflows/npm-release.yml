@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026-2027 Polycode Limited
+#
+# Publishes the package on npm at a tag vN.N.N, by GitHub OIDC with provenance and no token. The tests, the packed file and
+# an install of it come before the publication, and an install from npm comes after it. A second run on a published version
+# publishes nothing and is green. The name of this file is in the settings of the package on npm: do not change it.
+
+name: npm-release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+
+# A run that stops between the publication and its proof leaves a version that nobody looked at.
+concurrency:
+  group: npm-release
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # No cache in this workflow: another run can write to a cache, and what is in it would go into the package.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: The tag names the version, and npm knows the package
+        run: bin/npm-release check "$GITHUB_REF_NAME"
+      - run: npm ci
+      - run: npm run build --if-present
+      - run: npm test
+      - name: Pack it, install the packed file in a clean folder and run it
+        run: bin/npm-release pack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: npm-package
+          path: target/npm-release/*.tgz
+          if-no-files-found: error
+          overwrite: true
+
+  # This job alone can sign in to npm. It installs no dependency, so no code of another package runs beside that right.
+  publish:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Get the packed file that the tests proved
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --name npm-package --dir target/npm-package
+      - name: Publish it, when npm does not have this version
+        run: bin/npm-release publish target/npm-package
+
+  prove:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install the version from npm, run it and read its provenance
+        run: bin/npm-release prove

@@ -192,6 +192,7 @@ have new words on the same subject. A program in `bin/` keeps its code in `lib/p
 | `parts/aws/files/.github/workflows/cloud-credentials.yml` | `.github/workflows/cloud-credentials.yml` | `2894b74` |
 | `parts/cloud-workers/files/worker/WORKER.md` | `.claude/skills/collaborate/SKILL.md` | `97ad79c` |
 | `parts/cloud-workers/files/worker/environment-setup.sh` | `.claude/skills/new-cloud-session/environment-setup.sh` | `157348e` |
+| `parts/npm/files/.claude/skills/npm-release/options.md` | `.github/workflows/publish-mcp-registry.yml` | `3023a63` |
 | `parts/relay/files/infra/functions/collab-relay/handler.mjs` | `app/functions/collab/collabRelay.js` | `157348e` |
 | `parts/relay/files/infra/functions/collab-relay/relay.mjs` | `app/functions/collab/collabRelay.js` | `157348e` |
 | `parts/relay/files/test/kit/collab-relay-dynamodb.test.mjs` | `app/system-tests/collabRelay.system.test.js` | `157348e` |
