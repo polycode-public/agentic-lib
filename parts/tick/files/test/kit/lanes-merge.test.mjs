@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { answerOf, mergeableGate, readGates, requiredGate, reviewGate, runGate, threadGate } from "../../lib/state/merge.mjs";
-import { PASSED, openedWorld, refusesToMerge, sh } from "./lane-world.mjs";
+import { PASSED, brief, documentOf, openedWorld, refusesToMerge, sh } from "./lane-world.mjs";
 
 test("a red run, a review comment, a moved lane and a strange commit each stop the merge", () => {
   const world = openedWorld();
@@ -25,6 +25,31 @@ test("a red run, a review comment, a moved lane and a strange commit each stop t
   world.push(world.shop, "By hand", { "b.txt": "x\n" });
   refusesToMerge(world, /AB1 is moved/);
   assert.match(world.lane("land", "heron", "shop", "--why", "AB1: x").text, /1 commits that no landing made/);
+});
+
+test("a second landing has a branch and a pull request of its own, and leaves the first as it was", () => {
+  const text = documentOf([brief("AB1")]);
+  const world = openedWorld(text);
+  const first = sh(world.origins.shop, "rev-parse", "claude/heron-set");
+  sh(world.factory, "pull", "-q", "--ff-only", "origin", "main");
+  world.push(world.factory, "Land once more", { "WAVE_SET_HERON.md": text.replace("## Waves", "Landing number: 2\n\n## Waves") });
+  assert.match(world.lane("state").text, /AB1: done[\s\S]*next:\n {2}bin\/lane land heron shop/);
+  assert.match(world.lane("land", "heron", "shop", "--why", "AB1: a capital").text, /claude\/heron-set-2 is at [0-9a-f]{40}, with 1 new/);
+  assert.match(world.lane("open", "heron", "shop").text, /pull request 7 is open now/);
+  assert.equal(world.hub().pull.ref, "claude/heron-set-2");
+  assert.match(world.lane("merge", "heron", "shop").text, /^merged pull request 7/);
+  assert.equal(sh(world.origins.shop, "rev-parse", "claude/heron-set"), first);
+  assert.equal(sh(world.origins.shop, "show", "main:a.txt"), "A");
+});
+
+test("a merge is proved also when GitHub deletes the branch of a merged pull request", () => {
+  const world = openedWorld();
+  world.setHub({ deletesBranch: true });
+  const { status, text } = world.lane("merge", "heron", "shop");
+  assert.equal(status, 0, text);
+  assert.match(text, /^merged pull request 7/);
+  assert.equal(sh(world.origins.shop, "branch", "--list", "claude/heron-set"), "");
+  assert.match(world.lane("state").text, /no lane to move/);
 });
 
 test("each gate says pass for the one state that proves it", () => {

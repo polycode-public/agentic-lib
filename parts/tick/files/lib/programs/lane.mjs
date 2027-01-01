@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 import { HERE, readRepositories } from "../repositories.mjs";
 import { ALLOWED, show } from "../state/commands.mjs";
 import { proveGuard } from "../state/guard.mjs";
-import { approvalOf, claimLane, fetchAll, landLanes, landingRefusal, nextSteps, readCloudSets, readLanes, setBranch, startLane, tipOfBranch } from "../state/lanes.mjs";
+import { approvalOf, claimLane, fetchAll, landLanes, landingRefusal, nextSteps, readCloudSets, readLanes, startLane, tipOfBranch } from "../state/lanes.mjs";
 import { answerOf, mergePull, openPull, pullOf, readGates } from "../state/merge.mjs";
 import { makeRun } from "../state/run.mjs";
 import { fetchTickAndMain, gitAt, holdsLock } from "../state/tick.mjs";
@@ -55,8 +55,9 @@ async function approved(cloudSet) {
   return approvalOf(supervisor, run, { github: repositories.supervisor.github, people, cloudSet });
 }
 async function needApproval(cloudSet) {
-  const { reason } = await approved(cloudSet);
+  const { reason, person } = await approved(cloudSet);
   if (reason) end(3, `${cloudSet.set} is not approved: ${reason}`);
+  return person;
 }
 async function findSet() {
   await fetchTickAndMain(supervisor);
@@ -73,9 +74,9 @@ async function readProduct(cloudSet, name) {
 async function readPull() {
   const cloudSet = await findSet();
   const { repository, git, lanes, strange } = await readProduct(cloudSet, what);
-  const pull = (await pullOf(run, repository.github, set)) ?? end(3, `stop: ${set} has no pull request in ${what}`);
+  const pull = (await pullOf(run, repository.github, cloudSet.branch)) ?? end(3, `stop: ${set} has no pull request in ${what}`);
   if (pull.state === "merged") end(0, `pull request ${pull.number} was merged before: ${pull.url}`);
-  const head = (await tipOfBranch(git, setBranch(set))) ?? end(3, `stop: ${what} has no branch ${setBranch(set)}`);
+  const head = (await tipOfBranch(git, cloudSet.branch)) ?? end(3, `stop: ${what} has no branch ${cloudSet.branch}`);
   const gates = await readGates(run, { cloudSet, repository, number: pull.number, head, lanes, strange, approval: await approved(cloudSet) });
   return { gates, answer: answerOf(gates), pull, head, repository };
 }
@@ -94,7 +95,7 @@ const VERBS = {
           continue;
         }
         const product = await readProduct(cloudSet, name);
-        const pull = await pullOf(run, product.repository.github, cloudSet.set);
+        const pull = await pullOf(run, product.repository.github, cloudSet.branch);
         for (const { task, state, branch, tip } of product.lanes) console.log(`  ${name} ${task}: ${state}${tip ? ` (${branch} at ${tip.slice(0, 9)})` : ""}`);
         if (pull) console.log(`  ${name} pull request ${pull.number}: ${pull.state}, ${pull.url}`);
         if (!reason) next.push(...nextSteps(cloudSet, name, product, pull));
@@ -128,12 +129,12 @@ const VERBS = {
   async land() {
     await needLock();
     const cloudSet = await findSet();
-    await needApproval(cloudSet);
+    const person = await needApproval(cloudSet);
     const { repository, git, lanes, strange } = await readProduct(cloudSet, what);
     const refusal = landingRefusal(cloudSet, what, { lanes, strange });
     if (refusal) end(3, refusal);
-    const { head, commits } = await landLanes(run, git, { path: repository.path, cloudSet, lanes, reasons, by });
-    end(0, `${setBranch(set)} is at ${head}, with ${commits.length} new commits. Each file of each lane is the same there`);
+    const { head, commits } = await landLanes(run, git, { path: repository.path, cloudSet, lanes, reasons, by, person });
+    end(0, `${cloudSet.branch} is at ${head}, with ${commits.length} new commits. Each file of each lane is the same there`);
   },
   async open() {
     await needLock();
@@ -142,7 +143,7 @@ const VERBS = {
     const { repository, lanes, strange } = await readProduct(cloudSet, what);
     const refusal = landingRefusal(cloudSet, what, { lanes, strange }) ?? (lanes.every(({ state }) => state === "landed") ? null : "a lane has not landed");
     if (refusal) end(3, refusal);
-    const { number, url, state, opened } = await openPull(run, repository.github, { set, lanes, by });
+    const { number, url, state, opened } = await openPull(run, repository.github, { set, branch: cloudSet.branch, lanes, by });
     end(0, `pull request ${number} is ${opened ? "open now" : `${state} already`}: ${url}`);
   },
   async wait() {
@@ -158,7 +159,7 @@ const VERBS = {
     await proveGuard(run);
     const { gates, answer, pull, head, repository } = await readPull();
     if (answer !== "pass") end(3, `${answer}\n${linesOf(gates)}`);
-    const sha = await mergePull(run, repository.github, { number: pull.number, head, set });
+    const sha = await mergePull(run, repository.github, { number: pull.number, head });
     end(0, `merged pull request ${pull.number} as ${sha}\n${linesOf(gates)}`);
   },
 };

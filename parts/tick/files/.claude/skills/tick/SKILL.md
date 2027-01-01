@@ -42,7 +42,9 @@ Each command of `bin/tick` ends with 0, 1 or 3:
 4. **Do each command**, in the order of the list, by its verdict ("The verdicts", below).
 5. **On the laptop, run the steps of "One tick"** in `.claude/skills/collab-loop/SKILL.md`, when that skill is here. In the
    cloud, leave them ("What a cloud tick leaves for the laptop").
-6. **Write the state.** When a tracking document changed, run `node --test test/kit/next-shape.test.mjs` and commit it. Ask the guard:
+6. **Write the state.** When a tracking document changed, run `node --test test/kit/next-shape.test.mjs` and `bin/state board`, and commit it. When
+   `bin/state board` says `UNKNOWN`, first correct the row that it names, and run it again: a row starts
+   `- [ ] **<LABEL>. <title>**`, with nothing between the label and the full stop. Ask the guard:
    `bin/guard 'git push origin HEAD:main # this repository'`. On an end of 0, push as a command of its own:
    `git push origin HEAD:main # this repository`. When GitHub refuses the push because `main` moved, run
    `git pull --rebase origin main # this repository`, read the changed lines again, and push again. Never force a push.
@@ -147,11 +149,14 @@ prints, in its order, then run it once more. Give `start` and `land` the `--mode
 | `bin/lane land <set> <repository>` | `<checkout>` is `.` for the repository `supervisor`, and `../<folder>` for one beside it. Read the report and the whole diff of each lane against its `brief:` (`git -C <checkout> diff origin/main...origin/claude/<set>-<task>`). A lane that does another thing than its brief is a question. Then run the command with `--why "<TASK>: <what it does and why>"` for each lane |
 | `bin/lane open <set> <repository>` | Run it. Then run `bin/tick unlock`, and `bin/lane wait <set> <repository>` with a timeout of 600000 ms. A wait has no lock |
 | `bin/lane merge <set> <repository>` | Take the lock again, with one more try after 90 seconds, and run it. After a merge, write the number and the commit in the State line of the wave, and push as in step 6 |
-| `question: <text>` | Write it on the board under Machine-ask, unless the board has it |
+| `question: <text>` | Write it on the board under Machine-ask, unless the board has it. Keep the worker's own words, then say what a yes and what a no would change in the product. Never call an answer "the lane's change", because a reader can take it the wrong way round. When the person answers in a session, say back what you will record, and record it after their yes |
 
 `land` waits until every lane of the set is `done`, so that the set costs one run of the checks. It makes one commit for
 each task, with the trailers, and compares each file of the lane with the landing. The set's branch is
-`claude/<set>-set`, and a tick alone writes to it. The commit of a task file has `[skip ci]`, because its push starts a
+`claude/<set>-set`, and a tick alone writes to it. The author of each commit there is the person who approved the set, as the
+commit of the command names them, and the trailers name Claude. A landing that was wrong is never rewritten: with the line
+`Landing number: 2` in the set's document, the lanes land again on `claude/<set>-set-2`, with a pull request of its own. The
+number goes up to 9. The commit of a task file has `[skip ci]`, because its push starts a
 worker and must start no workflow: in a repository that stands alone, `main` is also the `main` of the product.
 
 `wait` and `merge` print each gate, and the first word is the answer:
@@ -176,6 +181,9 @@ and needs both:
 A `hold-set` stops a set at once, also before a tick reads it. Never write or change that line in a cloud tick. A set in two products is a question, because one read cannot judge two merges. So is a product with
 `own_merge_gate = "yes"` in `repositories.toml`. Never merge with another command. In a repository that stands alone the
 name is `supervisor`: `Merge in the cloud: supervisor`, and `bin/lane merge <set> supervisor`.
+
+**The last step of a set deletes its files under `tasks/`**, after its merge and the proofs that its document names, in the
+commit that takes its row off the board. A worker reads each file there, so a finished one costs every later worker a read.
 
 **The document of such a set** has the form of `.claude/skills/wave-set/SKILL.md`, and under `## Briefs` a fenced block
 for each task, in this form:

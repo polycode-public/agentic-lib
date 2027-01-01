@@ -5,8 +5,6 @@
 // GraphQL. Each gate answers pass, wait (a later read can pass), stop (something must change) or question (this place
 // cannot read it, so a person decides).
 
-import { setBranch } from "./lanes.mjs";
-
 const PAGE = 100;
 
 const get = async (run, path) => JSON.parse(await run("gh", ["api", path], { seconds: 40 }));
@@ -18,20 +16,20 @@ function whole(list, what) {
   return list;
 }
 
-export async function pullOf(run, github, set) {
+export async function pullOf(run, github, branch) {
   const [owner] = github.split("/");
-  const pulls = whole(await get(run, `repos/${github}/pulls?state=all&per_page=${PAGE}&head=${owner}:${setBranch(set)}`), "pull requests");
+  const pulls = whole(await get(run, `repos/${github}/pulls?state=all&per_page=${PAGE}&head=${owner}:${branch}`), "pull requests");
   const newest = pulls.sort((a, b) => b.number - a.number)[0];
   return newest ? { number: newest.number, state: newest.merged_at ? "merged" : newest.state, url: newest.html_url } : null;
 }
 
-// A pull request that a person closed stays closed: only a set with none gets one.
-export async function openPull(run, github, { set, lanes, by }) {
-  const found = await pullOf(run, github, set);
+// A pull request that a person closed stays closed: only a branch with none gets one.
+export async function openPull(run, github, { set, branch, lanes, by }) {
+  const found = await pullOf(run, github, branch);
   if (found) return { ...found, opened: false };
-  const list = lanes.map(({ task, branch }) => `- ${task}, from \`${branch}\``).join("\n");
+  const list = lanes.map(({ task, branch: from }) => `- ${task}, from \`${from}\``).join("\n");
   const body = `Wave set ${set}, built and landed in the cloud. One commit for each task:\n\n${list}\n\nGenerated with [Claude Code](https://claude.com/claude-code)${by.session ? `\n\nhttps://claude.ai/code/${by.session}` : ""}\n`;
-  const { number, html_url: url } = await send(run, "POST", `repos/${github}/pulls`, { title: `${set}: ${lanes.map(({ task }) => task).join(", ")}`, head: setBranch(set), base: "main", body });
+  const { number, html_url: url } = await send(run, "POST", `repos/${github}/pulls`, { title: `${set}: ${lanes.map(({ task }) => task).join(", ")}`, head: branch, base: "main", body });
   return { number, state: "open", url, opened: true };
 }
 
@@ -146,11 +144,12 @@ export async function readGates(run, { cloudSet, repository, number, head, lanes
 // The answer of all gates: the worst of them decides.
 export const answerOf = (gates) => ["stop", "question", "wait"].find((state) => gates.some((gate) => gate.state === state)) ?? "pass";
 
-// Merges the head that the gates read, and no other: GitHub refuses the call when the head moved.
-export async function mergePull(run, github, { number, head, set }) {
+// Merges the head that the gates read, and no other: GitHub refuses the call when the head moved. The proof names the
+// commit, because a repository can delete the branch of a merged pull request.
+export async function mergePull(run, github, { number, head }) {
   const { sha } = await send(run, "PUT", `repos/${github}/pulls/${number}/merge`, { merge_method: "merge", sha: head });
   const { merged } = await get(run, `repos/${github}/pulls/${number}`);
-  const { ahead_by: left } = await get(run, `repos/${github}/compare/main...${setBranch(set)}`);
+  const { ahead_by: left } = await get(run, `repos/${github}/compare/main...${head}`);
   if (!merged || left !== 0) throw new Error(`GitHub answered the merge with ${sha}, and then: merged ${merged}, ${left} commits left behind`);
   return sha;
 }
