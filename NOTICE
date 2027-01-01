@@ -11,7 +11,7 @@ The licence, from the operator, on 2026-12-29, confirmed on behalf of DIY Accoun
 
 > DIY Accounting Limited licenses the files listed under FAC17 to Polycode Limited and the public under MIT.
 
-FAC17 is the task that keeps this list. A commit is the last commit of the source file on 2026-12-29. Some files here
+FAC17 is the task that keeps this list. A commit is the one that the file was taken from. Some files here
 have new words on the same subject. A program in `bin/` keeps its code in `lib/programs/`, so both files are listed.
 
 ### From diya-repositoryminus1
@@ -156,6 +156,8 @@ have new words on the same subject. A program in `bin/` keeps its code in `lib/p
 | `parts/security/files/.claude/skills/code-security-review/SKILL.md` | `.claude/skills/code-security-review/SKILL.md` | `8f6f0b8` |
 | `parts/security/files/.claude/skills/security-alerts/SKILL.md` | `.claude/skills/security-alerts/SKILL.md` | `8f6f0b8` |
 | `parts/security/files/.claude/skills/security-overview/SKILL.md` | `.claude/skills/security-overview/SKILL.md` | `8f6f0b8` |
+| `parts/tick/files/.claude/skills/cloud-supervisor/SKILL.md` | `.claude/skills/cloud-supervisor/SKILL.md` | `fda70f2` |
+| `parts/tick/files/.claude/skills/cloud-supervisor/calls.mjs` | `.claude/skills/cloud-supervisor/calls.mjs` | `81794d2` |
 | `parts/tick/files/.claude/skills/tick/SKILL.md` | `.claude/skills/tick/SKILL.md` | `bee8d6f` |
 | `parts/tick/files/.claude/skills/tick/worker.md` | `.claude/skills/tick/worker.md` | `7003e38` |
 | `parts/tick/files/bin/guard` | `bin/guard` | `ed27964` |
@@ -167,12 +169,13 @@ have new words on the same subject. A program in `bin/` keeps its code in `lib/p
 | `parts/tick/files/lib/state/guard.mjs` | `lib/state/guard.mjs` | `ed27964` |
 | `parts/tick/files/lib/state/lanes.mjs` | `lib/state/lanes.mjs` | `75de834` |
 | `parts/tick/files/lib/state/merge.mjs` | `lib/state/merge.mjs` | `dc01a6c` |
-| `parts/tick/files/test/kit/lane-world.mjs` | `test/lane-world.mjs` | `75de834` |
+| `parts/tick/files/test/kit/cloud-supervisor.test.mjs` | `test/cloud-supervisor.test.mjs` | `81794d2` |
+| `parts/tick/files/test/kit/lane-world.mjs` | `test/lane-world.mjs` | `8f3d462` |
 | `parts/tick/files/test/kit/lanes-approval-changed.test.mjs` | `test/lanes-approval.test.mjs` | `ed27964` |
 | `parts/tick/files/test/kit/lanes-approval-hold.test.mjs` | `test/lanes-approval.test.mjs` | `ed27964` |
 | `parts/tick/files/test/kit/lanes-approval.test.mjs` | `test/lanes-approval.test.mjs` | `ed27964` |
 | `parts/tick/files/test/kit/lanes-land.test.mjs` | `test/lanes-merge.test.mjs` | `ed27964` |
-| `parts/tick/files/test/kit/lanes-merge.test.mjs` | `test/lanes-merge.test.mjs` | `75de834` |
+| `parts/tick/files/test/kit/lanes-merge.test.mjs` | `test/lanes-merge.test.mjs` | `8f3d462` |
 | `parts/tick/files/test/kit/lanes.test.mjs` | `test/lanes.test.mjs` | `75de834` |
 | `parts/tick/files/test/kit/tick-lock.test.mjs` | `test/tick.test.mjs` | `71ee270` |
 | `parts/tick/files/test/kit/tick-world.mjs` | `test/tick.test.mjs` | `71ee270` |

@@ -153,9 +153,9 @@ Checks that run by themselves in CI: the workflows, ESLint's security rules, npm
 One tick at a time takes a lock, does the commands of the board page and moves the lanes of a set in the cloud.
 
 - **Suits an intent with:** work that goes on with nobody at the computer; a set that a person starts from a phone.
-- **Skills:** `/tick`.
+- **Skills:** `/cloud-supervisor`, `/tick`.
 - **Accounts:** claude.ai with cloud scheduled tasks, for a tick in the cloud.
 - **Tools:** gh and git.
 - **Cost:** None for a month on its own. A tick in the cloud counts in the usage of the Claude plan.
-- **Steps of a person:** put the GitHub logins that may send commands in .agentic-lib/allowed.json; make the two scheduled tasks on claude.ai, for the cloud.
+- **Steps of a person:** put the GitHub logins that may send commands in .agentic-lib/allowed.json; say one yes in /cloud-supervisor, which makes the two scheduled tasks on claude.ai and switches them on and off; give the Claude GitHub App access to the product, when it has none; press Commit in GitHub's form to start each set.
 - **Proof:** `bin/tick lock` and then `bin/tick unlock` each end with 0, and the branch `tick` is on GitHub.

@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { fill, commands, formAddress, isToken, makeId, makeOffers, refusalOf, sayOf, textOf, tokenAnswer, tokenCall, typedWrong } from "../../lib/board/send.mjs";
+import { WAIT, fill, commands, formAddress, isToken, makeId, makeOffers, refusalOf, sayOf, textOf, tokenAnswer, tokenCall, typedWrong } from "../../lib/board/send.mjs";
 import { waveSets, workers } from "../../lib/board/screens.mjs";
 import { HERE } from "../../lib/repositories.mjs";
 import { KINDS, fileOf, parseCommand } from "../../lib/state/command-list.mjs";
@@ -244,4 +244,10 @@ test("each state of a command has its own word", () => {
   assert.deepEqual(ended.map(({ chip, says }) => [chip.word, says]), [["Done", "why done"], ["Not done", "why not-done"], ["Refused", "why refused"]]);
   assert.equal(sayOf({ command: "move-task", fields: { task: "AB1", set: "heron", wave: "W2", repository: "garden" } }), "Move AB1 to wave 2 of garden, in heron");
   assert.equal(sayOf({ command: "add-task", fields: { task: "AB1", set: "heron" } }), "Add AB1 to heron");
+});
+
+// The page cannot see whether a tick runs in the cloud, so the words hold in both cases.
+test("what the page says of the wait is true with a tick in the cloud and with none", () => {
+  assert.doesNotMatch(WAIT, /no tick runs in the cloud|the laptop's next tick/i);
+  assert.match(WAIT, /laptop shut.* until a tick in the cloud runs, or until the laptop is open again/);
 });

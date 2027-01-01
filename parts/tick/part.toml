@@ -8,11 +8,16 @@ suits = [
 ]
 proof = "`bin/tick lock` and then `bin/tick unlock` each end with 0, and the branch `tick` is on GitHub."
 
+# The ids of the cloud tasks belong to one repository.
+once = [".claude/skills/cloud-supervisor/made.json"]
+
 [needs]
 accounts = ["claude.ai with cloud scheduled tasks, for a tick in the cloud"]
 tools = ["gh and git"]
 cost = "None for a month on its own. A tick in the cloud counts in the usage of the Claude plan."
 person = [
   "put the GitHub logins that may send commands in .agentic-lib/allowed.json",
-  "make the two scheduled tasks on claude.ai, for the cloud",
+  "say one yes in /cloud-supervisor, which makes the two scheduled tasks on claude.ai and switches them on and off",
+  "give the Claude GitHub App access to the product, when it has none",
+  "press Commit in GitHub's form to start each set",
 ]

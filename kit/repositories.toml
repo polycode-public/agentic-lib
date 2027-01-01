@@ -43,3 +43,4 @@ check = "npm run test:kit"
 #   workers           the start of the names of its cloud work repositories, for the part cloud-workers
 #   worker_setup      the paths that a cloud worker reads once: a change to one means that it needs a new setup
 #   own_merge_gate = "yes"  the repository has a merge gate that a cloud session cannot run
+# In [supervisor] alone, for /cloud-supervisor of the part tick: cloud_environment, cloud_tick_model, cloud_worker_model, cloud_minute, board_page, claude_app

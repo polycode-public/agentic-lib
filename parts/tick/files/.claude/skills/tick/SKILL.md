@@ -197,7 +197,8 @@ gates: <the commands of the product's CLAUDE.md>
 report: the body of the last commit, with Collab-Status: done or not-done
 ```
 
-**The two cloud tasks** have the same sources, this repository and the product when it is another one, and no connectors.
+**The two cloud tasks** are made, switched on and switched off by `/cloud-supervisor`. They have the same sources, this
+repository and the product when it is another one, and no connectors.
 The tick starts on a push to `main` here under `commands/`, on a push of a branch `claude/*` in the product, and once an
 hour. The worker starts on a push to `main` here under `tasks/`.
 
