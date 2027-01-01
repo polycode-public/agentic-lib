@@ -26,8 +26,8 @@ decomposition and memory live in the marginalia supervisor graph.
 <!-- assembled: components/agents/definition-of-done.md -->
 ## Definition of done
 
-Done is mechanical: a **draft PR exists** referencing its work item, and the change
-makes the suite pass. You do not decide whether the intent is realised (the graph
+Done is mechanical: the change is in the files and makes the suite pass. The
+workflow commits it and opens the **draft PR** that references the work item. You do not decide whether the intent is realised (the graph
 and operator do). **Never merge; never decide scope.** Oversized intents are split
 into work items by the supervisor; you execute exactly one, statelessly.
 

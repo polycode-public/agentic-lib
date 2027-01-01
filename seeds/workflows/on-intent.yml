@@ -1,9 +1,7 @@
 # on-intent.yml — deliver an intent as one transformation.
 # Fires when a work item is assigned/labelled to the agent, or INTENT.md changes.
+# An issue starts a run when its author is an owner, a member or a collaborator of this repository.
 name: on-intent
-concurrency:
-  group: transform-${{ github.event.issue.number || github.ref }}
-  cancel-in-progress: false
 on:
   issues:
     types: [assigned, labeled]
@@ -27,8 +25,13 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'push' ||
-      github.event.label.name == 'ready' ||
-      github.event.assignee.login == 'agentic-lib[bot]'
+      (contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association) &&
+      (github.event.label.name == 'ready' ||
+      github.event.assignee.login == 'agentic-lib[bot]'))
+    # In the job, so that an event that starts nothing takes the place of no run that waits.
+    concurrency:
+      group: transform-${{ github.event.issue.number || github.ref }}
+      cancel-in-progress: false
     uses: polycode-public/agentic-lib/.github/workflows/transform.yml@v9
     with:
       type: deliver-intent

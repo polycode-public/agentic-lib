@@ -57,7 +57,7 @@ jobs:
       M5_SSM_PREFIX: ${{ vars.M5_SSM_PREFIX || '/intention/m5' }}
     steps:
       - name: Checkout caller repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           # Don't leave the GITHUB_TOKEN in git config — its persisted http.extraheader
@@ -65,7 +65,7 @@ jobs:
           # push workflow files). We push with an explicit token URL below.
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
 
@@ -82,7 +82,7 @@ jobs:
       # ── Mint the M5 App token so the push can include .github/workflows ──────────
       - name: Authenticate to AWS (OIDC) for the M5 App key
         if: ${{ inputs.dry_run == false && env.AWS_OIDC_ROLE != '' }}
-        uses: aws-actions/configure-aws-credentials@v6
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           role-to-assume: ${{ env.AWS_OIDC_ROLE }}
           aws-region: ${{ env.AWS_REGION }}
@@ -110,7 +110,7 @@ jobs:
       - name: Mint M5 installation token
         id: apptoken
         if: ${{ inputs.dry_run == false && env.M5_APP_ID != '' }}
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
         with:
           # v3 deprecates app-id for client-id. GitHub takes the App ID as the JWT issuer too.
           client-id: ${{ env.M5_APP_ID }}

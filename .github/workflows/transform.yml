@@ -42,11 +42,6 @@ on:
         default: ""
         type: string
 
-# C8 idempotency: one in-flight transformation per work item.
-concurrency:
-  group: transform-${{ inputs.type }}-${{ inputs.work_item }}
-  cancel-in-progress: false
-
 permissions:
   contents: write
   pull-requests: write
@@ -54,6 +49,20 @@ permissions:
 
 jobs:
   transform:
+    # A run starts from a person's event for an owner, a member or a collaborator alone: the author of the comment, the
+    # review or the issue. The event is that of the caller, so this holds with each copy of the seeds. An event that is
+    # not in the first line and has no such author starts nothing.
+    if: >-
+      contains(fromJSON('["workflow_dispatch", "schedule", "push"]'), github.event_name) ||
+      (github.event_name == 'issue_comment' && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)) ||
+      (github.event_name == 'pull_request_review_comment' && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)) ||
+      (github.event_name == 'pull_request_review' && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.review.author_association)) ||
+      (github.event_name == 'issues' && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association))
+    # C8 idempotency: one in-flight transformation per work item. The group is in the job, so that an event that starts
+    # nothing takes the place of no run that waits.
+    concurrency:
+      group: transform-${{ inputs.type }}-${{ inputs.work_item }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -111,25 +120,28 @@ jobs:
 
       # The commit, and not the branch name: a tag can have the name of the branch. Blank is the ref of the trigger.
       - name: Checkout caller repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           ref: ${{ steps.item.outputs.head_sha }}
+          # No token stays on the runner while claude works. The push step brings its own.
+          persist-credentials: false
 
       # The prompt/components live in agentic-lib, not the caller — a reusable
       # workflow checks out the caller, so fetch the engine's content explicitly.
       - name: Checkout engine (prompts/components)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: polycode-public/agentic-lib
           ref: v9
           path: .engine
+          persist-credentials: false
 
       # Bedrock lane: vend short-lived AWS creds via GitHub OIDC. Skipped on the
       # Anthropic lane (no role secret).
       - name: Configure AWS credentials (Bedrock lane)
         if: ${{ env.CLAUDE_CODE_USE_BEDROCK == '1' && env.AWS_OIDC_ROLE != '' }}
-        uses: aws-actions/configure-aws-credentials@v6
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           role-to-assume: ${{ secrets.AWS_OIDC_ROLE }}
           aws-region: ${{ vars.AWS_REGION || 'eu-west-2' }}
@@ -144,21 +156,38 @@ jobs:
           HEAD_REF: ${{ steps.item.outputs.head_ref }}
         run: |
           set -euo pipefail
+          # What people say about the work item, from two files of gh: the item, and the comments on lines of a diff. What
+          # owners, members and collaborators say goes to claude. The others, an App too, are counted.
+          said_by_members() {
+            jq -rn --slurpfile item "$1" --slurpfile lines "$2" '
+              def known: map(select((.authorAssociation // .author_association) | IN("OWNER", "MEMBER", "COLLABORATOR")));
+              $item[0] as $item | ($item.comments // []) as $comments | ($item.reviews // []) as $reviews | ($lines | add // []) as $lines
+              | ($comments + $reviews + $lines) as $all
+              | ({title: $item.title, body: $item.body, comments: [$comments | known[] | {author: .author.login, body}]}
+                + if $item.reviews then {
+                    reviews: [$reviews | known[] | {author: .author.login, state, body}],
+                    comments_on_lines: [$lines | known[] | {author: .user.login, path, line, body}]
+                  } else {} end | tojson),
+                "\n\(($all | length) - ($all | known | length)) comments are left out, because their authors are no owner, member or collaborator of this repository."'
+          }
+          ITEM="${RUNNER_TEMP}/item.json"; LINES="${RUNNER_TEMP}/lines.json"
+          echo "[]" > "${LINES}"
+          if [ -n "${HEAD_REF}" ]; then
+            gh pr view "${WI}" --json title,body,comments,reviews > "${ITEM}"
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${WI}/comments" > "${LINES}"
+            CONTEXT=$(said_by_members "${ITEM}" "${LINES}")
+          elif [ "${WI}" = "INTENT.md" ] || [ "${WI}" = "0" ] || [ -z "${WI}" ]; then
+            CONTEXT="(no issue — deliver the current INTENT.md)"
+          elif gh issue view "${WI}" --json title,body,comments > "${ITEM}" 2>/dev/null; then
+            CONTEXT=$(said_by_members "${ITEM}" "${LINES}")
+          else
+            CONTEXT="(no work item #${WI} found)"
+          fi
           PROMPT_FILE=".engine/components/prompts/${TYPE}.md"
           {
             sed "s/{{work_item}}/${WI}/g" "$PROMPT_FILE"
             echo; echo "## Work item context"
-            if [ -n "${HEAD_REF}" ]; then
-              gh pr view "${WI}" --json title,body,comments,reviews
-              echo; echo "### Comments on lines of the diff"
-              gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${WI}/comments" \
-                --jq '.[] | {path, line, user: .user.login, body}'
-            elif [ "${WI}" != "INTENT.md" ] && [ "${WI}" != "0" ] && [ -n "${WI}" ]; then
-              gh issue view "${WI}" --json title,body,comments 2>/dev/null \
-                || echo "(no work item #${WI} found)"
-            else
-              echo "(no issue — deliver the current INTENT.md)"
-            fi
+            printf '%s\n' "${CONTEXT}"
             echo; echo "## House rules for this run"
             echo "- Implement the change and update/add tests so \`npm test\` passes."
             echo "- Do NOT run git, push, or open a PR — the surrounding workflow commits your file changes, and pushes them to the pull request or opens a draft one."
@@ -211,12 +240,11 @@ jobs:
             echo "::error::claude -p failed (rc=$rc)"; exit 1
           fi
 
-      - name: Commit, push, open draft PR
+      - name: Commit the change
+        id: commit
         env:
-          GH_TOKEN: ${{ github.token }}
           WI: ${{ steps.item.outputs.wi }}
           HEAD_REF: ${{ steps.item.outputs.head_ref }}
-          HEAD_SHA: ${{ steps.item.outputs.head_sha }}
         run: |
           set -euo pipefail
           rm -rf .engine   # the engine checkout was only needed for the prompt; keep it out of the diff
@@ -225,13 +253,48 @@ jobs:
           fi
           git config user.name "intention-agentic-lib[bot]"
           git config user.email "intention-agentic-lib[bot]@users.noreply.github.com"
+          if [ "${TYPE}" = "fix-ci" ]; then
+            SUBJECT="fix: make the tests pass"
+          elif [ -n "${HEAD_REF}" ]; then
+            SUBJECT="fix: address the review"
+          else
+            SUBJECT="feat: deliver intent (${TYPE})"
+          fi
+          TRAILER=""
+          if [ -n "${HEAD_REF}" ]; then
+            BODY="Revision of #${WI} by \`claude -p\` (${TYPE})."
+          else
+            if [ "${WI}" != "INTENT.md" ] && [ -n "${WI}" ]; then TRAILER="fixes #${WI}"; fi
+            BODY="Delivered by \`claude -p\` (Path B, Bedrock). ${TRAILER}"
+          fi
+          git add -A
+          git commit -m "${SUBJECT}" -m "${BODY}"
+          {
+            echo "subject=${SUBJECT}"
+            echo "trailer=${TRAILER}"
+          } >> "$GITHUB_OUTPUT"
+
+      # The token is in the environment of this step, and in no file. No hook of the checkout runs beside it.
+      - name: Push, open draft PR
+        if: steps.commit.outputs.subject != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WI: ${{ steps.item.outputs.wi }}
+          HEAD_REF: ${{ steps.item.outputs.head_ref }}
+          HEAD_SHA: ${{ steps.item.outputs.head_sha }}
+          SUBJECT: ${{ steps.commit.outputs.subject }}
+          TRAILER: ${{ steps.commit.outputs.trailer }}
+        run: |
+          set -euo pipefail
+          BASIC=$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)
+          echo "::add-mask::${BASIC}"
+          export GIT_CONFIG_COUNT=2
+          export GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${BASIC}"
+          export GIT_CONFIG_KEY_1="core.hooksPath" GIT_CONFIG_VALUE_1="/dev/null"
           if [ -n "${HEAD_REF}" ]; then
             # A revision: one commit on the branch of the pull request. The push has no force, so git also refuses it when
             # the branch moves after this look. The look is for a deleted branch, which a push would make again.
-            if [ "${TYPE}" = "fix-ci" ]; then SUBJECT="fix: make the tests pass"; else SUBJECT="fix: address the review"; fi
-            git add -A
-            git commit -m "${SUBJECT}" -m "Revision of #${WI} by \`claude -p\` (${TYPE})."
-            NOW=$(git fetch --quiet origin "refs/heads/${HEAD_REF}" && git rev-parse FETCH_HEAD) || NOW="deleted"
+            NOW=$(git fetch --quiet origin "refs/heads/${HEAD_REF}" && git rev-parse FETCH_HEAD) || NOW="no branch that git can read"
             if [ "${NOW}" != "${HEAD_SHA}" ]; then
               echo "::error::The branch of pull request #${WI} moved during this run, from ${HEAD_SHA} to ${NOW}. Nothing is pushed. Start the run again."
               exit 1
@@ -241,13 +304,7 @@ jobs:
             exit 0
           fi
           BRANCH="agentic-lib/${TYPE}-${WI}"
-          git checkout -b "${BRANCH}"
-          git add -A
-          SUBJECT="feat: deliver intent (${TYPE})"
-          TRAILER=""
-          if [ "${WI}" != "INTENT.md" ] && [ -n "${WI}" ]; then TRAILER="fixes #${WI}"; fi
-          git commit -m "${SUBJECT}" -m "Delivered by \`claude -p\` (Path B, Bedrock). ${TRAILER}"
-          git push -u origin "${BRANCH}" --force-with-lease
+          git push origin "HEAD:refs/heads/${BRANCH}" --force-with-lease
           gh pr create --draft --head "${BRANCH}" \
             --title "${SUBJECT}" \
             --body "Automated one-shot delivery via the agentic-lib transform engine. ${TRAILER}" \

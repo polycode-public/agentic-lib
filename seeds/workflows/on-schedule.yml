@@ -1,8 +1,5 @@
 # on-schedule.yml — a scheduled tend pass (one small improvement, or nothing).
 name: on-schedule
-concurrency:
-  group: transform-tend
-  cancel-in-progress: false
 on:
   schedule:
     - cron: "0 6 * * *"
@@ -13,16 +10,25 @@ on:
         type: choice
         default: tend
         options: [tend, fix-ci]
+      work_item:
+        description: "Pull request number, for fix-ci"
+        type: string
+        required: false
+        default: "0"
 permissions:
   contents: write
   pull-requests: write
   id-token: write
 jobs:
   tend:
+    # In the job, so that an event that starts nothing takes the place of no run that waits.
+    concurrency:
+      group: transform-tend
+      cancel-in-progress: false
     uses: polycode-public/agentic-lib/.github/workflows/transform.yml@v9
     with:
       type: ${{ inputs.type || 'tend' }}
-      work_item: 0
+      work_item: ${{ inputs.work_item || '0' }}
       max_turns: 20
       model: haiku       # system-under-test; Bedrock lane runs ANTHROPIC_MODEL (Haiku 4.5)
     secrets: inherit

@@ -17,6 +17,7 @@ const { steps, env: JOB_ENV } = yaml.load(readFileSync(join(ROOT, ".github/workf
 const stepOf = (name) => steps.find((step) => step.name?.startsWith(name));
 
 const REPOSITORY = "owner/app";
+const TOKEN = "the-token-of-the-run";
 // A branch name that git accepts, and that a shell line would run.
 const BRANCH = "fix/$(touch${IFS}pwned)";
 const FAILING =
@@ -27,8 +28,8 @@ echo "$*" >> "$WORLD/gh-calls"
 case "$*" in
   "api repos/${REPOSITORY}/pulls/7") cat "$WORLD/pull.json" ;;
   "pr view 7 "*) cat "$WORLD/comments.json" ;;
-  *"/pulls/7/comments "*) echo '{"path":"two.mjs","line":1,"body":"this must be 2"}' ;;
-  "issue view 5 "*) echo '{"title":"An issue"}' ;;
+  *"/pulls/7/comments") cat "$WORLD/lines.json" ;;
+  "issue view 5 "*) cat "$WORLD/issue.json" ;;
   "pr create "*) ;;
   *) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
 esac
@@ -99,9 +100,36 @@ beforeEach(() => {
   git("source", "add", "-A");
   git("source", "commit", "-q", "-m", "a change");
   git(".", "clone", "-q", "--bare", at("source"), at("origin.git"));
+  const by = (login, association, body) => ({ author: { login }, authorAssociation: association, body });
   put(
     "comments.json",
-    JSON.stringify({ title: "`touch pwned`", comments: [{ body: '"; touch pwned; $(touch pwned)' }] }),
+    JSON.stringify({
+      title: "`touch pwned`",
+      body: "",
+      comments: [by("ann", "MEMBER", '"; touch pwned; $(touch pwned)'), by("eve", "NONE", "eve's comment")],
+      reviews: [by("bob", "OWNER", "bob's review"), by("eve", "CONTRIBUTOR", "eve's review")],
+    }),
+  );
+  put(
+    "issue.json",
+    JSON.stringify({
+      title: "An issue",
+      body: "of anybody",
+      comments: [
+        by("ann", "MEMBER", "ann's comment"),
+        by("eve", "NONE", "eve's comment"),
+        by("app", "NONE", "the App's"),
+      ],
+    }),
+  );
+  // gh gives one list for each page.
+  const line = (login, association, body) => [
+    { user: { login }, author_association: association, path: "two.mjs", line: 1, body },
+  ];
+  put(
+    "lines.json",
+    JSON.stringify(line("cat", "COLLABORATOR", "this must be 2")) +
+      JSON.stringify(line("eve", "FIRST_TIME_CONTRIBUTOR", "eve's line")),
   );
 });
 afterEach(() => rmSync(world, { recursive: true, force: true }));
@@ -109,7 +137,8 @@ afterEach(() => rmSync(world, { recursive: true, force: true }));
 // The workflow with the inputs `type` and `work_item`. `during` is a shell line that runs while claude does.
 function transform(type, item, { during = "" } = {}) {
   const outputs = {};
-  const fill = (text) => text.replace(/\$\{\{ (.*?) \}\}/g, (_all, expression) => outputs[expression] ?? "");
+  const fill = (text) =>
+    text.replace(/\$\{\{ (.*?) \}\}/g, (_all, name) => (name === "github.token" ? TOKEN : (outputs[name] ?? "")));
   const step = (name, folder) => {
     const { id, run, env: own = {} } = stepOf(name);
     expect(run, `the script of "${name}" holds no expression`).not.toContain("${{");
@@ -127,6 +156,7 @@ function transform(type, item, { during = "" } = {}) {
         MAX_TURNS: "20",
         DURING: during,
         GITHUB_OUTPUT: at("output"),
+        GITHUB_SERVER_URL: "https://github.com",
       },
     });
     for (const line of readFileSync(at("output"), "utf8").split("\n").filter(Boolean)) {
@@ -143,7 +173,8 @@ function transform(type, item, { during = "" } = {}) {
   git("checkout", "checkout", "-q", fill(stepOf("Checkout caller repo").with.ref) || "main");
   cpSync(join(ROOT, "components"), join(checkout, ".engine/components"), { recursive: true });
   let last;
-  for (const name of ["Assemble prompt", "Run claude", "Commit, push"]) {
+  for (const name of ["Assemble prompt", "Run claude", "Commit the change", "Push"]) {
+    if (stepOf(name).if && !outputs["steps.commit.outputs.subject"]) break;
     last = step(name, checkout);
     if (last.code !== 0) break;
   }
@@ -179,9 +210,31 @@ describe("a revision of a pull request", () => {
     for (const folder of ["", "checkout"]) expect(existsSync(at(folder, "pwned"))).toBe(false);
   });
 
+  it("gives claude the reviews and the comments of owners, members and collaborators, and the number of the others", () => {
+    put("pull.json", JSON.stringify(pull()));
+    expect(transform("address-review", "7").code).toBe(0);
+    const args = readFileSync(at("claude-args"), "utf8");
+    for (const text of ["ann", "bob's review", "this must be 2", "\n3 comments are left out"])
+      expect(args).toContain(text);
+    expect(args).not.toMatch(/eve's|"eve"/);
+  });
+
+  it("has the token in no file, in no environment of claude, and beside no hook of the checkout", () => {
+    put("pull.json", JSON.stringify(pull()));
+    put("hook", '#!/bin/sh\nenv >> "$WORLD/hook-env"\n', 0o755);
+    const during = 'for name in pre-commit pre-push; do cp "$WORLD/hook" .git/hooks/$name; done';
+    const { code, out } = transform("address-review", "7", { during });
+    expect(code, out).toBe(0);
+    const basic = Buffer.from(`x-access-token:${TOKEN}`).toString("base64");
+    const found = spawnSync("grep", ["-rlE", `${TOKEN}|${basic}`, world], { encoding: "utf8" });
+    expect(found.stdout).toBe("");
+    // The hook of the commit ran, which has no token. The hook of the push did not.
+    expect(readFileSync(at("hook-env"), "utf8").match(/^GITHUB_OUTPUT=/gm)).toHaveLength(1);
+  });
+
   it.each([
     ["moves", (ref) => `git update-ref '${ref}' main`, /moved during this run, from [0-9a-f]{40} to [0-9a-f]{40}/],
-    ["is deleted", (ref) => `git update-ref -d '${ref}'`, /to deleted/],
+    ["is deleted", (ref) => `git update-ref -d '${ref}'`, /to no branch that git can read/],
   ])("pushes nothing when the branch %s during the run", (_name, command, cause) => {
     put("pull.json", JSON.stringify(pull()));
     const during = `GIT_DIR="$WORLD/origin.git" ${command("refs/heads/" + BRANCH)}`;
@@ -224,6 +277,27 @@ describe("a revision of a pull request", () => {
 });
 
 describe("a delivery", () => {
+  it.each(["deliver-intent", "tend"])(
+    "%s gives claude the comments of members, and the number of the others",
+    (type) => {
+      expect(transform(type, "5").code).toBe(0);
+      const args = readFileSync(at("claude-args"), "utf8");
+      for (const text of ["An issue", "of anybody", "ann's comment", "\n2 comments are left out"])
+        expect(args).toContain(text);
+      expect(args).not.toMatch(/eve's|the App's/);
+      expect(args).not.toContain("comments_on_lines");
+    },
+  );
+
+  it.each([
+    ["INTENT.md", "deliver the current INTENT.md"],
+    ["0", "deliver the current INTENT.md"],
+    ["9", "no work item #9 found"],
+  ])("of the work item %s says so in the prompt", (item, text) => {
+    expect(transform("deliver-intent", item).code).toBe(0);
+    expect(readFileSync(at("claude-args"), "utf8")).toContain(text);
+  });
+
   it("goes to a branch of its own, with a draft pull request and the trailer", () => {
     const before = branches();
     const { code, out } = transform("deliver-intent", "5");

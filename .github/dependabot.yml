@@ -12,3 +12,23 @@ updates:
     #ignore:
     #  - dependency-name: "some-dependency" # Example of ignoring a specific dependency
     #    versions: ["1.x", "2.x"]
+
+  # The actions, which are at a commit: this moves the commit and the version in its comment. The seeds, and the
+  # workflows that the kit and the parts lay, are workflows too.
+  - package-ecosystem: "github-actions"
+    directories:
+      - "/"
+      - "/seeds/workflows"
+      - "/kit/.github/workflows"
+      - "/parts/*/files/.github/workflows"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions:
+        patterns: ["*"]
+    labels:
+      - dependencies
+      - automated
+    # The seeds name this package at its major version, which tests/major.test.js compares with package.json.
+    ignore:
+      - dependency-name: "polycode-public/agentic-lib*"

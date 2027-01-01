@@ -1,8 +1,6 @@
 # on-review.yml — address all review threads on a PR as one revision.
+# A review or a comment starts a run when its author is an owner, a member or a collaborator of this repository.
 name: on-review
-concurrency:
-  group: transform-${{ github.event.pull_request.number || github.event.issue.number || inputs.work_item }}
-  cancel-in-progress: false
 on:
   pull_request_review:
     types: [submitted]
@@ -25,8 +23,13 @@ jobs:
   revise:
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request_review' && github.event.review.state == 'changes_requested') ||
-      (github.event.issue.pull_request && contains(github.event.comment.body, '@agentic-lib'))
+      (contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association || github.event.review.author_association) &&
+      ((github.event_name == 'pull_request_review' && github.event.review.state == 'changes_requested') ||
+      (github.event.issue.pull_request && contains(github.event.comment.body, '@agentic-lib'))))
+    # In the job, so that an event that starts nothing takes the place of no run that waits.
+    concurrency:
+      group: transform-${{ github.event.pull_request.number || github.event.issue.number || inputs.work_item }}
+      cancel-in-progress: false
     uses: polycode-public/agentic-lib/.github/workflows/transform.yml@v9
     with:
       type: address-review
