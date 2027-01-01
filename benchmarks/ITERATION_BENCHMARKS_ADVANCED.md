@@ -12,10 +12,13 @@ decomposition, the plateau protocol, and the `sandbox` wildcard. Results in
 
 - **Engine frozen at Haiku 4.5** (`eu.anthropic.claude-haiku-4-5-20251001-v1:0`),
   Bedrock lane, `max_turns=30`. **Never escalate the model.** The only lever is the
-  *process* — decomposition granularity + supplied context.
+  _process_ — decomposition granularity + supplied context.
 - **Orchestrator = Claude Code Opus 4.8 (me)**, the maximal standard; marginalia
   runs the same process on Haiku. The benchmark measures how much a smarter
-  decomposer lifts the *same* engine's reliable-one-shot rate.
+  decomposer lifts the _same_ engine's reliable-one-shot rate.
+- **No checks on an engine PR.** The engine's `GITHUB_TOKEN` starts no workflow, so
+  `test.yml` does not run on its pull requests. Start it with
+  `gh workflow run test.yml --ref <branch>`, or run the suite locally.
 - **Delivery = decompose INTENT → one issue per one-shot-sized chunk → dispatch
   `on-intent` per issue → judge → merge or re-work → repeat to delivery or budget
   exhaustion.** Hands-free executor: one transformation in flight, **poll every
@@ -24,7 +27,7 @@ decomposition, the plateau protocol, and the `sandbox` wildcard. Results in
 
 ## Where the harder tiers differ — decomposition is the whole game
 
-At 8–6 kyu a chunk usually *is* the whole intent. At 3–2 kyu the intent is a
+At 8–6 kyu a chunk usually _is_ the whole intent. At 3–2 kyu the intent is a
 multi-capability library that **must be carved** before the engine can one-shot
 any part of it. This is exactly where an Opus orchestrator should beat a Haiku one,
 and where the measurement lives.
@@ -51,7 +54,7 @@ When a chunk won't go green after a revision:
 2. **Supply richer context** — attach the failing-test output, the prior PR diff,
    and graph facts from seon (`seon_describe` the module, `seon_impact` to see what
    the change touches) into the issue body.
-3. **Retry within budget.** Record the granularity + context that *did* break the
+3. **Retry within budget.** Record the granularity + context that _did_ break the
    plateau — that is the tuned variable.
 4. **If it still won't one-shot** after a couple of finer attempts, **stop spending
    on it, record it as "beyond Haiku one-shot at the tested granularity," and move
@@ -72,11 +75,11 @@ run** so the result is interpretable, but do not freeze the choice.
 
 ## Scope of this suite
 
-| Repo | INTENT | Decomposition | Target reliable one-shots | Budget (turn-limit) |
-|---|---|---|---|---|
-| `3-kyu-analyze-lunar-lander` | physics + scoring + autopilot | physics/scoring clean; autopilot is the plateau | per-chunk | **6** |
-| `2-kyu-create-markdown-compiler` | ~10 GFM feature areas + XSS-safety | one issue per feature area/cluster | per-chunk | **8** |
-| `sandbox` | **random wildcard, re-picked each run** | per the picked INTENT | per-chunk | **3** |
+| Repo                             | INTENT                                  | Decomposition                                   | Target reliable one-shots | Budget (turn-limit) |
+| -------------------------------- | --------------------------------------- | ----------------------------------------------- | ------------------------- | ------------------- |
+| `3-kyu-analyze-lunar-lander`     | physics + scoring + autopilot           | physics/scoring clean; autopilot is the plateau | per-chunk                 | **6**               |
+| `2-kyu-create-markdown-compiler` | ~10 GFM feature areas + XSS-safety      | one issue per feature area/cluster              | per-chunk                 | **8**               |
+| `sandbox`                        | **random wildcard, re-picked each run** | per the picked INTENT                           | per-chunk                 | **3**               |
 
 `max_turns=30` (turn-size limit). Budgets above are the **turn-limit** per repo
 (lean first-calibration round); the executor hard-stops and records exhaustion.
@@ -118,26 +121,30 @@ decomposition + plateau detail the hard tiers need:
 **Date**: YYYY-MM-DD
 **Orchestrator**: Claude Code (claude-opus-4-8[1m]) — maximal-standard decomposer
 **Engine (under test)**: claude -p + Bedrock · **Haiku 4.5** (frozen)
-**agentic-lib version**: X.Y.Z · **Previous report**: …_MMM.md (or "none")
+**agentic-lib version**: X.Y.Z · **Previous report**: …\_MMM.md (or "none")
 **sandbox wildcard this run**: <the INTENT picked>
 
-| ID | Repo | INTENT | Issues | Triggers | Budget | Delivered? | Merged PRs | Plateau? | ~Cost |
-|----|------|--------|--------|----------|--------|-----------|-----------|----------|-------|
-| A1 | 3-kyu-analyze-lunar-lander | … | N | N | 6 | YES/NO | … | autopilot@… | $… |
+| ID  | Repo                       | INTENT | Issues | Triggers | Budget | Delivered? | Merged PRs | Plateau?    | ~Cost |
+| --- | -------------------------- | ------ | ------ | -------- | ------ | ---------- | ---------- | ----------- | ----- |
+| A1  | 3-kyu-analyze-lunar-lander | …      | N      | N        | 6      | YES/NO     | …          | autopilot@… | $…    |
 
 ## Decomposition & plateau detail (per repo)
+
 - **Issues raised** and the slice each covered; ordering rationale.
 - **Plateau locations** — the chunk(s) Haiku could not one-shot, the finer splits
   tried, the context attached, and whether a split/context broke it or it was
   recorded as the ceiling.
 
 ## Limit progression
+
 | Repo | Transforms used / budget | max_turns hits | Decomposition refinements | Plateau? where |
 
 ## Overfitting check (sandbox vs tuned tiers)
+
 Does sandbox's reliable-one-shot rate track 3/2-kyu, or lag? Interpret.
 
 ## Findings · vs marginalia · Recommendations
+
 …feeding the next round's granularity recipe.
 ```
 

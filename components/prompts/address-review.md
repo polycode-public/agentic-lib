@@ -1,19 +1,18 @@
 <!-- prompt: address-review (one-shot) -->
+
 # Transformation: address review
 
-A reviewer has left feedback on PR #{{work_item}}. Address **all** of it in one
-transformation and stop.
+A reviewer has left feedback on PR #{{work_item}}. The checkout is the head of that
+pull request. Address **all** of the feedback in one transformation and stop.
 
-1. Read **every source of feedback**: open review threads, **PR comments mentioning
-   `@agentic-lib`**, and the **work-item context provided below** (it includes the
-   PR title/body/comments/reviews). Act on the substance wherever it appears — do not
-   no-op just because the feedback is a comment rather than a formal review thread.
-   Read `AGENTS.md` and `INTENT.md`.
+1. Read **every source of feedback** in the work-item context below: the PR body, its
+   comments, its reviews and the comments on lines of the diff. Act on the substance
+   wherever it appears — do not no-op just because the feedback is a comment rather
+   than a formal review. Read `AGENTS.md` and `INTENT.md`.
 2. Make the changes that resolve the feedback. Update tests so the suite passes.
-3. Push **one revision** to the same PR branch (one commit, or a tidy few). Do not
-   open a new PR.
-4. Reply to each thread you addressed and resolve it. Keep the `fixes #N` trailer
-   intact.
+3. Leave your changes in the files. The workflow pushes them as **one commit** to the
+   branch of the pull request. It opens no new one.
+4. Say in your answer what you did for each comment, and which one you left and why.
 
-One review round is one revision push — never a per-comment chain. If the branch
-moved under you, re-read head and rebase; do not force unrelated changes.
+One review round is one revision — never a per-comment chain. Do not change what the
+feedback does not ask for.

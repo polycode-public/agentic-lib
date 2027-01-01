@@ -11,10 +11,10 @@ here. Results are tracked over time in [`reports/`](reports/).
 There are two brains in a delivery, and the benchmark holds one fixed and varies
 the other.
 
-| Brain | Role | In *this* (intentïon/Claude) run | In *marginalia's* run |
-|---|---|---|---|
-| **Engine** (fixed — the system under test) | runs one headless `claude -p` transformation per trigger → one PR | **Haiku 4.5 via Bedrock** | **Haiku 4.5 via Bedrock** |
-| **Orchestrator** (the variable) | reads INTENT.md, consults the graph, **decomposes it into one-shot-sized issues**, judges PRs, merges | **Claude Code, Opus 4.8 (me)** — the maximal standard | **the marginalia graph, on Haiku** |
+| Brain                                      | Role                                                                                                  | In _this_ (intentïon/Claude) run                      | In _marginalia's_ run              |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------- |
+| **Engine** (fixed — the system under test) | runs one headless `claude -p` transformation per trigger → one PR                                     | **Haiku 4.5 via Bedrock**                             | **Haiku 4.5 via Bedrock**          |
+| **Orchestrator** (the variable)            | reads INTENT.md, consults the graph, **decomposes it into one-shot-sized issues**, judges PRs, merges | **Claude Code, Opus 4.8 (me)** — the maximal standard | **the marginalia graph, on Haiku** |
 
 The engine is **frozen at Haiku 4.5** (`ANTHROPIC_MODEL =
 eu.anthropic.claude-haiku-4-5-20251001-v1:0`) and is **never changed** — no
@@ -25,8 +25,8 @@ context it supplies. The benchmark measures **how much a smarter decomposer lift
 the same Haiku engine's reliable-one-shot rate** vs Haiku doing the sizing. When
 Haiku cannot one-shot even the orchestrator's best/finest decomposition, **that
 plateau is the result** — it locates the Haiku one-shot ceiling at the tested
-granularity. The objective is the *same fixed agentic-lib + thin-repository0
-config on different problems*, so we can tune the process and compare the
+granularity. The objective is the _same fixed agentic-lib + thin-repository0
+config on different problems_, so we can tune the process and compare the
 Opus-orchestrated standard against marginalia's Haiku-orchestrated run.
 
 ## The delivery model — decompose → deliver → re-work → merge
@@ -42,11 +42,17 @@ one reliable one-shot Haiku PR**:
    `gh workflow run on-intent.yml -R polycode-public/<repo> -f work_item=<issue#>`
    (the deployed `on-intent.yml` exposes a `workflow_dispatch` with a `work_item`
    input). One issue → one draft PR carrying a `fixes #<issue>` trailer.
-3. **Judge.** When the run finishes, the orchestrator reads the PR + CI checks and
-   decides: **green + acceptable → merge**; not green → re-work.
-4. **Re-work.** A new trigger — `on-review` (`address-review`, pushes one revision
-   to the same branch) or a fresh `deliver-intent`. Iteration is always a *new
-   trigger*, never an in-run loop.
+3. **Judge.** When the run finishes, the orchestrator reads the PR, gets its test
+   result (below) and decides: **green + acceptable → merge**; not green → re-work.
+   **A pull request of the engine does not start `test.yml`**, and neither does a
+   revision: the engine pushes with the `GITHUB_TOKEN` of its run, and an event of that
+   token starts no workflow. An empty list of checks is no result. Start the test by hand
+   with `gh workflow run test.yml -R polycode-public/<repo> --ref <branch>`, or run
+   `npm test` in a checkout of the branch. `test.yml` does run on the push to `main`
+   when a person merges.
+4. **Re-work.** A new trigger — `on-review` with the number of the pull request
+   (`address-review`, pushes one commit to its branch) or a fresh `deliver-intent`. Iteration is always a _new
+   trigger_, never an in-run loop.
 5. **On plateau** (a chunk won't go green after a revision): **decompose it finer
    and/or supply richer context** (graph facts, the failing-test output, the prior
    PR diff). Never reach for a bigger model.
@@ -58,10 +64,10 @@ dispatch with `work_item=INTENT.md`.
 
 ## Scope of this suite
 
-| Repo | INTENT | Target reliable one-shots | Budget (turn-limit) |
-|---|---|---|---|
-| `8-kyu-remember-hello-world` | Hello-World greeting | 1 (no decomposition) | **1** |
-| `6-kyu-understand-roman-numerals` | int↔Roman, round-trip, range/type errors | 1–2 | **2** |
+| Repo                              | INTENT                                   | Target reliable one-shots | Budget (turn-limit) |
+| --------------------------------- | ---------------------------------------- | ------------------------- | ------------------- |
+| `8-kyu-remember-hello-world`      | Hello-World greeting                     | 1 (no decomposition)      | **1**               |
+| `6-kyu-understand-roman-numerals` | int↔Roman, round-trip, range/type errors | 1–2                       | **2**               |
 
 `max_turns = 30` per transformation (the **turn-size limit**). The **turn-limit**
 is the per-repo transformation budget above; the executor hard-stops a repo when
@@ -143,7 +149,7 @@ scripts/benchmark-run.sh polycode-public simple
 The orchestrator drives the decomposition + judgement; the script handles
 init/reset, dispatch, the 30s poll loop, the budget hard-stop, and the running
 ledger. (The old fire-and-forget `benchmark-all.sh` — which dispatched the now
-*disabled* `on-schedule`/`tend` and never polled — is retired.)
+_disabled_ `on-schedule`/`tend` and never polled — is retired.)
 
 ## Finalize & verify the showcase (MANDATORY after delivery)
 
@@ -178,8 +184,8 @@ run as part of "delivered" for the showcased fleet repos.
 ## Record the result
 
 Write a consolidated report to `benchmarks/reports/BENCHMARK_REPORT_SIMPLE_NNN.md`
-(next free number; current baselines are Copilot-era 001–018 — *not directly
-comparable*, they used budget/profiles, not this two-brain method). Per repo
+(next free number; current baselines are Copilot-era 001–018 — _not directly
+comparable_, they used budget/profiles, not this two-brain method). Per repo
 capture: INTENT, # issues the decomposition produced, per-issue
 triggers-to-green, merges, budget used / delivered-or-exhausted, the
 limit-progression, plateau locations, the context that broke a plateau, and
@@ -191,24 +197,28 @@ recommendations feeding the next round's granularity.
 **Date**: YYYY-MM-DD
 **Orchestrator**: Claude Code (claude-opus-4-8[1m]) — maximal-standard decomposer
 **Engine (under test)**: claude -p + Bedrock · **Haiku 4.5** (frozen)
-**agentic-lib version**: X.Y.Z · **Previous report**: …_MMM.md (or "none")
+**agentic-lib version**: X.Y.Z · **Previous report**: …\_MMM.md (or "none")
 
-| ID | Repo | INTENT | Issues | Triggers | Budget | Delivered? | Merged PRs | ~Cost | Notes |
-|----|------|--------|--------|----------|--------|-----------|-----------|-------|-------|
-| S1 | 8-kyu-remember-hello-world | hello-world | 0 (whole) | N | 1 | YES/NO | … | $… | … |
+| ID  | Repo                       | INTENT      | Issues    | Triggers | Budget | Delivered? | Merged PRs | ~Cost | Notes |
+| --- | -------------------------- | ----------- | --------- | -------- | ------ | ---------- | ---------- | ----- | ----- |
+| S1  | 8-kyu-remember-hello-world | hello-world | 0 (whole) | N        | 1      | YES/NO     | …          | $…    | …     |
 
 ## Limit progression
+
 | Repo | Transforms used / budget | max_turns hits | Decomposition refinements | Plateau? where |
-|------|--------------------------|----------------|---------------------------|----------------|
+| ---- | ------------------------ | -------------- | ------------------------- | -------------- |
 
 ## Findings
+
 - **FINDING-N (POSITIVE / CONCERN / REGRESSION)**: …
 
 ## vs marginalia (Haiku orchestrator)
+
 The Opus-orchestrated reliable-one-shot rate here is the maximal standard;
 record the gap once marginalia runs the same process on these repos.
 
 ## Recommendations
+
 1. …
 ```
 

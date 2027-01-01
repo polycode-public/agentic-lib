@@ -7,7 +7,9 @@
 # A thin wrapper that selects a provider purely by environment variable, assembles
 # a prompt from the trigger context plus components/prompts/<type>.md (shipped in
 # THIS repo, checked out alongside the caller), runs the engine under a turn cap,
-# then commits the result with a `fixes #N` trailer and opens / revises a PR.
+# then commits the result with a `fixes #N` trailer and opens a PR. address-review
+# and fix-ci take an open pull request of this repository: they check out its head
+# and push one commit to its branch, with no force.
 #
 # Provider lanes (no code branch — driven by config):
 #   Anthropic lane : secret ANTHROPIC_API_KEY
@@ -25,7 +27,7 @@ on:
         required: true
         type: string
       work_item:
-        description: "issue/PR number or 'INTENT.md' (string; a leading # is stripped)"
+        description: "issue number, 0 or 'INTENT.md'; the pull request number for address-review and fix-ci (a leading # is stripped)"
         required: false
         default: "INTENT.md"
         type: string
@@ -61,7 +63,6 @@ jobs:
       AWS_REGION: ${{ vars.AWS_REGION || 'eu-west-2' }}
       ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
       ANTHROPIC_SMALL_FAST_MODEL: ${{ vars.ANTHROPIC_SMALL_FAST_MODEL || vars.ANTHROPIC_MODEL }}
-      GH_TOKEN: ${{ github.token }}
       TYPE: ${{ inputs.type }}
       WORK_ITEM: ${{ inputs.work_item }}
       MAX_TURNS: ${{ inputs.max_turns }}
@@ -72,10 +73,48 @@ jobs:
       MARGINALIA_GRAPH_ID: ${{ secrets.MARGINALIA_GRAPH_ID }}
       MARGINALIA_BASE_URL: ${{ vars.MARGINALIA_BASE_URL || 'https://marginalia.polycode.co.uk' }}
     steps:
+      # Each later step reads the work item, the branch and the commit from the outputs of this one, through env:. A
+      # branch name is text of a stranger, so it is in no script.
+      - name: Read the work item, and the pull request that a revision changes
+        id: item
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          stop() { echo "::error::$1"; exit 1; }
+          WI="${WORK_ITEM#\#}"          # strip a leading '#'
+          case "${TYPE}" in
+            deliver-intent | tend)
+              [[ "${WI}" =~ ^([0-9]+|INTENT\.md)?$ ]] || stop "The work item must be an issue number or INTENT.md."
+              echo "wi=${WI}" >> "$GITHUB_OUTPUT"
+              exit 0 ;;
+            address-review | fix-ci) ;;
+            *) stop "The type must be deliver-intent, address-review, fix-ci or tend." ;;
+          esac
+          [[ "${WI}" =~ ^[1-9][0-9]*$ ]] || stop "${TYPE} needs the number of a pull request."
+          PULL="${RUNNER_TEMP}/pull.json"
+          gh api "repos/${GITHUB_REPOSITORY}/pulls/${WI}" > "${PULL}" \
+            || stop "#${WI} is no pull request that this run can read. ${TYPE} takes a pull request, and not an issue."
+          HEAD_REF=$(jq -r '.head.ref' "${PULL}")
+          [ "$(jq -r '.state' "${PULL}")" = "open" ] || stop "Pull request #${WI} is closed."
+          # The repository is null when the fork is deleted.
+          [ "$(jq -r '.head.repo.full_name' "${PULL}")" = "${GITHUB_REPOSITORY}" ] \
+            || stop "Pull request #${WI} comes from a fork. The engine changes branches of this repository alone."
+          if [ "${HEAD_REF}" = "main" ] || [ "${HEAD_REF}" = "$(jq -r '.base.repo.default_branch' "${PULL}")" ]; then
+            stop "The head of pull request #${WI} is the default branch. The engine does not push to it."
+          fi
+          {
+            echo "wi=${WI}"
+            echo "head_ref=${HEAD_REF}"
+            echo "head_sha=$(jq -r '.head.sha' "${PULL}")"
+          } >> "$GITHUB_OUTPUT"
+
+      # The commit, and not the branch name: a tag can have the name of the branch. Blank is the ref of the trigger.
       - name: Checkout caller repo
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          ref: ${{ steps.item.outputs.head_sha }}
 
       # The prompt/components live in agentic-lib, not the caller — a reusable
       # workflow checks out the caller, so fetch the engine's content explicitly.
@@ -99,27 +138,33 @@ jobs:
         run: npm install -g @anthropic-ai/claude-code
 
       - name: Assemble prompt
-        id: prompt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WI: ${{ steps.item.outputs.wi }}
+          HEAD_REF: ${{ steps.item.outputs.head_ref }}
         run: |
           set -euo pipefail
-          WI="${WORK_ITEM#\#}"          # strip a leading '#'
-          echo "wi=${WI}" >> "$GITHUB_OUTPUT"
           PROMPT_FILE=".engine/components/prompts/${TYPE}.md"
           {
             sed "s/{{work_item}}/${WI}/g" "$PROMPT_FILE"
             echo; echo "## Work item context"
-            if [ "${WI}" != "INTENT.md" ] && [ "${WI}" != "0" ] && [ -n "${WI}" ]; then
+            if [ -n "${HEAD_REF}" ]; then
+              gh pr view "${WI}" --json title,body,comments,reviews
+              echo; echo "### Comments on lines of the diff"
+              gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${WI}/comments" \
+                --jq '.[] | {path, line, user: .user.login, body}'
+            elif [ "${WI}" != "INTENT.md" ] && [ "${WI}" != "0" ] && [ -n "${WI}" ]; then
               gh issue view "${WI}" --json title,body,comments 2>/dev/null \
-                || gh pr view "${WI}" --json title,body,comments,reviews 2>/dev/null \
                 || echo "(no work item #${WI} found)"
             else
               echo "(no issue — deliver the current INTENT.md)"
             fi
             echo; echo "## House rules for this run"
             echo "- Implement the change and update/add tests so \`npm test\` passes."
-            echo "- Do NOT run git, push, or open a PR — the surrounding workflow commits your file changes and opens the draft PR."
-          } > /tmp/prompt.md
-          echo "path=/tmp/prompt.md" >> "$GITHUB_OUTPUT"
+            echo "- Do NOT run git, push, or open a PR — the surrounding workflow commits your file changes, and pushes them to the pull request or opens a draft one."
+            echo "- To run a file of this repository, write its path from the root with ./ first: \`node ./src/lib/main.js\`. To try something, write a small file, run it that way and delete it."
+            echo "- These shell commands run: \`npm install\`, \`npm ci\`, \`npm test\`, \`npm run test:unit\`, \`npx vitest run\` and \`node ./<file>\`. \`node -e\` and \`node\` with another flag first are refused, so do not try them."
+          } > "${RUNNER_TEMP}/prompt.md"
 
       - name: Run claude -p (one transformation)
         run: |
@@ -127,7 +172,10 @@ jobs:
           # Least-privilege headless agent: auto-accept file edits, but keep the
           # permission gate ON for shell — only whitelist the build/test commands a
           # delivery needs. Anything else is denied (no human to approve, by design).
-          ALLOWED="Edit,Write,Read,Glob,Grep,Bash(npm install),Bash(npm ci),Bash(npm test),Bash(npm run test:unit),Bash(npx vitest run)"
+          # In a rule, * is any text, with spaces. So `node *` would also allow `node -e <code>`, and `node ./*` allows a
+          # file that is named from the root, with any arguments. A deny rule goes before an allow rule.
+          ALLOWED="Edit,Write,Read,Glob,Grep,Bash(npm install),Bash(npm ci),Bash(npm test),Bash(npm run test:unit),Bash(npx vitest run),Bash(node ./*)"
+          DENIED="Bash(node *../*)"
           # Marginalia SEON MCP: attach this repo's code-map/memory graph as read-only
           # tools ONLY when a graph key is present and the repo ships a .mcp.json.
           # Graceful — unset key or unreachable server just means the agent runs without
@@ -138,10 +186,11 @@ jobs:
             MCP_ARGS=(--mcp-config .mcp.json)
             echo "marginalia-seon MCP attached — graph memory available to the agent"
           fi
-          ARGS=(-p "$(cat ${{ steps.prompt.outputs.path }})"
+          ARGS=(-p "$(cat "${RUNNER_TEMP}/prompt.md")"
                 --max-turns "${MAX_TURNS}"
                 --permission-mode acceptEdits
                 --allowedTools "${ALLOWED}"
+                --disallowedTools "${DENIED}"
                 "${MCP_ARGS[@]}"
                 --output-format json)
           # On the Bedrock lane the model is selected by ANTHROPIC_MODEL; only pass
@@ -150,11 +199,11 @@ jobs:
             ARGS+=(--model "${MODEL}")
           fi
           set +e
-          claude "${ARGS[@]}" > /tmp/result.json
+          claude "${ARGS[@]}" > "${RUNNER_TEMP}/result.json"
           rc=$?
           set -e
-          subtype=$(grep -o '"subtype":"[^"]*"' /tmp/result.json | head -1)
-          echo "----- claude rc=$rc $subtype -----"; head -c 2000 /tmp/result.json || true; echo
+          subtype=$(grep -o '"subtype":"[^"]*"' "${RUNNER_TEMP}/result.json" | head -1)
+          echo "----- claude rc=$rc $subtype -----"; head -c 2000 "${RUNNER_TEMP}/result.json" || true; echo
           # Hitting the turn cap is NOT a hard failure: the model was told to leave the
           # most coherent self-contained slice, which the commit step then opens as a
           # (partial) PR for the supervisor to follow up. Fail only on other errors.
@@ -164,7 +213,10 @@ jobs:
 
       - name: Commit, push, open draft PR
         env:
-          WI: ${{ steps.prompt.outputs.wi }}
+          GH_TOKEN: ${{ github.token }}
+          WI: ${{ steps.item.outputs.wi }}
+          HEAD_REF: ${{ steps.item.outputs.head_ref }}
+          HEAD_SHA: ${{ steps.item.outputs.head_sha }}
         run: |
           set -euo pipefail
           rm -rf .engine   # the engine checkout was only needed for the prompt; keep it out of the diff
@@ -173,6 +225,21 @@ jobs:
           fi
           git config user.name "intention-agentic-lib[bot]"
           git config user.email "intention-agentic-lib[bot]@users.noreply.github.com"
+          if [ -n "${HEAD_REF}" ]; then
+            # A revision: one commit on the branch of the pull request. The push has no force, so git also refuses it when
+            # the branch moves after this look. The look is for a deleted branch, which a push would make again.
+            if [ "${TYPE}" = "fix-ci" ]; then SUBJECT="fix: make the tests pass"; else SUBJECT="fix: address the review"; fi
+            git add -A
+            git commit -m "${SUBJECT}" -m "Revision of #${WI} by \`claude -p\` (${TYPE})."
+            NOW=$(git fetch --quiet origin "refs/heads/${HEAD_REF}" && git rev-parse FETCH_HEAD) || NOW="deleted"
+            if [ "${NOW}" != "${HEAD_SHA}" ]; then
+              echo "::error::The branch of pull request #${WI} moved during this run, from ${HEAD_SHA} to ${NOW}. Nothing is pushed. Start the run again."
+              exit 1
+            fi
+            git push origin "HEAD:refs/heads/${HEAD_REF}"
+            echo "One commit pushed to the branch of pull request #${WI}."
+            exit 0
+          fi
           BRANCH="agentic-lib/${TYPE}-${WI}"
           git checkout -b "${BRANCH}"
           git add -A
@@ -181,11 +248,7 @@ jobs:
           if [ "${WI}" != "INTENT.md" ] && [ -n "${WI}" ]; then TRAILER="fixes #${WI}"; fi
           git commit -m "${SUBJECT}" -m "Delivered by \`claude -p\` (Path B, Bedrock). ${TRAILER}"
           git push -u origin "${BRANCH}" --force-with-lease
-          if [ "${TYPE}" = "address-review" ] || [ "${TYPE}" = "fix-ci" ]; then
-            echo "Revision pushed to ${BRANCH}."
-          else
-            gh pr create --draft --head "${BRANCH}" \
-              --title "${SUBJECT}" \
-              --body "Automated one-shot delivery via the agentic-lib transform engine. ${TRAILER}" \
-              || echo "PR already exists for ${BRANCH}."
-          fi
+          gh pr create --draft --head "${BRANCH}" \
+            --title "${SUBJECT}" \
+            --body "Automated one-shot delivery via the agentic-lib transform engine. ${TRAILER}" \
+            || echo "PR already exists for ${BRANCH}."
