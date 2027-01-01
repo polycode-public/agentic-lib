@@ -12,7 +12,7 @@ import { namesOf } from "../../infra/lib/names.mjs";
 import settings from "../../site/settings.mjs";
 import { HERE, readRepositories } from "../repositories.mjs";
 import { checkHeaders, checkRate, checkRefused, isAbsent } from "../site/checks.mjs";
-import { emptyBucket } from "../site/files.mjs";
+import { emptyBucket, filesOf } from "../site/files.mjs";
 import { fromFolder, serveSite } from "../site/local.mjs";
 
 const USAGE = "usage: bin/site serve|drift, headers|rate|direct <address>, empty --confirm <bucket>";
@@ -50,7 +50,7 @@ const commands = {
   async serve() {
     const api = join(HERE, "infra/functions/site-api/index.mjs");
     const { handler } = existsSync(api) ? await import(api) : { handler: async () => ({ statusCode: 404, headers: {}, body: "" }) };
-    const server = await serveSite({ read: fromFolder(HERE, settings), api: handler, request: requestCode(), response: responseCode(settings.sources), port: Number(process.env.PORT ?? 3000) });
+    const server = await serveSite({ read: fromFolder(HERE, settings), api: handler, request: requestCode(filesOf(join(HERE, settings.files)).map(({ key }) => key)), response: responseCode(settings.sources), port: Number(process.env.PORT ?? 3000) });
     console.log(`http://127.0.0.1:${server.address().port}/`);
   },
   headers: async ({ address }) => verdict([...(await checkHeaders(address)), ...(await isAbsent(address))], `${address} has each header, and its error page shows nothing`),

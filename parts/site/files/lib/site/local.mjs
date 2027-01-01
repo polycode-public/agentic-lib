@@ -11,6 +11,18 @@ import { cacheOf, filesOf, typeOf } from "./files.mjs";
 
 const edgeOf = (code) => new Function(`${code}; return handler;`)();
 
+// The query as CloudFront gives it to an edge function.
+function queryOf(search) {
+  const query = {};
+  for (const pair of search.slice(1).split("&").filter(Boolean)) {
+    const [name, ...rest] = pair.split("=");
+    const one = { value: rest.join("=") };
+    if (query[name]) query[name].multiValue = [...(query[name].multiValue ?? [{ value: query[name].value }]), one];
+    else query[name] = one;
+  }
+  return query;
+}
+
 // `read(key)` gives { body, type, cache }, or null for a file that is not there.
 export const fromFolder = (root, settings) => (key) => {
   const folder = join(root, settings.files);
@@ -25,20 +37,24 @@ export function listenerOf({ read, api, request: requestSource, response: respon
       const { headers: edge } = status < 400 ? onResponse({ response: { headers: {} } }) : { headers: {} };
       response.writeHead(status, { ...headers, ...Object.fromEntries(Object.entries(edge).map(([name, { value }]) => [name, value])) }).end(body);
     };
+    const notFound = () => {
+      const page = read("404.html");
+      send(404, { "content-type": page?.type ?? "text/plain" }, page?.body ?? "");
+    };
     try {
       const url = new URL(request.url.replace(/^\/+/, "/"), "http://localhost");
       if (url.pathname.startsWith("/api/")) {
         const chunks = [];
         for await (const chunk of request) chunks.push(chunk);
         const { statusCode, headers, body } = await api({ rawPath: url.pathname, rawQueryString: url.search.slice(1), headers: request.headers, body: Buffer.concat(chunks).toString(), isBase64Encoded: false, requestContext: { http: { method: request.method, path: url.pathname } } });
-        return send(statusCode, headers, body);
+        // The error page of CloudFront is for the whole distribution, so an answer 403 of the API is that page too.
+        return statusCode === 403 ? notFound() : send(statusCode, headers, body);
       }
-      const asked = onRequest({ request: { uri: url.pathname } });
+      const asked = onRequest({ request: { uri: url.pathname, querystring: queryOf(url.search) } });
       if (asked.statusCode) return send(asked.statusCode, Object.fromEntries(Object.entries(asked.headers).map(([name, { value }]) => [name, value])), asked.body);
       const found = read(decodeURIComponent(asked.uri).slice(1));
       if (found) return send(200, { "content-type": found.type, "cache-control": found.cache }, found.body);
-      const page = read("404.html");
-      send(404, { "content-type": page?.type ?? "text/plain" }, page?.body ?? "");
+      notFound();
     } catch (error) {
       console.error(error);
       response.writeHead(502).end();

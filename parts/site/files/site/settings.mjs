@@ -7,8 +7,9 @@ export default {
   // The folder that is served as it is. A build writes its output to another folder: name that one here.
   files: "site/public",
 
-  // A file whose name holds a hash of its content is kept for a year by each browser. Any other file is asked for again.
-  hashed: /[.-](?=[0-9a-f]*\d)[0-9a-f]{8,64}\.[a-z0-9]+$/,
+  // A file whose name holds a hash of its content is kept for a year by each browser. Any other file is asked for again. A hash has a
+  // digit and a letter here, because 20270131 is a date, and the file of a date can change.
+  hashed: /[.-](?=[0-9a-f]*\d)(?=[0-9]*[a-f])[0-9a-f]{8,64}\.[a-z0-9]+$/,
 
   // More sources for the content security policy, such as { "connect-src": ["https://api.example.com"] }.
   sources: {},

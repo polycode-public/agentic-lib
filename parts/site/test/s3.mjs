@@ -22,7 +22,8 @@ if (command === "list-objects-v2") {
   const Contents = readdirSync(bucket).filter((name) => name.endsWith(".json~")).map((name) => JSON.parse(readFileSync(join(bucket, name), "utf8")));
   if (Contents.length > 0) console.log(JSON.stringify({ Contents }));
 } else if (command === "put-object") {
-  const body = readFileSync(option("--body"));
+  // S3 makes an empty object when there is no body.
+  const body = words.includes("--body") ? readFileSync(option("--body")) : "";
   const Key = option("--key");
   writeFileSync(place(Key), body);
   writeFileSync(`${place(Key)}.json~`, JSON.stringify({ Key, ETag: `"${createHash("md5").update(body).digest("hex")}"`, LastModified: new Date().toISOString(), type: option("--content-type"), cache: option("--cache-control") }));

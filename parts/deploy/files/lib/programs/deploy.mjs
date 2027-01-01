@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { HERE } from "../repositories.mjs";
-import { dueOf, problemsOfAssembly, stageOfBranch, sweep } from "../deploy/branches.mjs";
+import { dueOf, problemsOfAssembly, regionsOfRole, stageOfBranch, sweep } from "../deploy/branches.mjs";
 import { liveOf, outputsOf } from "../deploy/live.mjs";
 import { back, change, changed, good, run, say, smoke } from "../deploy/steps.mjs";
 import { packFiles, synthesise, treeOf } from "../deploy/tree.mjs";
@@ -57,14 +57,22 @@ const commands = {
     // Each repository that deploys has main. With no main in the answer, the list is not the whole list.
     if (!branches.includes("main")) throw new Error(`GitHub gave no branch main of ${repository}, so nothing was removed`);
     const { stacks } = await synthesise(tree);
-    const due = dueOf(live.stacks([tree.names.region, ...stacks.map(({ region }) => region)]), { repository, branches, hours: tree.settings.branchHours });
+    const regions = [tree.names.region, ...stacks.map(({ region }) => region)];
+    for (const region of regionsOfRole(tree.root).filter((one) => !regions.includes(one))) {
+      if (live.reaches(region)) regions.push(region);
+      else console.log(`${region}: the deploy role may not deploy there, so no branch has a stack there`);
+    }
+    const due = dueOf(live.stacks(regions), { repository, branches, hours: tree.settings.branchHours });
     if (due.length === 0) console.log("no stack of a branch is due");
     if (options["dry-run"]) for (const { name, why } of due) console.log(`dry-run: delete the stack ${name}, because ${why}`);
     else {
       // app-b-x-site of a branch is emptied as app-site of main says.
       const emptyOf = ({ name, stage, stack }) => {
         const own = stacks.find((one) => name === one.name.replace(tree.names.prefix, `${tree.names.prefix}-${stage}`));
-        return own?.empty && (() => own.empty(outputsOf(stack), { as: live.as }));
+        if (own) return own.empty && (() => own.empty(outputsOf(stack), { as: live.as }));
+        // Main has no such stack now, so none of its files says how to empty it. A stack with files names these two outputs.
+        const { Bucket, PublishRole } = outputsOf(stack);
+        return Bucket && PublishRole && (() => live.emptyBucket(stack.StackId, Bucket, PublishRole));
       };
       await sweep(live, due.map((one) => ({ ...one, empty: emptyOf(one) })));
     }

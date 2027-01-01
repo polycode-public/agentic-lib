@@ -66,6 +66,10 @@ export async function checkRefused(url, what) {
   return response.status === 403 ? [] : [`${what} answers ${response.status} to a direct request`];
 }
 
+// The firewall refuses with 403, and CloudFront shows that as the 404 of the error page. 429 is the API with no free place, and 5xx is
+// a fault: neither says that there is a limit for an address.
+const REFUSALS = [403, 404];
+
 // Sends requests until one is refused. The firewall counts with a delay, so it goes on for a time after the limit.
 export async function checkRate(address, { requests = 6000, seconds = 240, atOnce = 20 } = {}) {
   const end = Date.now() + seconds * 1000;
@@ -84,5 +88,6 @@ export async function checkRate(address, { requests = 6000, seconds = 240, atOnc
     }),
   );
   if (served === 0) return { served, refused, wrong: [`the address never answered 200 (${refused})`] };
+  if (refused !== null && !REFUSALS.includes(refused)) return { served, refused, wrong: [`the address answers ${refused} after ${served} requests, which is no refusal of the firewall`] };
   return { served, refused, wrong: refused === null ? [`${served} requests were served and none was refused`] : [] };
 }

@@ -6,6 +6,7 @@
 // The stack is in us-east-1 in each repository, because AWS keeps the firewall, the certificate and the billing figures of
 // CloudFront there alone. The files themselves are served from each place of CloudFront.
 
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { CfnOutput, Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
 import * as acm from "aws-cdk-lib/aws-certificatemanager";
@@ -18,7 +19,7 @@ import * as route53 from "aws-cdk-lib/aws-route53";
 import { CloudFrontTarget } from "aws-cdk-lib/aws-route53-targets";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import { checkHeaders, checkRefused, isAbsent } from "../../lib/site/checks.mjs";
-import { copyFiles, emptyBucket } from "../../lib/site/files.mjs";
+import { copyFiles, emptyBucket, filesOf } from "../../lib/site/files.mjs";
 import settings from "../../site/settings.mjs";
 import { holdingPage } from "../lib/holding.mjs";
 import { holdingCode, requestCode, responseCode } from "../lib/site-edge.mjs";
@@ -29,6 +30,12 @@ export const REGION = "us-east-1";
 
 // What a branch sends to the step that has the keys of AWS.
 export const publishes = settings.files;
+
+// A build can make the folder later than the test of the templates.
+function keysOf({ files }) {
+  const folder = fileURLToPath(new URL(`../../${files}`, import.meta.url));
+  return existsSync(folder) ? filesOf(folder).map(({ key }) => key) : [];
+}
 
 function certificateOf(stack, { name, zone, zoneId, certificate }) {
   if (certificate) return { certificate: acm.Certificate.fromCertificateArn(stack, "Certificate", certificate) };
@@ -85,6 +92,7 @@ export function create(app, { id, env, names, values = {} }) {
     comment: id,
     defaultRootObject: "index.html",
     httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
+    enableIpv6: set.ipv6 !== false,
     webAclId: acl?.attrArn,
     ...(domain && { domainNames: [set.domain.name], certificate: domain.certificate, minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021 }),
     defaultBehavior: {
@@ -93,7 +101,7 @@ export function create(app, { id, env, names, values = {} }) {
       viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
       // It follows the cache-control of each file.
       cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
-      functionAssociations: [held || edge("Request", VIEWER_REQUEST, requestCode()), answer],
+      functionAssociations: [held || edge("Request", VIEWER_REQUEST, requestCode(set.keys ?? keysOf(set))), answer],
     },
     additionalBehaviors: {
       "/api/*": {
@@ -111,7 +119,7 @@ export function create(app, { id, env, names, values = {} }) {
   });
   if (domain?.hostedZone) {
     const target = route53.RecordTarget.fromAlias(new CloudFrontTarget(distribution));
-    for (const [name, Record] of [["Ipv4", route53.ARecord], ["Ipv6", route53.AaaaRecord]]) new Record(stack, name, { zone: domain.hostedZone, recordName: `${set.domain.name}.`, target });
+    for (const [name, Record] of [["Ipv4", route53.ARecord], ...(set.ipv6 === false ? [] : [["Ipv6", route53.AaaaRecord]])]) new Record(stack, name, { zone: domain.hostedZone, recordName: `${set.domain.name}.`, target });
   }
 
   // bin/deploy takes this role to copy the files. It can do nothing else.
@@ -143,7 +151,7 @@ export async function prove({ Url, ApiUrl, BucketUrl }) {
   return `${Url} serves the site with its headers, and the bucket and the API refuse a direct request`;
 }
 
-export const publish = ({ Bucket, PublishRole }, { as, root }) => copyFiles({ bucket: Bucket, env: as(PublishRole), region: REGION, root, settings });
+export const publish = ({ Bucket, PublishRole }, { as, root, version }) => copyFiles({ bucket: Bucket, env: as(PublishRole), region: REGION, root, settings, version });
 
 // CloudFormation does not delete a bucket that holds files.
 export const empty = ({ Bucket, PublishRole }, { as }) => emptyBucket({ bucket: Bucket, env: as(PublishRole), region: REGION });

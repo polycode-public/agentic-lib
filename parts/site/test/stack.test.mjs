@@ -145,6 +145,34 @@ for (const [index, what, fault] of FAULTS) {
   });
 }
 
+// What CloudFront does before it chooses a behaviour: https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/DownloadDistValuesCacheBehavior.html,
+// "Path normalization", by RFC 3986. It decodes the characters that need no code, and a coded slash stays.
+function goesToApi(path) {
+  const decoded = path.replace(/%([0-9a-f]{2})/gi, (code, hex) => (/[\w.~-]/.test(String.fromCharCode(parseInt(hex, 16))) ? String.fromCharCode(parseInt(hex, 16)) : code));
+  return new URL(`http://x/${decoded.replace(/\/+/g, "/").slice(1)}`).pathname.startsWith("/api/");
+}
+// The statement of the firewall on a path as it was sent: https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-transformation.html
+function counts({ ByteMatchStatement: { SearchString, PositionalConstraint, TextTransformations } }, path) {
+  const change = { URL_DECODE: decodeURIComponent, NORMALIZE_PATH: (text) => new URL(`http://x/${text.replace(/\/+/g, "/").slice(1)}`).pathname };
+  const text = [...TextTransformations].sort((a, b) => a.Priority - b.Priority).reduce((now, { Type }) => change[Type](now), path);
+  return PositionalConstraint === "CONTAINS" ? text.includes(SearchString) : text.startsWith(SearchString);
+}
+
+test("each path that CloudFront sends to the API counts for the limit of the API", () => {
+  const { ScopeDownStatement } = one(clean, "AWS::WAFv2::WebACL").Rules.find(({ Name }) => Name === "apiRequests").Statement.RateBasedStatement;
+  for (const path of ["/api/health", "//api/health", "/x/../api/health", "/./api/health", "/%61pi/health", "/%61%70%69/health", "//%61pi/health", "/api/..%2Fx", "/%61pi/..%2Fx", "//%61pi/a%2F..%2F..%2Fx"]) {
+    assert.ok(goesToApi(path), `${path} is a path of the API`);
+    assert.ok(counts(ScopeDownStatement, path), `${path} passes the limit`);
+  }
+  for (const path of ["/", "/about/", "/API/health", "/api.mjs"]) assert.ok(!counts(ScopeDownStatement, path), path);
+});
+
+test("the edge knows the files of the site that have no extension", () => {
+  const code = (keys) => Object.entries(templateOf({ values: { keys } }).Resources).find(([id, { Type }]) => Type === "AWS::CloudFront::Function" && id.startsWith("Request"))[1].Properties.FunctionCode;
+  assert.match(code(["LICENSE"]), /"\/LICENSE":"file"/);
+  assert.match(code(undefined), /EXCEPTIONS = \{\};/);
+});
+
 test("another stage has no firewall, no plan and no alarm, and keeps its log for a shorter time", () => {
   const ci = templateOf({ stage: "ci" });
   for (const type of ["AWS::WAFv2::WebACL", "AWS::PricingPlanManager::Subscription", "AWS::Budgets::Budget", "AWS::CloudWatch::Alarm"]) assert.deepEqual(of(ci, type), [], type);
@@ -160,6 +188,9 @@ test("a domain comes later: it asks for TLS 1.2, and no value of the address bef
   assert.deepEqual(RULES["each request is on TLS, and each answer has the headers"](more), []);
   assert.deepEqual(more.Outputs.Url, clean.Outputs.Url);
   assert.deepEqual(of(more, "AWS::Route53::RecordSet").map(({ Type }) => Type).sort(), ["A", "AAAA"]);
+  const noIpv6 = templateOf({ values: { ipv6: false, domain: { name: "www.example.com", zone: "example.com", zoneId: "Z1" } } });
+  assert.deepEqual([configOf(more).IPV6Enabled, configOf(noIpv6).IPV6Enabled], [true, false]);
+  assert.deepEqual(of(noIpv6, "AWS::Route53::RecordSet").map(({ Type }) => Type), ["A"]);
   const old = structuredClone(more);
   first(old, "AWS::CloudFront::Distribution").Properties.DistributionConfig.ViewerCertificate.MinimumProtocolVersion = "TLSv1";
   assert.deepEqual(RULES["each request is on TLS, and each answer has the headers"](old), ["the domain takes old TLS"]);

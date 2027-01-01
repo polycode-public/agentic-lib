@@ -57,8 +57,11 @@ describe("the site", { concurrency: 3 }, () => {
     const first = world.commit("first");
     const one = await push(world);
     assert.equal(one.failed, null, one.text);
-    assert.equal(world.calls().length, 5);
-    assert.equal(world.calls().at(-1).endsWith(".html"), true, "the pages come last");
+    assert.equal(world.calls().length, 6);
+    assert.ok(world.calls().at(-2).endsWith(".html"), "the pages come after the other files");
+    assert.equal(world.calls().at(-1), "put version.txt");
+    const versionServed = async () => (await fetch(`${world.address}/version.txt`)).text();
+    assert.equal(await versionServed(), `${first}\n`);
     assert.equal(world.read().stacks.find(({ StackName }) => StackName === "app-site").region, "us-east-1");
 
     const page = readFileSync(join(world.root, "site/public/index.html"), "utf8");
@@ -69,8 +72,9 @@ describe("the site", { concurrency: 3 }, () => {
     assert.equal(two.failed, "smoke", "the policy stops an inline script, so the page does not work");
     assert.equal(two.back.status, 0, two.back.text);
     assert.match(two.back.text, new RegExp(`${first}, the last good version, serves again`));
-    assert.deepEqual(world.calls().slice(before), ["put index.html", "put index.html"]);
+    assert.deepEqual(world.calls().slice(before), ["put index.html", "put version.txt", "put index.html", "put version.txt"]);
     assert.equal(await world.serves(), page);
+    assert.equal(await versionServed(), `${first}\n`, "the way back gives the commit that serves again");
   });
 
   test("a change of one file copies that file, and the CDK does not run", async (t) => {
@@ -84,9 +88,55 @@ describe("the site", { concurrency: 3 }, () => {
     const { status, text, writes } = await world.deploy(["change"]);
     assert.equal(status, 0, text);
     assert.match(text, /the CDK does not run/);
-    assert.match(text, /1 of 5 files copied, 0 deleted/);
-    assert.deepEqual(world.calls().slice(before), ["put style.css"]);
+    assert.match(text, /2 of 6 files copied, 0 deleted/);
+    assert.deepEqual(world.calls().slice(before), ["put style.css", "put version.txt"]);
     assert.deepEqual(writes, ["aws ssm put-parameter"]);
+  });
+
+  test("a hashed file of the version before stays live, with a mark", async (t) => {
+    const world = await makeSite(t);
+    world.write("site/public/app.0a1b2c3d.js", "1;");
+    world.commit("first");
+    assert.equal((await world.deploy(["change"])).status, 0);
+    await world.deploy(["good"]);
+    world.git("mv", "site/public/app.0a1b2c3d.js", "site/public/app.1a1b2c3d.js");
+    world.commit("a new bundle");
+    const before = world.calls().length;
+    const { status, text } = await world.deploy(["change"]);
+    assert.equal(status, 0, text);
+    assert.deepEqual(world.calls().slice(before), ["put app.1a1b2c3d.js", "put version.txt", "put .retired/app.0a1b2c3d.js"]);
+    assert.equal((await fetch(`${world.address}/app.0a1b2c3d.js`)).status, 200);
+  });
+
+  test("a version.txt of the site itself stays as it is, and a browser asks for it again each time", async (t) => {
+    const world = await makeSite(t);
+    world.write("site/public/version.txt", "mine\n");
+    world.commit("first");
+    assert.equal((await world.deploy(["change"])).status, 0);
+    const answer = await fetch(`${world.address}/version.txt`);
+    assert.equal(await answer.text(), "mine\n");
+    assert.match(answer.headers.get("cache-control"), /max-age=0/);
+  });
+
+  test("the sweep finds the site of a branch in us-east-1 after main has dropped its own", async (t) => {
+    const world = await makeSite(t);
+    world.commit("first");
+    const stage = (await world.deploy(["stage-of", "form"])).text.trim();
+    world.set({ outputs: { ...world.read().outputs, PublishRole: `arn:aws:iam::111122223333:role/app-${stage}-site-publish` }, branches: ["main"] });
+    assert.equal((await world.deploy(["synth", "--stage", stage])).status, 0);
+    assert.equal((await world.deploy(["branch", "target/cdk.out", "--stage", stage])).status, 0);
+    rmSync(join(world.root, "infra/stacks/site.mjs"));
+    rmSync(join(world.root, "infra/iam/site.json"));
+    world.commit("no site");
+    world.set({ refused: ["us-east-1"] });
+    const refused = await world.deploy(["sweep"]);
+    assert.equal(refused.status, 0, refused.text);
+    assert.match(refused.text, /us-east-1: the deploy role may not deploy there/);
+    world.set({ refused: [] });
+    const swept = await world.deploy(["sweep"]);
+    assert.equal(swept.status, 0, swept.text);
+    assert.equal(world.calls().filter((call) => call.startsWith("delete")).length, 5, "the bucket is empty before its stack goes");
+    assert.deepEqual(world.read().stacks, []);
   });
 
   test("the question of the stack fails when the bucket answers, and a folder with no first page copies nothing", async (t) => {

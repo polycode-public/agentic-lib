@@ -115,6 +115,19 @@ const RULES = {
   },
 };
 
+// Whether a push that changes one file starts deploy.yml, by GitHub's rules: "**" is any text, "*" any text with no "/", and the
+// last pattern that fits decides. https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#filter-pattern-cheat-sheet
+function isDeployed(file, all = texts) {
+  const { paths } = read("deploy.yml", all).on.push;
+  const fits = (pattern) => new RegExp(`^${pattern.split("**").map((part) => part.split("*").map(RegExp.escape).join("[^/]*")).join(".*")}$`).test(file);
+  return paths.reduce((now, pattern) => (fits(pattern.replace(/^!/, "")) ? !pattern.startsWith("!") : now), false);
+}
+
+test("a push that changes what is live is deployed, and a push of text, a command or a task is not", () => {
+  for (const file of ["infra/stacks/site.mjs", "package-lock.json", "site/public/index.html", "site/public/terms.md", "site/public/docs/a.md", "site/settings.mjs"]) assert.ok(isDeployed(file), file);
+  for (const file of ["README.md", "infra/stacks/README.md", ".claude/settings.json", ".agentic-lib/kit.json", "measures/2027-01-01.json", "commands/20270101T000000Z-a.json", "tasks/heron/a.json"]) assert.ok(!isDeployed(file), file);
+});
+
 for (const [name, rule] of Object.entries(RULES)) test(name, () => assert.deepEqual(rule(texts), []));
 
 const FAULTS = [

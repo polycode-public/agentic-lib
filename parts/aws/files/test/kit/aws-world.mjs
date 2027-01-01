@@ -127,7 +127,8 @@ function answer(program, words, world) {
       return { out: "" };
     },
     "aws cloudformation list-stack-resources": () => json({ StackResourceSummaries: [{ ResourceStatus: "DELETE_SKIPPED", ResourceType: "AWS::S3::Bucket", PhysicalResourceId: "a-bucket" }, { ResourceStatus: "DELETE_COMPLETE" }] }),
-    "aws sts assume-role": () => json({ Credentials: { AccessKeyId: "role", SecretAccessKey: option("--role-arn"), SessionToken: "token" } }),
+    // `refused` holds the regions in which the deploy role may take no role of the bootstrap.
+    "aws sts assume-role": () => (world.refused?.some((region) => option("--role-arn").endsWith(`-${region}`)) ? absent("An error occurred (AccessDenied)") : json({ Credentials: { AccessKeyId: "role", SecretAccessKey: option("--role-arn"), SessionToken: "token" } })),
     "aws ssm get-parameter": () => {
       if (world.denied) return absent("An error occurred (AccessDeniedException)");
       const value = world.parameters?.[option("--name")];

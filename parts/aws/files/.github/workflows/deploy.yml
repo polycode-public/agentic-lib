@@ -14,12 +14,17 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    # Text, the measures and the settings of Claude Code are not deployed. A push that changes anything else is.
-    paths-ignore:
-      - "**.md"
-      - ".claude/**"
-      - ".agentic-lib/**"
-      - "measures/**"
+    # Text, the measures, the settings of Claude Code, and the commands and tasks of the supervisor are not deployed. A push that
+    # changes anything else is. The last line that fits a file decides, so each file that the site serves is deployed, also text.
+    paths:
+      - "**"
+      - "!**.md"
+      - "!.claude/**"
+      - "!.agentic-lib/**"
+      - "!measures/**"
+      - "!commands/**"
+      - "!tasks/**"
+      - "site/public/**"
 
 permissions:
   contents: read

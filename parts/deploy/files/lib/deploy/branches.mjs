@@ -45,6 +45,14 @@ export function problemsOfAssembly(folder, { prefix, repository, stage, account 
   return problems;
 }
 
+// The regions in which a branch can have left a stack, also after main dropped its own stack there: those that a policy of
+// infra/iam/ gives the deploy role, and us-east-1, where AWS keeps the firewall of CloudFront.
+export function regionsOfRole(root) {
+  const folder = join(root, "infra/iam");
+  const text = readdirSync(folder).map((name) => readFileSync(join(folder, name), "utf8")).join("\n");
+  return [...new Set(["us-east-1", ...[...text.matchAll(/cdk-hnb659fds-deploy-role-__ACCOUNT__-([a-z]{2}(?:-[a-z]+)+-\d+)/g)].map(([, region]) => region)])];
+}
+
 // The stacks to remove, each with the reason. A stack at work is left for the next sweep.
 export function dueOf(stacks, { repository, branches, hours, now = Date.now() }) {
   const stages = new Set(branches.map(stageOfBranch));

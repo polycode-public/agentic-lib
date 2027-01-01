@@ -38,7 +38,8 @@ export function liveOf({ account, region, project, stage, ...names }) {
   // The deploy role reads and deletes stacks by the role of the CDK bootstrap, as the CDK does.
   // A stack can be in another region than the repository, and each region has a role of its own.
   const bootstrap = {};
-  const cloudformation = (at, ...words) => aws(["cloudformation", ...words], (bootstrap[at] ??= as(`arn:aws:iam::${account}:role/cdk-hnb659fds-deploy-role-${account}-${at}`)), at);
+  const signedInTo = (at) => (bootstrap[at] ??= as(`arn:aws:iam::${account}:role/cdk-hnb659fds-deploy-role-${account}-${at}`));
+  const cloudformation = (at, ...words) => aws(["cloudformation", ...words], signedInTo(at), at);
   const regionOf = (id) => id.split(":")[3];
 
   function stackOf({ name, region: at }) {
@@ -60,9 +61,24 @@ export function liveOf({ account, region, project, stage, ...names }) {
     remove: (id) => cloudformation(regionOf(id), "delete-stack", "--stack-name", id),
     removed: (id) => cloudformation(regionOf(id), "wait", "stack-delete-complete", "--stack-name", id),
 
+    // Whether the deploy role may deploy in a region. AWS also refuses when the region has no bootstrap.
+    reaches(at) {
+      try {
+        return Boolean(signedInTo(at));
+      } catch (error) {
+        if (/AccessDenied/.test(error.message)) return false;
+        throw error;
+      }
+    },
+
     outputs(one) {
       const stack = stackOf(one);
       return stack && outputsOf(stack);
+    },
+
+    emptyBucket(id, bucket, role) {
+      const s3 = (...words) => aws(["s3api", ...words, "--bucket", bucket], as(role), regionOf(id));
+      for (const { Key } of s3("list-objects-v2")?.Contents ?? []) s3("delete-object", "--key", Key);
     },
 
     // A run that was stopped leaves CloudFormation at work, and it refuses a second change of a stack at the same time.

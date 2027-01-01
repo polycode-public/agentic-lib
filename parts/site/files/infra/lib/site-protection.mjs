@@ -24,7 +24,9 @@ export function firewall(stack, id, { requests, apiRequests }) {
     if (!Number.isInteger(count) || count < 10) throw new Error(`site/settings.mjs: ${name} must be a whole number from 10`);
     return { name, priority, action: { block: {} }, statement: { rateBasedStatement: { limit: count, aggregateKeyType: "IP", evaluationWindowSec: 300, scopeDownStatement } }, visibilityConfig: seen(name) };
   };
-  const toApi = { byteMatchStatement: { fieldToMatch: { uriPath: {} }, positionalConstraint: "STARTS_WITH", searchString: "/api/", textTransformations: [{ priority: 0, type: "NORMALIZE_PATH" }] } };
+  // CloudFront decodes and shortens a path before it chooses the API, and the firewall gets the path as it was sent. So //api/x,
+  // /%61pi/x and /api/..%2Fx are requests to the API too. In each of them the decoded path holds /api/, at its start or not.
+  const toApi = { byteMatchStatement: { fieldToMatch: { uriPath: {} }, positionalConstraint: "CONTAINS", searchString: "/api/", textTransformations: [{ priority: 0, type: "URL_DECODE" }] } };
   const managed = MANAGED.map((name, index) => ({ name, priority: index + 2, overrideAction: { none: {} }, statement: { managedRuleGroupStatement: { vendorName: "AWS", name } }, visibilityConfig: seen(name) }));
   return new wafv2.CfnWebACL(stack, "Firewall", {
     name: id,

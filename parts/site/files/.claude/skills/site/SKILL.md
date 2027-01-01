@@ -30,7 +30,8 @@ description: Put a site with an API on the public internet, safe and cheap (Clou
 - **No script or style in the HTML.** The content security policy stops `<script>` with text in it, `style="..."` and `onclick="..."`. Put them in files. `bin/site serve` has the same policy, so the fault shows on this machine.
 - **A form is sent by `api()` of `site/public/api.mjs`.** CloudFront signs the request and needs the hash of the body. A form that the browser sends by itself gets a refusal.
 - **Another address** of a script, a picture or an API goes in `sources` of the settings, one address at a time.
-- **The API** is `infra/functions/site-api/index.mjs`, at `/api/`. An answer 403 becomes the page `404.html`, so refuse with 401, 404 or 422.
+- **The API** is `infra/functions/site-api/index.mjs`, at `/api/`. CloudFront has one error page for the whole address, so an answer 403 becomes `404.html` with the status 404, here and on the live site. So refuse with 401, 404 or 422. A refusal of the firewall, and a body with no hash, come to the program in the same way: read `response.ok` before the JSON.
+- **The version.** `/version.txt` gives the commit that serves, because each deploy writes it as the last file. A `version.txt` of your own in `site/public/` takes its place.
 - **A hash in the name.** `app.0a1b2c3d.js` is kept by a browser for a year. Any other file is asked for again, so a new page shows at once. A tool that writes another form of hash needs `hashed` in the settings.
 
 ## What protects it
@@ -44,6 +45,7 @@ description: Put a site with an API on the public internet, safe and cheap (Clou
 
 - A new AWS account can have a small quota of concurrency, and then the deploy fails on `ReservedConcurrentExecutions`. Ask for more in Service Quotas, or set `concurrency: null` until it comes.
 - On its own name, CloudFront sets the least TLS to 1.0, and nobody can change that. A browser of today uses 1.3. With a domain, the least is 1.2.
+- No page of AWS says whether the limit for an address counts one IPv6 address or a whole /64. So a person with many IPv6 addresses may pass it. The plan charges nothing for more requests, and `concurrency` holds the cost of the API. To turn IPv6 off, put the line `ipv6: false,` in `site/settings.mjs`. Visitors who have IPv6 alone then cannot open the site.
 - The rule group `AWSManagedRulesCommonRuleSet` refuses a body above 8 KB. A file that a person sends needs another way.
 
 ## Prove that the live one is safe

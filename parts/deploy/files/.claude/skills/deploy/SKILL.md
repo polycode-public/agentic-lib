@@ -68,7 +68,7 @@ A stack whose files are not in its template exports `publish(outputs, live)`, an
 | `names` | The names of the stage |
 | `as(role)` | The environment for a command that works as another role |
 
-Let `publish` also write `version.txt` beside the address, with `live.version` as its text. Then the live address says which commit it serves, and a film of it holds that.
+Let `publish` also write `version.txt` beside the address, with `live.version` as its text. Then the live address says which commit it serves, and a film of it holds that. The part `site` does this.
 
 The deploy role can write to no bucket. So the stack makes a role with a name that ends in `-publish`, which trusts the role `<project>-deploy` and may write to that bucket alone. CloudFormation deletes no bucket that holds files, so the stack also exports `empty(outputs, live)`, which the sweep calls first.
 
