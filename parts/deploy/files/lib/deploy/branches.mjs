@@ -15,7 +15,7 @@ export function stageOfBranch(branch) {
 
 // The problems of a folder of templates that the code of a branch wrote. Only names of its own stage may be in it, and nothing
 // that the CDK would run here, because this step has the keys of AWS and the branch must not get them.
-export function problemsOfAssembly(folder, { prefix, repository, stage, account, region }) {
+export function problemsOfAssembly(folder, { prefix, repository, stage, account }, regions) {
   const manifest = join(folder, "manifest.json");
   if (!existsSync(manifest)) return [`${folder} holds no templates`];
   const problems = [];
@@ -25,7 +25,7 @@ export function problemsOfAssembly(folder, { prefix, repository, stage, account,
     if (type !== "aws:cloudformation:stack") continue;
     const name = properties.stackName ?? id;
     if (!name.startsWith(`${prefix}-`)) problems.push(`${name}: the name does not start with ${prefix}-`);
-    if (environment !== `aws://${account}/${region}`) problems.push(`${name}: it goes to ${environment}`);
+    if (!regions.some((region) => environment === `aws://${account}/${region}`)) problems.push(`${name}: it goes to ${environment}`);
     if (properties.tags?.repository !== repository || properties.tags?.stage !== stage) problems.push(`${name}: it has not the tags by which the sweep finds it`);
   }
   for (const file of readdirSync(folder).filter((name) => name.endsWith(".assets.json"))) {
@@ -43,24 +43,26 @@ export function problemsOfAssembly(folder, { prefix, repository, stage, account,
 export function dueOf(stacks, { repository, branches, hours, now = Date.now() }) {
   const stages = new Set(branches.map(stageOfBranch));
   const due = [];
-  for (const { StackId: id, StackName: name, StackStatus, CreationTime, LastUpdatedTime, ParentId, Tags = [] } of stacks) {
+  for (const stack of stacks) {
+    const { StackId: id, StackName: name, StackStatus, CreationTime, LastUpdatedTime, ParentId, Tags = [] } = stack;
     const tags = Object.fromEntries(Tags.map(({ Key, Value }) => [Key, Value]));
     if (tags.repository !== repository || !tags.stage?.startsWith("b-") || ParentId || StackStatus.endsWith("_IN_PROGRESS")) continue;
     const age = (now - Date.parse(LastUpdatedTime ?? CreationTime)) / 3600000;
-    if (!stages.has(tags.stage)) due.push({ id, name, why: "its branch is gone" });
-    else if (age >= hours) due.push({ id, name, why: `its last deploy was ${Math.floor(age)} hours ago` });
+    if (!stages.has(tags.stage)) due.push({ id, name, stack, stage: tags.stage, why: "its branch is gone" });
+    else if (age >= hours) due.push({ id, name, stack, stage: tags.stage, why: `its last deploy was ${Math.floor(age)} hours ago` });
   }
   return due;
 }
 
 // Removes the stacks. One that gives a value to another stays until the other is gone, so it tries again while one goes.
-export function sweep(live, due) {
+export async function sweep(live, due) {
   let left = due;
   while (left.length > 0) {
     const again = [];
     for (const one of left) {
       console.log(`write: delete the stack ${one.name}, because ${one.why}`);
       try {
+        await one.empty?.();
         live.remove(one.id);
         live.removed(one.id);
       } catch (error) {

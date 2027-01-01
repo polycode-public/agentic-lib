@@ -1,0 +1,14 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AssumeTheCdkBootstrapRolesOfTheSite",
+      "Effect": "Allow",
+      "Action": "sts:AssumeRole",
+      "Resource": [
+        "arn:aws:iam::__ACCOUNT__:role/cdk-hnb659fds-deploy-role-__ACCOUNT__-us-east-1",
+        "arn:aws:iam::__ACCOUNT__:role/cdk-hnb659fds-file-publishing-role-__ACCOUNT__-us-east-1"
+      ]
+    }
+  ]
+}

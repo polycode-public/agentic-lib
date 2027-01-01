@@ -39,12 +39,14 @@ test("the sweep takes the stacks of this repository whose branch is gone or whos
   assert.deepEqual(due.map(({ name, why }) => [name, why]), [["old", "its last deploy was 25 hours ago"], ["gone", "its branch is gone"]]);
 });
 
-test("the sweep removes a stack after the one that needs it, and says which one does not go", () => {
+test("the sweep removes a stack after the one that needs it, and says which one does not go", async () => {
   const gone = [];
+  const emptied = [];
   const live = (stuck) => ({ remove: () => {}, removed: (id) => { if (stuck(id)) throw new Error("in use"); gone.push(id); } });
-  sweep(live((id) => id === "a" && !gone.includes("b")), [{ id: "a", name: "a" }, { id: "b", name: "b" }]);
+  await sweep(live((id) => id === "a" && !gone.includes("b")), [{ id: "a", name: "a", empty: async () => emptied.push("a") }, { id: "b", name: "b" }]);
   assert.deepEqual(gone, ["b", "a"]);
-  assert.throws(() => sweep(live(() => true), [{ id: "c", name: "c" }]), /c did not go: in use/);
+  assert.deepEqual(emptied, ["a", "a"]);
+  await assert.rejects(sweep(live(() => true), [{ id: "c", name: "c" }]), /c did not go: in use/);
 });
 
 describe("the program", () => {
@@ -61,7 +63,7 @@ describe("the program", () => {
 
     const clean = join(world.root, "target/cdk.out");
     const names = { prefix: `app-${stage}`, repository: "owner/app", stage, account: "111122223333", region: "eu-west-2" };
-    assert.deepEqual(problemsOfAssembly(clean, names), []);
+    assert.deepEqual(problemsOfAssembly(clean, names, [names.region]), []);
     const stack = `app-${stage}-hello`;
     const assets = `${stack}.assets.json`;
     const first = (json) => Object.values(json.files)[0];

@@ -62,7 +62,7 @@ jobs:
       - name: Take the deploy role by GitHub OIDC
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-to-assume: ${{ inputs.stage == 'ci' && vars.AWS_DEPLOY_ROLE_ARN_CI || vars.AWS_DEPLOY_ROLE_ARN }}
           role-session-name: deploy-${{ github.run_id }}
           aws-region: ${{ steps.names.outputs.region }}
 
@@ -129,7 +129,7 @@ jobs:
         if: hashFiles('bin/deploy') != ''
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-to-assume: ${{ inputs.stage == 'ci' && vars.AWS_DEPLOY_ROLE_ARN_CI || vars.AWS_DEPLOY_ROLE_ARN }}
           role-session-name: way-back-${{ github.run_id }}
           aws-region: ${{ steps.names.outputs.region }}
       - name: Serve the last good version again

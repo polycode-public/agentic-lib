@@ -195,6 +195,19 @@ Checks that run by themselves in CI: the workflows, ESLint's security rules, npm
 - **Steps of a person:** fill the places of SECURITY.md; for a private repository with paid code scanning, set the repository variable CODEQL to on; make the check checks of the workflow security-checks required for main.
 - **Proof:** `bin/security-checks` prints one line for each check, and each seeded fault fails it with the place.
 
+## site
+
+A site on the public internet with an API behind the same address: private files, strict headers, a firewall with a limit for each visitor, and an alarm on the cost.
+
+- **Suits an intent with:** a site that anyone on the internet can open; a page with a form or an API of its own; a public address that must not cost more when strangers send many requests.
+- **Adds the parts:** `deploy`.
+- **Skills:** `/site`.
+- **Accounts:** an AWS account on the paid plan, because the flat-rate plans of CloudFront are not for an account on the AWS Free Tier.
+- **Tools:** the tools of the part deploy.
+- **Cost:** About 0 USD a month on the Free plan of CloudFront: 1 million requests and 100 GB, and no charge above them. With a firewall by use and no plan, about 7 USD a month.
+- **Steps of a person:** run bin/site-setup; confirm the address that gets the mail about the cost; switch on the billing alerts of the account; buy the domain, when the site gets one.
+- **Proof:** The live address passes the scan of its headers, refuses a visitor who sends too many requests, and its bucket refuses a direct request.
+
 ## tick
 
 One tick at a time takes a lock, does the commands of the board page and moves the lanes of a set in the cloud.

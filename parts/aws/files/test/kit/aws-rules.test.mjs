@@ -35,6 +35,12 @@ test("prod has the names with no stage, another stage has its own, and a stage t
   for (const stage of ["CI", "c", "1st", "a_b", "ci-", "a".repeat(21), "ci; id"]) assert.throws(() => prefixOf(stage), /DEPLOY_STAGE is/);
 });
 
+test("a stage can have an account of its own, and each branch has the same one", () => {
+  const facts = { folder: "app", github: "owner/app", aws_account: "111122223333", aws_account_ci: "123456789012", aws_account_branches: "000000000000" };
+  const accountOf = (stage) => namesOf(facts, { DEPLOY_STAGE: stage }).account;
+  assert.deepEqual(["prod", "ci", "b-form-1a2b3c", "demo"].map(accountOf), ["111122223333", "123456789012", "000000000000", "111122223333"]);
+});
+
 test("each fault gives its problem", () => {
   assert.deepEqual(policy({}), []);
   assert.deepEqual(policy({ Resource: "*" }), ["It: the resource * for s3:GetObject"]);

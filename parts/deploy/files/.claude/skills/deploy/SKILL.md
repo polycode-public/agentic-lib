@@ -58,7 +58,7 @@ So change the shape of data in two deploys. The first one reads both shapes and 
 
 ## Files that a stack serves
 
-A stack whose files are not in its template exports `publish(outputs, live)`. It runs after the stacks, and also on the way back, from the files of the version that goes live. `live` has:
+A stack whose files are not in its template exports `publish(outputs, live)`, and `publishes`, the folder that it reads. It runs after the stacks, and also on the way back, from the files of the version that goes live. `live` has:
 
 | Value | What it is |
 |---|---|
@@ -67,7 +67,7 @@ A stack whose files are not in its template exports `publish(outputs, live)`. It
 | `names` | The names of the stage |
 | `as(role)` | The environment for a command that works as another role |
 
-The deploy role can write to no bucket. So the stack makes a role with a name that ends in `-publish`, which trusts the role `<project>-deploy` and may write to that bucket alone.
+The deploy role can write to no bucket. So the stack makes a role with a name that ends in `-publish`, which trusts the role `<project>-deploy` and may write to that bucket alone. CloudFormation deletes no bucket that holds files, so the stack also exports `empty(outputs, live)`, which the sweep calls first.
 
 ## Options
 
@@ -83,7 +83,7 @@ gh workflow run deploy-branch.yml -R {{github}} -f branch=<branch>
 
 The last lines of the run give the addresses. To follow the journeys there: `gh workflow run behaviour.yml -R {{github}} --ref <branch> -f base_url=<address>`. The stacks go when the branch goes, or `branchHours` after their last deploy. The sweep runs each six hours. A bucket or a table with `RemovalPolicy.RETAIN` stays, so a stack gives it `DESTROY` when `names.stage` is not `prod`.
 
-Say this to the person before you switch it on. A branch needs no second role, because the workflow runs on `main` and the role goes on trusting `main` alone. The code of the branch gets no key. Its templates are deployed with the rights of `main`, which can be those of an administrator. So each person who may start a workflow can change the account with no review. When that is too much, leave it off, or give branches an account of their own.
+Say this to the person before you switch it on. A branch needs no second role, because the workflow runs on `main` and the role goes on trusting `main` alone. The code of the branch gets no key. Its templates are deployed with the rights of `main`, which can be those of an administrator. So each person who may start a workflow can change the account with no review. When that is too much, leave it off, or give branches an account of their own: the fact `aws_account_branches` of `repositories.toml` and the repository variable `AWS_DEPLOY_ROLE_ARN_BRANCHES`.
 
 **A holding page.** Write the text in `deploy/holding.html`. Then:
 

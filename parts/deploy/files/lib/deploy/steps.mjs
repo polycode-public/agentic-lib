@@ -39,13 +39,13 @@ export async function change(tree, live, { force = false } = {}) {
   const version = tree.version();
   if (changed.length > 0 || stacks.some(({ publish }) => publish)) live.keep({ version: good?.version ?? null, stacks: {} });
   if (changed.length > 0) {
-    await live.settled(stacks.map(({ name }) => name));
+    await live.settled(stacks);
     run(tree.root, { ...live.signedIn, ...tree.environment }, "npx", "--no-install", "cdk", "deploy", ...changed, "--app", folder, "--require-approval", "never");
   } else console.log("no template changed, so the CDK does not run");
 
   const outputs = {};
-  for (const { name, publish } of stacks) {
-    outputs[name] = live.outputs(name);
+  for (const { name, region, publish } of stacks) {
+    outputs[name] = live.outputs({ name, region });
     if (!outputs[name]) throw new Error(`the stack ${name} is not there`);
     if (publish) console.log(`${name}: ${await publish(outputs[name], { as: live.as, names: tree.names, root: tree.root, version })}`);
   }

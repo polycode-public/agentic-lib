@@ -4,13 +4,13 @@
 // The program bin/deploy, which describes its use.
 
 import { execFileSync } from "node:child_process";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { HERE } from "../repositories.mjs";
 import { dueOf, problemsOfAssembly, stageOfBranch, sweep } from "../deploy/branches.mjs";
-import { liveOf } from "../deploy/live.mjs";
+import { liveOf, outputsOf } from "../deploy/live.mjs";
 import { back, change, changed, good, run, say, smoke } from "../deploy/steps.mjs";
-import { synthesise, treeOf } from "../deploy/tree.mjs";
+import { packFiles, synthesise, treeOf } from "../deploy/tree.mjs";
 
 const USAGE = "usage: bin/deploy status|change|smoke|good|back|synth [--stage <stage>] [--force], stage-of <branch>, branch <folder> --stage <stage>, sweep [--dry-run]";
 
@@ -31,26 +31,42 @@ const commands = {
   },
   async synth({ tree }) {
     const { folder, stacks } = await synthesise(tree);
+    packFiles(tree, { folder, stacks });
     console.log(`${stacks.map(({ name }) => name).join(", ")} in ${folder}`);
   },
   async branch({ tree, live, argument }) {
     const folder = resolve(argument);
-    const problems = tree.names.stage.startsWith("b-") ? problemsOfAssembly(folder, tree.names) : [`${tree.names.stage} is no stage of a branch`];
+    // The stacks as main makes them for this stage. Their code runs here, and the code of the branch does not.
+    const { stacks } = await synthesise(tree, "target/main.out");
+    const regions = [...new Set([tree.names.region, ...stacks.map(({ region }) => region)])];
+    const problems = tree.names.stage.startsWith("b-") ? problemsOfAssembly(folder, tree.names, regions) : [`${tree.names.stage} is no stage of a branch`];
     if (problems.length > 0) throw new Error(`nothing was deployed:\n${problems.join("\n")}`);
     run(tree.root, live.signedIn, "npx", "--no-install", "cdk", "deploy", "--all", "--app", folder, "--require-approval", "never");
-    const mine = live.stacks().filter(({ StackName }) => StackName.startsWith(`${tree.names.prefix}-`));
+    const mine = live.stacks(regions).filter(({ StackName }) => StackName.startsWith(`${tree.names.prefix}-`));
+    for (const stack of mine) {
+      const { publish } = stacks.find(({ name }) => name === stack.StackName) ?? {};
+      if (publish) console.log(`${stack.StackName}: ${await publish(outputsOf(stack), { as: live.as, names: tree.names, root: join(folder, "published") })}`);
+    }
     for (const { StackName, Outputs = [] } of mine) for (const { OutputKey, OutputValue } of Outputs) say(`${StackName} ${OutputKey}: ${OutputValue}`);
     say(`The sweep removes these stacks ${tree.settings.branchHours} hours after their last deploy, or when the branch is gone.`);
   },
-  sweep({ tree, live, options }) {
+  async sweep({ tree, live, options }) {
     const { repository } = tree.names;
     const branches = execFileSync("gh", ["api", `repos/${repository}/branches?per_page=100`, "--paginate", "--jq", ".[].name"], { encoding: "utf8" }).split("\n").filter(Boolean);
     // Each repository that deploys has main. With no main in the answer, the list is not the whole list.
     if (!branches.includes("main")) throw new Error(`GitHub gave no branch main of ${repository}, so nothing was removed`);
-    const due = dueOf(live.stacks(), { repository, branches, hours: tree.settings.branchHours });
+    const { stacks } = await synthesise(tree);
+    const due = dueOf(live.stacks([tree.names.region, ...stacks.map(({ region }) => region)]), { repository, branches, hours: tree.settings.branchHours });
     if (due.length === 0) console.log("no stack of a branch is due");
     if (options["dry-run"]) for (const { name, why } of due) console.log(`dry-run: delete the stack ${name}, because ${why}`);
-    else sweep(live, due);
+    else {
+      // app-b-x-site of a branch is emptied as app-site of main says.
+      const emptyOf = ({ name, stage, stack }) => {
+        const own = stacks.find((one) => name === one.name.replace(tree.names.prefix, `${tree.names.prefix}-${stage}`));
+        return own?.empty && (() => own.empty(outputsOf(stack), { as: live.as }));
+      };
+      await sweep(live, due.map((one) => ({ ...one, empty: emptyOf(one) })));
+    }
   },
 };
 

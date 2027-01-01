@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026-2027 Polycode Limited
+#
+# Lets the deploy workflow make the stack of the site, which is in us-east-1. Run bin/aws-setup first. A second run changes nothing
+# that is right. Each write is printed before it runs.
+#
+#   bin/site-setup --dry-run    reads, and prints each write in its place
+#   bin/site-setup              does the writes: the CDK bootstrap of us-east-1 when it has none, and the policy infra/iam/site.json on
+#                               the role <project>-deploy. bin/aws-remove takes the policy away with the role
+set -euo pipefail
+# shellcheck source=../lib/aws.sh
+. "$(cd "$(dirname "$0")" && pwd)/../lib/aws.sh"
+cd "$AWS_ROOT"
+
+case "$#:${1:-}" in
+  0:) ;;
+  1:--dry-run) DRY=1 ;;
+  *) sed -n '8,10p' "$0" | sed 's/^# *//' >&2; exit 2 ;;
+esac
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+aws_facts
+command -v jq >/dev/null || die "jq is not installed"
+need_cdk
+aws_ready
+SUBJECT=$(github_subject)
+own_role "$PROJECT-deploy" "$SUBJECT" || die "the role $PROJECT-deploy is not there. Run bin/aws-setup first"
+
+if present aws cloudformation describe-stacks --stack-name CDKToolkit --region us-east-1 --output json; then
+  echo "CDK bootstrap in us-east-1: present"
+else
+  run "$CDK_CLI" bootstrap "aws://$ACCOUNT/us-east-1"
+fi
+sed "s|__ACCOUNT__|$ACCOUNT|g" infra/iam/site.json >"$WORK/site.json"
+run aws iam put-role-policy --role-name "$PROJECT-deploy" --policy-name site --policy-document "file://$WORK/site.json"

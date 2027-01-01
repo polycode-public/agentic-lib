@@ -49,9 +49,9 @@ export function makeWorld({ facts = "", ...given } = {}) {
 }
 
 // A stack as CloudFormation describes it.
-export const stackOf = (name, tags, more = {}) => ({ region: "eu-west-2", StackName: name, StackId: `arn:aws:cloudformation:eu-west-2:${ACCOUNT}:stack/${name}/1`, Tags: tagged(tags), ...more });
+export const stackOf = (name, tags, more = {}) => ({ region: "eu-west-2", StackName: name, StackId: `arn:aws:cloudformation:${more.region ?? "eu-west-2"}:${ACCOUNT}:stack/${name}/1`, Tags: tagged(tags), ...more });
 
-// Puts one stack of a folder of templates in the world. Each output that is no plain text gets the address of the world.
+// Puts one stack of a folder of templates in the world. Each output that is no plain text gets the value of `outputs`, or the address of the world.
 function deployOne(world, folder, { properties, environment }, name) {
   const template = JSON.parse(readFileSync(join(folder, properties.templateFile), "utf8"));
   const code = Object.values(template.Resources).filter(({ Type }) => Type === "AWS::Lambda::Function").map(({ Properties }) => Properties.Code.S3Key?.replace(".zip", "")).filter(Boolean);
@@ -64,9 +64,9 @@ function deployOne(world, folder, { properties, environment }, name) {
     StackStatus: before ? "UPDATE_COMPLETE" : "CREATE_COMPLETE",
     CreationTime: before?.CreationTime ?? at,
     LastUpdatedTime: at,
-    Outputs: Object.entries(template.Outputs ?? {}).map(([OutputKey, { Value }]) => ({ OutputKey, OutputValue: typeof Value === "string" ? Value : world.address })),
+    Outputs: Object.entries(template.Outputs ?? {}).map(([OutputKey, { Value }]) => ({ OutputKey, OutputValue: typeof Value === "string" ? Value : (world.outputs?.[OutputKey] ?? world.address) })),
     functions: code,
-    resources: Object.keys(template.Resources),
+    template,
   });
   world.stacks = [...world.stacks.filter((other) => other !== before), stack];
 }

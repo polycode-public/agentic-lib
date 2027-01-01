@@ -20,7 +20,9 @@ export const GOOD = (word) => HELLO(`{ statusCode: 200, headers: { "content-type
 // It passes the question of the stack, which reads JSON and no more, and a person sees a fault.
 export const BAD = GOOD("Traceback (most recent call last)");
 
-export async function makeRepository(t) {
+// `part` is the part to add, and `s3` is a program that answers `aws s3api`. `serve(base, read)` gives the listener of the address
+// for a part that serves in another way than the function of hello.
+export async function makeRepository(t, { part = "deploy", s3, serve } = {}) {
   const base = mkdtempSync(join(tmpdir(), "deploy-world-"));
   const root = join(base, "app");
   const programs = join(base, "programs");
@@ -36,7 +38,7 @@ export async function makeRepository(t) {
   git("init", "-q", "-b", "main");
   lay("init");
   writeFileSync(join(root, "repositories.toml"), readFileSync(join(root, "repositories.toml"), "utf8").replace(/^github = .*$/m, 'github = "owner/app"\naws_account = "111122223333"\naws_region = "eu-west-2"\naws_profile = "sandbox"'));
-  lay("add", "deploy");
+  lay("add", part);
   const standIn = join(root, "test/kit/aws-world.mjs");
   const script = (name, body) => {
     writeFileSync(join(programs, name), `#!/bin/sh\n${body}\n`);
@@ -44,7 +46,7 @@ export async function makeRepository(t) {
   };
   const modules = join(PACKAGE, "node_modules");
   const real = (name) => execFileSync("sh", ["-c", `command -v ${name}`], { encoding: "utf8" }).trim();
-  for (const name of ["aws", "gh"]) script(name, `exec "${process.execPath}" "${standIn}" ${name} "$@"`);
+  for (const name of ["aws", "gh"]) script(name, `${s3 && name === "aws" ? `[ "$1" != s3api ] || { shift; exec "${process.execPath}" "${s3}" "${base}" "$@"; }\n` : ""}exec "${process.execPath}" "${standIn}" ${name} "$@"`);
   script("npx", `case "$*" in
   *"cdk deploy"*) shift 2; exec "${process.execPath}" "${standIn}" cdk "$@" ;;
   "playwright install"*) exit 0 ;;
@@ -57,7 +59,7 @@ exec "${real("npx")}" "$@"`);
   const read = () => JSON.parse(readFileSync(file, "utf8"));
   const set = (change) => writeFileSync(file, JSON.stringify({ ...(existsSync(file) ? read() : {}), ...change }));
 
-  const server = createServer(async (_request, response) => {
+  const hello = async (_request, response) => {
     try {
       const { stacks } = read();
       const { functions } = stacks.find(({ StackName }) => StackName === "app-hello");
@@ -67,7 +69,8 @@ exec "${real("npx")}" "$@"`);
     } catch (error) {
       response.writeHead(502).end(error.message);
     }
-  });
+  };
+  const server = createServer(serve ? serve(base, read, root) : hello);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = `http://127.0.0.1:${server.address().port}`;
   process.env.NAME = "app-hello";
@@ -79,6 +82,7 @@ exec "${real("npx")}" "$@"`);
   });
 
   return {
+    base,
     root,
     address,
     read,

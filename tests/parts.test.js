@@ -342,6 +342,24 @@ describe("remove-examples", () => {
     expect(run(ROOT, "check", "--target", here).out).toContain("hold");
   });
 
+  // The stack of the part site reads these files, so the person writes over them and no command takes them away.
+  it("leaves the first pages and the API of the part site, and bin/deploy makes its stack", () => {
+    const here = newFolder();
+    for (const args of [["init"], ["add", "site"]]) run(ROOT, ...args, "--target", here);
+    run(ROOT, "remove-examples", "--target", here);
+    for (const path of ["site/public/index.html", "site/public/404.html", "infra/functions/site-api/index.mjs"])
+      expect(existsSync(join(here, path))).toBe(true);
+    const facts = 'aws_account = "111122223333"\naws_profile = "sandbox"\naws_region = "eu-west-2"\n';
+    write(here, {
+      "repositories.toml": read(here, "repositories.toml").replace("\n[supervisor]\n", (table) => table + facts),
+    });
+    symlinkSync(join(ROOT, "node_modules"), join(here, "node_modules"));
+    const { status, stdout, stderr } = spawnSync("bin/deploy", ["synth"], { cwd: here, encoding: "utf8" });
+    expect({ status, out: status === 0 ? "" : stdout + stderr }).toEqual({ status: 0, out: "" });
+    const made = Object.keys(tree(here)).filter((path) => path.endsWith(".template.json"));
+    expect(made.some((path) => path.endsWith("-site.template.json"))).toBe(true);
+  }, 60000);
+
   it("leaves the parts aws and behaviour whole: check and the test of the stacks pass in a clone", () => {
     const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args]);
     const here = newFolder();

@@ -6,7 +6,7 @@
 
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { readFileSync, rmSync } from "node:fs";
+import { cpSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -26,10 +26,10 @@ export async function treeOf(root, { stage = "prod", holding = process.env.DEPLO
 
 const sha = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
 
-// Writes the templates to target/cdk.out of the tree, and answers { folder, stacks: [{ name, digest, prove, publish }] }. The
+// Writes the templates to a folder of the tree, and answers { folder, stacks: [{ name, region, digest, prove, publish, publishes, empty }] }. The
 // digest is of the template, which names each uploaded file by its hash, so a changed function changes it.
-export async function synthesise({ root, load, names }) {
-  const folder = join(root, "target/cdk.out");
+export async function synthesise({ root, load, names }, out = "target/cdk.out") {
+  const folder = join(root, out);
   rmSync(folder, { recursive: true, force: true });
   const { buildApp } = await load("infra/lib/stacks.mjs");
   // The flags of the CDK are in cdk.json, which its command line reads and an app does not.
@@ -38,9 +38,14 @@ export async function synthesise({ root, load, names }) {
   const assembly = app.synth();
   return {
     folder,
-    stacks: stacks.map(({ stack: { stackName: name }, prove, publish }) => {
+    stacks: stacks.map(({ stack: { stackName: name }, prove, publish, publishes, empty }) => {
       const { template, tags, environment } = assembly.getStackByName(name);
-      return { name, prove, publish, digest: sha([template, tags, environment]) };
+      return { name, region: environment.region, prove, publish, publishes, empty, digest: sha([template, tags, environment]) };
     }),
   };
+}
+
+// The files that the stacks publish, beside the templates, for the step that has the keys.
+export function packFiles({ root }, { folder, stacks }) {
+  for (const { publishes } of stacks) if (publishes) cpSync(join(root, publishes), join(folder, "published", publishes), { recursive: true });
 }

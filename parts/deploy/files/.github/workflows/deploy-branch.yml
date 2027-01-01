@@ -100,7 +100,7 @@ jobs:
       - name: Take the deploy role by GitHub OIDC
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN_BRANCHES || vars.AWS_DEPLOY_ROLE_ARN }}
           role-session-name: branch-${{ github.run_id }}
           aws-region: ${{ steps.names.outputs.region }}
       - name: Deploy the templates of the branch
@@ -122,6 +122,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
+      - run: npm ci
       - name: Read the region from repositories.toml
         id: names
         run: |
@@ -130,7 +131,7 @@ jobs:
       - name: Take the deploy role by GitHub OIDC
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN_BRANCHES || vars.AWS_DEPLOY_ROLE_ARN }}
           role-session-name: sweep-${{ github.run_id }}
           aws-region: ${{ steps.names.outputs.region }}
       - name: Remove the stacks of each branch that is gone or too old

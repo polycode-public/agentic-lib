@@ -21,12 +21,14 @@ function stageOf({ DEPLOY_STAGE: stage = "" }) {
 }
 
 export function namesOf(supervisor, environment = process.env) {
+  const stage = stageOf(environment);
+  // A stage can have an account of its own, the fact aws_account_<stage>. The stages of all branches share one.
+  const ofStage = `aws_account_${stage.startsWith("b-") ? "branches" : stage.replaceAll("-", "_")}`;
   const fact = (name) => {
     if (!supervisor[name]) throw new Error(`repositories.toml has no ${name} in [supervisor]. The skill aws-account says how to get it`);
     return supervisor[name];
   };
   const project = projectOf(supervisor.folder);
-  const stage = stageOf(environment);
   const names = {
     project,
     stage,
@@ -38,7 +40,7 @@ export function namesOf(supervisor, environment = process.env) {
     session: supervisor.aws_sso_session ?? "",
   };
   // Read at the first use, so that a program that needs no account runs before the facts are there.
-  for (const [name, key] of Object.entries({ account: "aws_account", region: "aws_region", profile: "aws_profile" })) {
+  for (const [name, key] of Object.entries({ account: supervisor[ofStage] ? ofStage : "aws_account", region: "aws_region", profile: "aws_profile" })) {
     Object.defineProperty(names, name, { enumerable: true, get: () => fact(key) });
   }
   return names;

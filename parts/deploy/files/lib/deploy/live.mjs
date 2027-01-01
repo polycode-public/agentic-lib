@@ -12,14 +12,16 @@ import { execFileSync } from "node:child_process";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+export const outputsOf = ({ Outputs = [] }) => Object.fromEntries(Outputs.map(({ OutputKey, OutputValue }) => [OutputKey, OutputValue]));
+
 export function liveOf({ account, region, project, stage, ...names }) {
   const signedIn = { ...process.env };
   // A workflow signs in by environment variables. A laptop has the profile of repositories.toml.
   if (!signedIn.AWS_ACCESS_KEY_ID && !signedIn.AWS_PROFILE) signedIn.AWS_PROFILE = names.profile;
 
-  function aws(words, env = signedIn) {
+  function aws(words, env = signedIn, at = region) {
     try {
-      return JSON.parse(execFileSync("aws", [...words, "--region", region, "--output", "json"], { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] }) || "null");
+      return JSON.parse(execFileSync("aws", [...words, "--region", at, "--output", "json"], { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] }) || "null");
     } catch (error) {
       throw new Error(`aws ${words.slice(0, 2).join(" ")}: ${(error.stderr || error.message).trim()}`, { cause: error });
     }
@@ -34,12 +36,14 @@ export function liveOf({ account, region, project, stage, ...names }) {
   }
 
   // The deploy role reads and deletes stacks by the role of the CDK bootstrap, as the CDK does.
-  let bootstrap;
-  const cloudformation = (...words) => aws(["cloudformation", ...words], (bootstrap ??= as(`arn:aws:iam::${account}:role/cdk-hnb659fds-deploy-role-${account}-${region}`)));
+  // A stack can be in another region than the repository, and each region has a role of its own.
+  const bootstrap = {};
+  const cloudformation = (at, ...words) => aws(["cloudformation", ...words], (bootstrap[at] ??= as(`arn:aws:iam::${account}:role/cdk-hnb659fds-deploy-role-${account}-${at}`)), at);
+  const regionOf = (id) => id.split(":")[3];
 
-  function stackOf(name) {
+  function stackOf({ name, region: at }) {
     try {
-      return cloudformation("describe-stacks", "--stack-name", name).Stacks[0];
+      return cloudformation(at, "describe-stacks", "--stack-name", name).Stacks[0];
     } catch (error) {
       if (/does not exist/.test(error.message)) return null;
       throw error;
@@ -52,21 +56,21 @@ export function liveOf({ account, region, project, stage, ...names }) {
     as,
     aws,
     parameter: Name,
-    stacks: () => cloudformation("describe-stacks").Stacks,
-    remove: (id) => cloudformation("delete-stack", "--stack-name", id),
-    removed: (id) => cloudformation("wait", "stack-delete-complete", "--stack-name", id),
+    stacks: (regions) => [...new Set(regions)].flatMap((at) => cloudformation(at, "describe-stacks").Stacks),
+    remove: (id) => cloudformation(regionOf(id), "delete-stack", "--stack-name", id),
+    removed: (id) => cloudformation(regionOf(id), "wait", "stack-delete-complete", "--stack-name", id),
 
-    outputs(name) {
-      const stack = stackOf(name);
-      return stack && Object.fromEntries((stack.Outputs ?? []).map(({ OutputKey, OutputValue }) => [OutputKey, OutputValue]));
+    outputs(one) {
+      const stack = stackOf(one);
+      return stack && outputsOf(stack);
     },
 
     // A run that was stopped leaves CloudFormation at work, and it refuses a second change of a stack at the same time.
     async settled(list, { pause = Number(process.env.DEPLOY_PAUSE ?? 10000), tries = 120 } = {}) {
       for (let attempt = 0; ; attempt++) {
-        const busy = list.filter((name) => stackOf(name)?.StackStatus?.endsWith("_IN_PROGRESS"));
+        const busy = list.filter((one) => stackOf(one)?.StackStatus?.endsWith("_IN_PROGRESS"));
         if (busy.length === 0) return;
-        if (attempt === tries) throw new Error(`CloudFormation is still at work on ${busy.join(", ")}`);
+        if (attempt === tries) throw new Error(`CloudFormation is still at work on ${busy.map(({ name }) => name).join(", ")}`);
         await wait(pause);
       }
     },
