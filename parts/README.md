@@ -77,6 +77,17 @@ Each deploy is checked by a journey on the live address, and the last good versi
 - **Steps of a person:** run bin/aws-setup again after this part is added, because the deploy role gets a permission; say what the smoke journey must prove.
 - **Proof:** A change that breaks the live address ends its run red, and the run names the earlier version that serves again.
 
+## design
+
+A page with a design of its own: a direction first, then the components, a review of its screenshots by page, and accessibility last.
+
+- **Suits an intent with:** a page that a person uses; a site that must not look like every other one; a look that changes.
+- **Adds the parts:** `behaviour`, `accessibility`.
+- **Skills:** `/design`, `/frontend-design`, `/ui-ux-pro-max`, `/visual-review`.
+- **Tools:** the Chromium of Playwright, which the part behaviour also needs; Python 3, for the search of the skill ui-ux-pro-max.
+- **Cost:** None for a month on its own. Each review reads at least four pictures for each step, which counts in the usage of the Claude plan.
+- **Proof:** `node scripts/visual-review.mjs` lists each page at a phone's and a laptop's width, light and dark, and the review of them names a seeded fault.
+
 ## engine
 
 Issues and INTENT.md become draft pull requests in GitHub Actions, by one `claude -p` run for each trigger.

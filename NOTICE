@@ -3,7 +3,8 @@ NOTICE
 agentic-lib
 Copyright (C) 2025-2026 Polycode Limited
 
-The files in the tables below carry the MIT licence. The text of the licence is in LICENSE-MIT.
+The files in the tables below carry the MIT licence of this package. The text of the licence is in LICENSE-MIT. The
+skills in the last section, "Skills with a licence of their own", keep the licence that is beside them.
 
 ## DIY Accounting Limited
 
@@ -192,6 +193,7 @@ have new words on the same subject. A program in `bin/` keeps its code in `lib/p
 | `parts/aws/files/.github/workflows/cloud-credentials.yml` | `.github/workflows/cloud-credentials.yml` | `2894b74` |
 | `parts/cloud-workers/files/worker/WORKER.md` | `.claude/skills/collaborate/SKILL.md` | `97ad79c` |
 | `parts/cloud-workers/files/worker/environment-setup.sh` | `.claude/skills/new-cloud-session/environment-setup.sh` | `157348e` |
+| `parts/design/files/.claude/skills/visual-review/SKILL.md` | `.claude/skills/visual-review/SKILL.md` | `d6ee850` |
 | `parts/film/files/lib/film/capture.mjs` | `scripts/lib/video/capture.js` | `e8a718b` |
 | `parts/film/files/lib/film/captions.mjs` | `scripts/lib/video/captions.js` | `157348e` |
 | `parts/film/files/lib/film/chapters.mjs` | `scripts/lib/video/chapters.js` | `157348e` |
@@ -259,3 +261,24 @@ files, the other files and the ideas in these tables here under MIT.
 | skill `wave-set` | `mechanical-librarian` | `collab-loop/SKILL.md` | `0c8bc2a` |
 | skill `collab-loop` | `mechanical-librarian` | `collab-loop/SKILL.md` | `0c8bc2a` |
 | `kit/.githooks/pre-push` | `mechanical-librarian` | `.githooks/pre-push` | `567f59b` |
+
+## Skills with a licence of their own
+
+### frontend-design
+
+`parts/design/files/.claude/skills/frontend-design/` is the skill of the plugin frontend-design of Anthropic, under the Apache License 2.0. The text
+of the licence is in its `LICENSE.txt`. The file `SKILL.md` is unchanged.
+
+- Source: https://github.com/anthropics/claude-plugins-official, `plugins/frontend-design/skills/frontend-design/SKILL.md`
+- Commit: `44490cccaf6d9f82fdeec9416fbf7c9bd72575dc`
+
+### ui-ux-pro-max
+
+`parts/design/files/.claude/skills/ui-ux-pro-max/` is ui-ux-pro-max v2.15.0, Copyright (c) 2024 Next Level Builder, under the MIT licence. The
+text of the licence is in its `LICENSE.txt`.
+
+- Source: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill
+- Commit: `a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5`
+- Left out: its tests, its validator and its source catalogues.
+- Changed: the commands name the path of the search in the repository, and one example has a space inside its double braces,
+  because this package fills a name in double braces.

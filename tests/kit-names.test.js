@@ -92,6 +92,9 @@ function shortNamesOf(line) {
   return places.flatMap((place) => [...line.matchAll(place)].map(([, word]) => word));
 }
 
+// The text of this skill is not ours, and NOTICE names its source.
+const THEIRS = "parts/design/files/.claude/skills/ui-ux-pro-max/";
+
 function problemsIn(text, names = NAMES, shortNames = SHORT_NAMES) {
   const own = ALLOWED.reduce((rest, allowed) => rest.replace(allowed, ""), text);
   return own.split("\n").flatMap((line, index) => {
@@ -108,7 +111,8 @@ function problemsIn(text, names = NAMES, shortNames = SHORT_NAMES) {
 
 describe("the names of the estate that the kit comes from", () => {
   it.each(["kit", "parts"])("are in no file of %s/, and in no path", (folder) => {
-    const problems = Object.keys(tree(join(ROOT, folder))).flatMap((path) =>
+    const ours = Object.keys(tree(join(ROOT, folder))).filter((path) => !`${folder}/${path}`.startsWith(THEIRS));
+    const problems = ours.flatMap((path) =>
       problemsIn(`${path}\n${readFileSync(join(ROOT, folder, path), "utf8")}`).map(
         (problem) =>
           `${folder}/${path}, line ${problem.replace(/^\d+/, (line) => (line === "1" ? "0 (its path)" : line - 1))}`,

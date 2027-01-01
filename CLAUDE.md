@@ -2,7 +2,7 @@
 
 agentic-lib is a versioned software factory for Claude Code. `bin/agentic-lib.js` lays files in another repository, records them in a pin, updates them and checks them. The one-shot delivery engine is one part of it. `README.md` is for a user, `src/README.md` for the command, `CONCEPT.md` for the why.
 
-Package `@polycode-public/agentic-lib`, on npm from version 9.1.0. Licence `(AGPL-3.0-only OR MIT)`; the files of `kit/` and `parts/` have an MIT header.
+Package `@polycode-public/agentic-lib`, on npm from version 9.1.0. Licence `(AGPL-3.0-only OR MIT)`; the files of `kit/` and `parts/` have an MIT header, but for the skills that `NOTICE` names with a licence of their own.
 
 ## Folders
 

@@ -8,6 +8,7 @@ import { existsSync, readFileSync, rmSync, symlinkSync } from "fs";
 import { join } from "path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CATALOGUE_FILE, packageCatalogue } from "../src/catalogue.mjs";
+import { Filler } from "../src/facts.mjs";
 import { partNames, readKit, readPart } from "../src/sets.mjs";
 import { newFolder, newPackage, read, readJson, removeFolders, ROOT, run, tree, write } from "./kit-world.js";
 
@@ -230,6 +231,32 @@ it("no once file names the repository on GitHub, but for the facts themselves", 
 
 it("the record of the AWS account asks for no name of another project", () => {
   expect(readFileSync(join(ROOT, "parts/aws/files/AWS_ACCOUNT.md"), "utf8")).not.toMatch(/^\|.*other projects.*\|/m);
+});
+
+// Each one keeps its own licence and its own words. NOTICE names its source.
+describe("a skill of a part that is not ours", () => {
+  const SKILLS = "parts/design/files/.claude/skills";
+  const wouldFill = (bytes) => {
+    const filler = new Filler(new Map());
+    return !filler.fill(bytes, "x").equals(bytes) || filler.causes().length > 0;
+  };
+
+  it.each(["frontend-design", "ui-ux-pro-max"])(
+    "%s has its licence, and no {{name}} that the kit would fill",
+    (name) => {
+      const folder = join(ROOT, SKILLS, name);
+      const paths = Object.keys(tree(folder));
+      expect(paths).toContain("LICENSE.txt");
+      expect(paths.filter((path) => wouldFill(readFileSync(join(folder, path))))).toEqual([]);
+      expect(read(ROOT, "NOTICE")).toContain(`${SKILLS}/${name}/`);
+    },
+  );
+
+  it("a name in double braces is found, and one with spaces inside is not", () => {
+    expect(wouldFill(Buffer.from("a {{title}} b"))).toBe(true);
+    expect(wouldFill(Buffer.from("a {{kit_version}} b"))).toBe(true);
+    expect(wouldFill(Buffer.from("a {{ title }} b"))).toBe(false);
+  });
 });
 
 describe("remove-examples", () => {

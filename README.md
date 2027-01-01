@@ -116,4 +116,4 @@ One trigger (an issue, a review, a schedule, `INTENT.md`) starts one `claude -p`
 
 ## Licence
 
-`(AGPL-3.0-only OR MIT)`: [`LICENSE`](LICENSE) and [`LICENSE-MIT`](LICENSE-MIT). The files of the kit have an MIT header. [`NOTICE`](NOTICE) lists the files that came from other repositories.
+`(AGPL-3.0-only OR MIT)`: [`LICENSE`](LICENSE) and [`LICENSE-MIT`](LICENSE-MIT). The files of the kit have an MIT header. Two skills of the part `design` keep the licence that is beside them: `frontend-design` (Apache-2.0) and `ui-ux-pro-max` (MIT). [`NOTICE`](NOTICE) lists the files that came from other repositories.
