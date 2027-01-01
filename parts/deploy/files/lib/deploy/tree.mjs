@@ -26,8 +26,9 @@ export async function treeOf(root, { stage = "prod", holding = process.env.DEPLO
 
 const sha = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
 
-// Writes the templates to a folder of the tree, and answers { folder, stacks: [{ name, region, digest, prove, publish, publishes, empty }] }. The
-// digest is of the template, which names each uploaded file by its hash, so a changed function changes it.
+// Writes the templates to a folder of the tree, and answers { folder, stacks: [{ name, id, region, digest, prove, publish, publishes, empty }] }.
+// CloudFormation knows a stack by its name, and the command line of the CDK by its id. The digest is of the template, which names
+// each uploaded file by its hash, so a changed function changes it.
 export async function synthesise({ root, load, names }, out = "target/cdk.out") {
   const folder = join(root, out);
   rmSync(folder, { recursive: true, force: true });
@@ -39,8 +40,8 @@ export async function synthesise({ root, load, names }, out = "target/cdk.out") 
   return {
     folder,
     stacks: stacks.map(({ stack: { stackName: name }, prove, publish, publishes, empty }) => {
-      const { template, tags, environment } = assembly.getStackByName(name);
-      return { name, region: environment.region, prove, publish, publishes, empty, digest: sha([template, tags, environment]) };
+      const { template, tags, environment, hierarchicalId: id } = assembly.getStackByName(name);
+      return { name, id, region: environment.region, prove, publish, publishes, empty, digest: sha([template, tags, environment]) };
     }),
   };
 }

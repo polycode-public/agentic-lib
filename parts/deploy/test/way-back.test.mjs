@@ -88,6 +88,36 @@ test("a deploy that stops in the middle goes back, and waits for CloudFormation 
   assert.ok(calls.slice(0, last).filter((call) => call === "aws cloudformation describe-stacks").length >= 3);
 });
 
+test("a new stack whose deploy was cancelled before it began does not stop the next deploy", async (t) => {
+  const world = await makeRepository(t);
+  world.commit("first");
+  world.set({ stacks: [{ region: "eu-west-2", StackName: "app-hello", StackId: "x", StackStatus: "REVIEW_IN_PROGRESS", Tags: [] }] });
+  const { status, text } = await world.deploy(["change"]);
+  assert.equal(status, 0, text);
+  assert.equal(world.read().stacks[0].StackStatus, "UPDATE_COMPLETE");
+});
+
+test("the way back serves the last good version also when no browser arrives, and says when its packages do not install", async (t) => {
+  const world = await makeRepository(t);
+  world.write(FUNCTION, GOOD("first"));
+  world.commit("first");
+  assert.equal((await push(world)).red, false);
+  world.write(FUNCTION, GOOD("second"));
+  world.commit("second");
+  assert.equal((await world.deploy(["change"])).status, 0);
+
+  const stuck = await world.deploy(["back"], { NO_PACKAGES: "1" });
+  assert.equal(stuck.status, 1);
+  assert.match(stuck.text, /npm ci ended with 1\. It is not known that what serves is good\. A person must look now/);
+  assert.match(await world.serves(), /second/);
+
+  const unproved = await world.deploy(["back"], { NO_BROWSER: "1" });
+  assert.equal(unproved.status, 1);
+  assert.match(unproved.text, /A person must look now/);
+  assert.match(await world.serves(), /first/);
+  assert.deepEqual(world.fact().stacks, {});
+});
+
 test("the way back says what is so when nothing can go back, when nothing changed, and when it fails", async (t) => {
   const world = await makeRepository(t);
   world.write(FUNCTION, BAD);
@@ -100,6 +130,11 @@ test("the way back says what is so when nothing can go back, when nothing change
   world.write(FUNCTION, GOOD("good"));
   const good = world.commit("good");
   assert.equal((await push(world)).red, false);
+  const after = await world.deploy(["back"]);
+  assert.equal(after.status, 0);
+  assert.match(after.text, new RegExp(`${good} passed the smoke journeys, serves, and is the last good version`));
+  assert.doesNotMatch(after.text, /did not become good/);
+  world.commit("later");
   const untouched = await world.deploy(["back"]);
   assert.equal(untouched.status, 0);
   assert.match(untouched.text, new RegExp(`changed nothing that is live, so ${good} still serves`));
@@ -114,6 +149,74 @@ test("the way back says what is so when nothing can go back, when nothing change
   assert.equal(refused.status, 1);
   assert.match(refused.text, /A person must look now/);
   assert.deepEqual(refused.writes, []);
+});
+
+test("an older commit of main does not replace a newer good one, also when a person starts it", async (t) => {
+  const world = await makeRepository(t);
+  world.write(FUNCTION, GOOD("first"));
+  const first = world.commit("first");
+  assert.equal((await push(world)).red, false);
+  world.write(FUNCTION, GOOD("second"));
+  const second = world.commit("second");
+  assert.equal((await push(world)).red, false);
+
+  world.git("checkout", "-q", first);
+  for (const words of [["change"], ["change", "--force"]]) {
+    const late = await world.deploy(words);
+    assert.equal(late.status, 1, late.text);
+    assert.match(late.text, new RegExp(`${second} is newer than ${first}`));
+    assert.deepEqual(late.writes, []);
+  }
+  assert.ok((await world.deploy(["back"])).text.includes(`${second} still serves`));
+  assert.match(await world.serves(), /second/);
+});
+
+test("a version is not good when a smoke journey is skipped, is not there, or is not named", async (t) => {
+  const world = await makeRepository(t);
+  const settings = readFileSync(`${world.root}/deploy/settings.mjs`, "utf8");
+  const journey = readFileSync(`${world.root}/behaviour/smoke.behaviour.js`, "utf8");
+  world.commit("first");
+  assert.equal((await world.deploy(["change"])).status, 0);
+  const smokeWith = async (names, text) => {
+    world.write("deploy/settings.mjs", settings.replace('smoke: ["smoke"]', `smoke: ${JSON.stringify(names)}`));
+    world.write("behaviour/smoke.behaviour.js", text);
+    return world.deploy(["smoke"]);
+  };
+  for (const [names, text, cause] of [
+    [["smoke"], journey.replace('test("', 'test.skip("'), /no test passed in the smoke journey smoke/],
+    [["smoke", "pay"], journey, /no test passed in the smoke journey pay/],
+    [[], journey, /names no smoke journey/],
+  ]) {
+    const { status, text: said } = await smokeWith(names, text);
+    assert.equal(status, 1, said);
+    assert.match(said, cause);
+  }
+  const passed = await smokeWith(["smoke"], journey);
+  assert.equal(passed.status, 0, passed.text);
+});
+
+test("a stack whose name is not its id in the CDK is deployed", async (t) => {
+  const world = await makeRepository(t);
+  const hello = readFileSync(`${world.root}/infra/stacks/hello.mjs`, "utf8");
+  world.write("infra/stacks/hello.mjs", hello.replace("new Stack(app, id, { env,", 'new Stack(app, "Site", { stackName: id, env,'));
+  for (const word of ["first", "second"]) {
+    world.write(FUNCTION, GOOD(word));
+    world.commit(word);
+    const { red, results } = await push(world);
+    assert.equal(red, false, results.at(-1).text);
+    assert.match(await world.serves(), new RegExp(word));
+  }
+});
+
+test("the stage ci stops when one of its stacks has the name of a stack of prod", async (t) => {
+  const world = await makeRepository(t);
+  world.write("infra/stacks/ci-hello.mjs", readFileSync(`${world.root}/infra/stacks/hello.mjs`, "utf8"));
+  world.commit("first");
+  const { status, text, writes } = await world.deploy(["change", "--stage", "ci"]);
+  assert.equal(status, 1, text);
+  assert.match(text, /hello\.mjs in the stage ci has the name of infra\/stacks\/ci-hello\.mjs in prod/);
+  assert.deepEqual(writes, []);
+  assert.equal((await world.deploy(["change"])).status, 0);
 });
 
 test("a role with no permission for the fact stops the deploy before a change", async (t) => {
@@ -165,6 +268,11 @@ test("the holding page serves with a deploy, and is never the last good version"
   assert.equal(wrong.status, 1, wrong.text);
   assert.equal((await world.deploy(["good"], holding)).status, 0);
   assert.equal(world.fact().version, first);
+  assert.match((await world.deploy(["status"])).text, /the holding page serves, and not that version/);
+  assert.match((await world.deploy(["back"], holding)).text, /so the holding page still serves/);
+  world.commit("second");
+  const failed = await world.deploy(["back"], holding);
+  assert.match(failed.text, /changed nothing that is live, so the holding page still serves/);
   const off = await world.deploy(["change"]);
   assert.ok(off.writes.includes("cdk deploy"), off.text);
 });

@@ -19,6 +19,7 @@ const commands = {
     const last = live.lastGood();
     if (!last?.version) return console.log(`no version has passed the smoke journey yet (${live.parameter})`);
     console.log(`last good: ${last.version}`);
+    if (last.held) console.log("the holding page serves, and not that version");
     if (Object.keys(last.stacks).length === 0) console.log("a deploy is in progress, or one ended with no good version. So another version can serve now");
   },
   async change({ tree, live, options }) {

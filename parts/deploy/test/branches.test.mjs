@@ -4,7 +4,7 @@
 // The stacks of a branch: their names, what the step with the keys refuses, and which ones the sweep removes.
 
 import assert from "node:assert/strict";
-import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { dueOf, problemsOfAssembly, stageOfBranch, sweep } from "../files/lib/deploy/branches.mjs";
@@ -81,6 +81,22 @@ describe("the program", () => {
       const json = JSON.parse(readFileSync(join(folder, file), "utf8"));
       fault(json);
       writeFileSync(join(folder, file), JSON.stringify(json));
+      const { status, text, writes } = await world.deploy(["branch", folder, "--stage", stage]);
+      assert.equal(status, 1);
+      assert.match(text, expected);
+      assert.deepEqual(writes, []);
+    }
+    // The CDK reads the list that the manifest names, also when it has another name.
+    for (const [hidden, expected] of [["uploads.json", /uploads\.json: a command of the branch/], ["../uploads.json", /not in the folder/]]) {
+      const folder = join(world.root, "target/hidden");
+      cpSync(clean, folder, { recursive: true, force: true });
+      const list = JSON.parse(readFileSync(join(folder, assets), "utf8"));
+      first(list).source = { executable: ["sh"] };
+      writeFileSync(join(folder, assets), JSON.stringify(list));
+      renameSync(join(folder, assets), join(folder, hidden));
+      const manifest = JSON.parse(readFileSync(join(folder, "manifest.json"), "utf8"));
+      manifest.artifacts[`${stack}.assets`].properties.file = hidden;
+      writeFileSync(join(folder, "manifest.json"), JSON.stringify(manifest));
       const { status, text, writes } = await world.deploy(["branch", folder, "--stage", stage]);
       assert.equal(status, 1);
       assert.match(text, expected);

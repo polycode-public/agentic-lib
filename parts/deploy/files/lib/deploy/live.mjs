@@ -3,7 +3,7 @@
 
 // What AWS holds of one stage: the outputs of the stacks, and the fact which version is the last good one.
 //
-// The fact is an SSM parameter in the account, { version, stacks }. Only the deploy role can write it, and only main has that role.
+// The fact is an SSM parameter in the account, { version, stacks, held }. `held` is there while the holding page serves. Only the deploy role can write it, and only main has that role.
 // A git tag or a deployment of GitHub can be written by each workflow of each branch, and this fact chooses what is deployed
 // with the rights of main. `stacks` holds the digest of each live template. It is empty from the start of a change to its
 // end, so an empty one says that nobody knows what is live.
@@ -66,9 +66,14 @@ export function liveOf({ account, region, project, stage, ...names }) {
     },
 
     // A run that was stopped leaves CloudFormation at work, and it refuses a second change of a stack at the same time.
+    // REVIEW_IN_PROGRESS is a new stack whose change set never ran. Nothing is at work there, it never ends, and the CDK makes the
+    // stack in its place.
     async settled(list, { pause = Number(process.env.DEPLOY_PAUSE ?? 10000), tries = 120 } = {}) {
       for (let attempt = 0; ; attempt++) {
-        const busy = list.filter((one) => stackOf(one)?.StackStatus?.endsWith("_IN_PROGRESS"));
+        const busy = list.filter((one) => {
+          const status = stackOf(one)?.StackStatus ?? "";
+          return status.endsWith("_IN_PROGRESS") && status !== "REVIEW_IN_PROGRESS";
+        });
         if (busy.length === 0) return;
         if (attempt === tries) throw new Error(`CloudFormation is still at work on ${busy.map(({ name }) => name).join(", ")}`);
         await wait(pause);

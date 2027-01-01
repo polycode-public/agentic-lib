@@ -39,7 +39,9 @@ const RULES = {
       if ((concurrency?.group === "deploy") !== (name === "deploy.yml")) problems.push(`${name} has the group ${concurrency?.group}`);
       if (TRUSTS.test(all[name]) && concurrency?.["cancel-in-progress"] !== false) problems.push(`${name} can be cancelled`);
     }
-    if (read("deploy.yml", all).concurrency["cancel-in-progress"] !== false) problems.push("deploy.yml can be cancelled");
+    const { queue, "cancel-in-progress": cancels } = read("deploy.yml", all).concurrency;
+    if (cancels !== false) problems.push("deploy.yml can be cancelled");
+    if (queue !== "max") problems.push("a later run drops a waiting deploy");
     return problems;
   },
   "prod waits for a good ci when ci is on": (all) => {
@@ -51,7 +53,7 @@ const RULES = {
     const problems = [];
     if (back.if !== "always() && inputs.way-back && needs.deploy.result != 'success' && needs.deploy.result != 'skipped'") problems.push("the condition of way-back");
     if (!back.steps.some(({ uses }) => TRUSTS.test(uses))) problems.push("way-back has no sign-in");
-    if (back.steps[0].with["fetch-depth"] !== 0) problems.push("way-back does not have each version");
+    for (const [name, job] of Object.entries({ "way-back": back, deploy })) if (job.steps[0].with["fetch-depth"] !== 0) problems.push(`${name} does not have each version`);
     const order = ["playwright install", "configure-aws", "deploy change", "deploy smoke", "deploy good"].map((what) => deploy.steps.findIndex((step) => `${step.uses} ${step.run}`.includes(what)));
     if (order.some((at, index) => at < 0 || at <= (order[index - 1] ?? -1))) problems.push("the order of the steps");
     return problems;
@@ -120,6 +122,7 @@ const FAULTS = [
   [0, "deploy-check.yml", "    runs-on:", "    if: vars.X == 'on'\n    runs-on:"],
   [0, "deploy-check.yml", "    permissions:\n", "    permissions:\n      id-token: write\n"],
   [1, "deploy.yml", "cancel-in-progress: false", "cancel-in-progress: true"],
+  [1, "deploy.yml", "  queue: max\n", ""],
   [1, "deploy-branch.yml", "group: deploy-branch-${{ inputs.branch || 'sweep' }}", "group: deploy"],
   [1, "deploy-stage.yml", "cancel-in-progress: false", "cancel-in-progress: true"],
   [2, "deploy.yml", "(needs.ci.result == 'skipped' && vars.DEPLOY_CI != 'on')", "needs.ci.result == 'skipped'"],

@@ -39,6 +39,7 @@ A person who starts `deploy.yml` by hand deploys each stack, also those with no 
    | It says | Do this |
    |---|---|
    | `the last good version, serves again` | Find the fault in the screenshots `smoke-prod` of the run. Repair it in a new commit |
+   | `A step after them failed` | The version is live and good. Read the failed step, such as the upload of the screenshots |
    | `changed nothing that is live` | The fault came before the deploy. Read the failed step |
    | `nothing to go back to` | No version was ever good. Repair forward |
    | `the way back ... failed` | Tell the person at once. Read the stack events, as `aws-stack` says |

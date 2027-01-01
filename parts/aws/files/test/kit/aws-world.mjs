@@ -111,9 +111,9 @@ function answer(program, words, world) {
       if (named === "CDKToolkit") return world.bootstrap ? json({ Stacks: [{}] }) : absent("Stack with id CDKToolkit does not exist");
       if (named) {
         const found = inRegion().find(({ StackName, StackId }) => StackName === named || StackId === named);
-        // A stack that is at work is ready at the next question.
+        // A stack that is at work is ready at the next question. One whose change set never ran stays as it is.
         const shown = found && { ...found };
-        if (found?.StackStatus?.endsWith("_IN_PROGRESS")) found.StackStatus = "UPDATE_COMPLETE";
+        if (found?.StackStatus?.endsWith("_IN_PROGRESS") && found.StackStatus !== "REVIEW_IN_PROGRESS") found.StackStatus = "UPDATE_COMPLETE";
         return found ? json({ Stacks: [shown] }) : absent(`Stack with id ${named} does not exist`);
       }
       return world.closed.includes(option("--region")) ? absent("An error occurred (AccessDenied)") : json({ Stacks: inRegion() });
@@ -142,7 +142,8 @@ function answer(program, words, world) {
       const { artifacts } = JSON.parse(readFileSync(join(folder, "manifest.json"), "utf8"));
       const named = words.slice(1, words.findIndex((word, index) => index > 0 && word.startsWith("--") && word !== "--all")).filter((word) => word !== "--all");
       const stacks = Object.entries(artifacts).filter(([name, { type }]) => type === "aws:cloudformation:stack" && (named.length === 0 || named.includes(name)));
-      for (const [name, artifact] of stacks) {
+      for (const [id, artifact] of stacks) {
+        const name = artifact.properties.stackName ?? id;
         if (world.failing === name) {
           delete world.failing;
           return { ...absent(`${name}: UPDATE_ROLLBACK_COMPLETE`), write: true };

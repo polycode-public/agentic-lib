@@ -24,12 +24,13 @@ on:
 permissions:
   contents: read
 
-# A deploy that is cancelled leaves a stack half updated, so a later push waits its turn. GitHub keeps one waiting run of a group
-# and drops an older one, so no other workflow may use this group: its run could drop a deploy. A dropped deploy of main is no
-# loss, because the run that took its place holds its commits.
+# A deploy that is cancelled leaves a stack half updated, so a later push waits its turn. With no `queue`, GitHub keeps one waiting
+# run and drops it for a later one, also for a run that deploys nothing, such as one on a branch, or an old one that runs again.
+# No other workflow may use this group.
 concurrency:
   group: deploy
   cancel-in-progress: false
+  queue: max
 
 jobs:
   ci:

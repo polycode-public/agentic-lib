@@ -5,7 +5,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 // Two branches whose names differ in a character that a stack name cannot have get two stages, by the hash.
 export function stageOfBranch(branch) {
@@ -19,16 +19,22 @@ export function problemsOfAssembly(folder, { prefix, repository, stage, account 
   const manifest = join(folder, "manifest.json");
   if (!existsSync(manifest)) return [`${folder} holds no templates`];
   const problems = [];
+  // The CDK reads the list of the uploads from the file that the manifest names, whatever its name is.
+  const lists = new Set(readdirSync(folder).filter((name) => name.endsWith(".assets.json")));
   const { artifacts = {} } = JSON.parse(readFileSync(manifest, "utf8"));
   for (const [id, { type, environment, properties = {} }] of Object.entries(artifacts)) {
     if (type === "cdk:cloud-assembly") problems.push(`${id}: a nested set of templates`);
+    if (type === "cdk:asset-manifest") {
+      if (properties.file === basename(properties.file ?? "") && existsSync(join(folder, properties.file))) lists.add(properties.file);
+      else problems.push(`${id}: a list of uploads that is not in the folder`);
+    }
     if (type !== "aws:cloudformation:stack") continue;
     const name = properties.stackName ?? id;
     if (!name.startsWith(`${prefix}-`)) problems.push(`${name}: the name does not start with ${prefix}-`);
     if (!regions.some((region) => environment === `aws://${account}/${region}`)) problems.push(`${name}: it goes to ${environment}`);
     if (properties.tags?.repository !== repository || properties.tags?.stage !== stage) problems.push(`${name}: it has not the tags by which the sweep finds it`);
   }
-  for (const file of readdirSync(folder).filter((name) => name.endsWith(".assets.json"))) {
+  for (const file of lists) {
     const { files = {}, dockerImages = {} } = JSON.parse(readFileSync(join(folder, file), "utf8"));
     if (Object.keys(dockerImages).length > 0) problems.push(`${file}: an image, which is built by a command of the branch`);
     for (const { source } of Object.values(files)) {

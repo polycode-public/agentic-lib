@@ -26,7 +26,11 @@ export async function buildApp(names, { folder = STACKS, ...options } = {}) {
   const app = new App(options);
   const env = { account: names.account, region: names.region };
   const stacks = [];
-  for (const file of readdirSync(folder).filter((name) => name.endsWith(".mjs")).sort()) {
+  const files = readdirSync(folder).filter((name) => name.endsWith(".mjs")).sort();
+  // hello.mjs in the stage ci and ci-hello.mjs in prod are one stack, app-ci-hello.
+  const twice = names.stage !== "prod" && files.find((file) => files.includes(`${names.stage}-${file}`));
+  if (twice) throw new Error(`infra/stacks/${twice} in the stage ${names.stage} has the name of infra/stacks/${names.stage}-${twice} in prod. Give that file another name`);
+  for (const file of files) {
     const { create, prove, publish, publishes, empty, allow = {} } = await import(pathToFileURL(join(folder, file)));
     if (typeof create !== "function" || typeof prove !== "function") throw new Error(`infra/stacks/${file} must export the functions create and prove`);
     const stack = create(app, { id: `${names.prefix}-${basename(file, ".mjs")}`, env, names });

@@ -76,7 +76,7 @@ test("a holding page leaves no record for a film", (t) => {
   const live = { lastGood: () => ({ version: "a", stacks: {} }), keep: (fact) => kept.push(fact) };
   const done = { version: "b", stacks: { x: "1" }, address: "https://app.example/" };
   good({ root, names: { holding: true, stage: "prod" } }, live, done);
-  assert.deepEqual(kept, [{ version: "a", stacks: { x: "1" } }]);
+  assert.deepEqual(kept, [{ version: "a", stacks: { x: "1" }, held: true }]);
   assert.ok(!existsSync(join(root, "target/good.json")));
   good({ root, names: { stage: "prod" } }, live, done);
   assert.deepEqual(JSON.parse(readFileSync(join(root, "target/good.json"), "utf8")), { version: "b", before: "a", address: "https://app.example/" });

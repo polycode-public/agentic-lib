@@ -49,11 +49,11 @@ export async function makeRepository(t, { part = "deploy", s3, serve } = {}) {
   for (const name of ["aws", "gh"]) script(name, `${s3 && name === "aws" ? `[ "$1" != s3api ] || { shift; exec "${process.execPath}" "${s3}" "${base}" "$@"; }\n` : ""}exec "${process.execPath}" "${standIn}" ${name} "$@"`);
   script("npx", `case "$*" in
   *"cdk deploy"*) shift 2; exec "${process.execPath}" "${standIn}" cdk "$@" ;;
-  "playwright install"*) exit 0 ;;
+  "playwright install"*) exit "$([ -z "$NO_BROWSER" ] && echo 0 || echo 1)" ;;
 esac
 exec "${real("npx")}" "$@"`);
   // The packages of the earlier version, with no network.
-  script("npm", `[ "$1" != ci ] || exec ln -s "${modules}" node_modules\nexec "${real("npm")}" "$@"`);
+  script("npm", `if [ "$1" = ci ] && [ -n "$NO_PACKAGES" ]; then exit 1; fi\n[ "$1" != ci ] || exec ln -s "${modules}" node_modules\nexec "${real("npm")}" "$@"`);
   symlinkSync(modules, join(root, "node_modules"));
 
   const read = () => JSON.parse(readFileSync(file, "utf8"));
