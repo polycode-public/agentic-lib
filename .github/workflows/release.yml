@@ -32,6 +32,7 @@ jobs:
         run: parts/npm/files/bin/npm-release check "$GITHUB_REF_NAME"
       - run: npm ci
       - run: npm test
+      - run: npm run test:kit
       - name: Pack it, install the packed file in a clean folder and run it
         run: parts/npm/files/bin/npm-release pack --run tests/installed.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -91,6 +92,16 @@ jobs:
       - name: Move the major tag of this version
         run: |
           set -euo pipefail
-          MAJOR="v$(node -p "require('./package.json').version.split('.')[0]")"
+          VERSION=$(node -p "require('./package.json').version")
+          MAJOR="v${VERSION%%.*}"
+          # A second run of an old release, or a fix of an old minor version, never takes the tag back.
+          if [ -n "$(git ls-remote origin "refs/tags/$MAJOR")" ]; then
+            git fetch -q --depth 1 --no-tags origin "refs/tags/$MAJOR"
+            NOW=$(git show FETCH_HEAD:package.json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')
+            if [ "$(printf '%s\n' "$NOW" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]; then
+              echo "$MAJOR stays at $NOW, which is newer than $VERSION"
+              exit 0
+            fi
+          fi
           git tag -f "$MAJOR"
           git push -f origin "$MAJOR"

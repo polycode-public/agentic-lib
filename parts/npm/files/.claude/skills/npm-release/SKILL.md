@@ -26,7 +26,7 @@ npm sets a trusted publisher only on a package that exists. The placeholder is v
 1. Choose the number. A change that breaks a user is a major version, and what a user can newly do is a minor one.
 2. Run `npm version <N.N.N> --no-git-tag-version`, and merge the change to main.
 3. Wait for the checks of main. Then ask the person for a yes to the tag, with the number: the tag publishes.
-4. `git tag vN.N.N <commit on main>`, then `git push origin vN.N.N`.
+4. `git fetch origin main`, `git tag vN.N.N <commit on main>`, then `git push origin vN.N.N`.
 5. Watch the run. Its last job names the repository, the tag and the commit of the provenance.
 
 ## When it is red

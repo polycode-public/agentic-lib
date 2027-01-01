@@ -58,6 +58,11 @@ test("check stops at a tag of another version, and at a package that npm does no
   fails(await run(["check", "v1.2.3"], RUN), /bin\/npm-release setup/);
 }));
 
+test("check stops at a tag whose commit is not on the default branch", within({ onMain: false }, async ({ run }) => {
+  fails(await run(["check", "v1.2.3"], RUN), /the commit of v1\.2\.3 is not on the default branch/);
+  passes(await run(["check"], RUN));
+}));
+
 test("a registry that is down is an error, and not a version that is absent", within({}, async ({ run, repo, calls }) => {
   passes(await run(["pack", ...INSTALLED], RUN));
   writeFileSync(join(repo, "package.json"), JSON.stringify(manifest({ publishConfig: { registry: "http://127.0.0.1:1" } })));

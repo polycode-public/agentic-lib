@@ -4,7 +4,8 @@
 
 // Publishes the package of this folder on npm from GitHub Actions, and proves each step. The workflow npm-release runs it.
 //
-//   bin/npm-release check [<tag>]   package.json can be published, the tag vN.N.N names its version, and npm has the package
+//   bin/npm-release check [<tag>]   package.json can be published, the tag vN.N.N names its version and is on the
+//                                   default branch, and npm has the package
 //   bin/npm-release pack            packs it, installs the packed file in a clean folder and runs it there
 //   bin/npm-release publish <dir>   publishes the one packed file of <dir>, or says that npm has this version already
 //   bin/npm-release prove           installs the version from npm, runs it, and reads its provenance

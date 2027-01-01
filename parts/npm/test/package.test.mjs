@@ -41,9 +41,9 @@ test("the repository is read from each form that npm accepts", () => {
   assert.equal(githubOf(undefined), undefined);
 });
 
-test("an npm that cannot sign in by OIDC is refused, and 11.5.1 is not", () => {
-  for (const old of ["10.9.4", "11.4.9", "11.5.0"]) assert.match(npmFault(old), /11\.5\.1 or later/);
-  for (const right of ["11.5.1", "11.6.0", "11.21.3", "12.0.0"]) assert.equal(npmFault(right), undefined);
+test("an npm that cannot sign in by OIDC or cannot show the provenance is refused, and 11.12.0 is not", () => {
+  for (const old of ["10.9.4", "11.4.9", "11.5.1", "11.11.0"]) assert.match(npmFault(old) ?? "", /11\.12\.0 or later/);
+  for (const right of ["11.12.0", "11.12.1", "11.21.3", "12.0.0"]) assert.equal(npmFault(right), undefined);
 });
 
 const wanted = { name: "@owner/app", version: "1.2.3", repository: REPOSITORY, tag: "v1.2.3", commit: COMMIT };
@@ -73,7 +73,7 @@ test("the setup names the package, the repository and the workflow, and keeps no
   assert.ok(at("npm@12 trust github @owner/app --file npm-release.yml --repo owner/app --allow-publish") > at("npm@12 publish ./target/npm-placeholder"));
   assert.ok(at("npm@12 logout") > at("trust github"));
   assert.match(steps[at("disallow tokens")], /https:\/\/www\.npmjs\.com\/package\/@owner\/app\/access/);
-  assert.match(steps.at(-1), /push the tag v1\.2\.3/);
+  assert.match(steps.at(-1), /git fetch origin main && git tag v1\.2\.3 origin\/main && git push origin v1\.2\.3/);
   assert.equal(setupSteps({ name: "app", version: "1.2.3", repository: REPOSITORY, workflow: "x.yml", folder: "." }).some((step) => step.includes("scope")), false);
 });
 

@@ -61,6 +61,16 @@ describe("npm pack --dry-run", () => {
     expect(filePaths.some((p) => p.startsWith("components/"))).toBe(true);
   });
 
+  it("has no account number but those of the AWS documentation", () => {
+    const EXAMPLES = ["000000000000", "111122223333", "123456789012"];
+    const found = filePaths.flatMap((path) =>
+      [...readFileSync(join(ROOT, path), "utf8").matchAll(/(?<=:)\d{12}(?=:)/g)]
+        .filter(([number]) => !EXAMPLES.includes(number))
+        .map(() => path),
+    );
+    expect(found).toEqual([]);
+  });
+
   it("does not ship tests or the deleted engine", () => {
     expect(filePaths.filter((p) => p.startsWith("tests/"))).toEqual([]);
     expect(filePaths.filter((p) => p.startsWith("src/copilot/"))).toEqual([]);

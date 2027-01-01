@@ -10,8 +10,9 @@ const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
 
 export const REGISTRY = "https://registry.npmjs.org";
 
-// The first version of npm that signs in to the registry by OIDC.
-const NPM_FOR_OIDC = [11, 5, 1];
+// npm signs in to the registry by OIDC from 11.5.1, and `npm audit signatures --include-attestations` is there from 11.12.0.
+// An npm between the two publishes, and then no try finds the provenance.
+const NPM_NEEDED = [11, 12, 0];
 
 // "owner/name" on GitHub, from each form that npm accepts for `repository`, and undefined for another host.
 export function githubOf(repository) {
@@ -47,6 +48,6 @@ export function faultsOf({ manifest, lockVersion }, { tag, repository } = {}) {
 
 export function npmFault(version) {
   const parts = version.split(".").map((part) => Number.parseInt(part, 10));
-  const at = parts.findIndex((part, index) => part !== NPM_FOR_OIDC[index]);
-  return at === -1 || parts[at] > NPM_FOR_OIDC[at] ? undefined : `npm is ${version}, and a release with no token needs ${NPM_FOR_OIDC.join(".")} or later`;
+  const at = parts.findIndex((part, index) => part !== NPM_NEEDED[index]);
+  return at === -1 || parts[at] > NPM_NEEDED[at] ? undefined : `npm is ${version}, and a release with no token and with a proof of its provenance needs ${NPM_NEEDED.join(".")} or later`;
 }

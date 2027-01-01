@@ -57,12 +57,23 @@ function runInstalled(folder, name, script) {
   if (status !== 0) throw new Error(`${script} ends with ${status} on the installed package`);
 }
 
+// Whether the commit that is checked out is on the default branch of origin. The checkout of a workflow has one commit, and
+// the fetch brings what the branch has after it.
+function isOnDefaultBranch() {
+  const git = (...args) => spawnSync("git", args, { cwd: HERE, encoding: "utf8" });
+  const fetched = git("fetch", "--quiet", "--no-tags", "origin", "HEAD");
+  const { status, stderr } = fetched.status === 0 ? git("merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD") : fetched;
+  if (fetched.status !== 0 || status > 1) throw new Error(`the default branch of origin was not read: ${stderr?.trim()}`);
+  return status === 0;
+}
+
 async function check({ manifest, lockVersion }, [tag]) {
   const { name, version } = manifest;
   const faults = faultsOf({ manifest, lockVersion }, { tag, repository: process.env.GITHUB_REPOSITORY });
   const old = npmFault(npm(["--version"], { read: true }).out.trim());
   if (old) faults.push(old);
   if (faults.length > 0) throw new Fault(faults.join("\n"));
+  if (tag !== undefined && !isOnDefaultBranch()) throw new Fault(`the commit of ${tag} is not on the default branch, so nobody reviewed it there. Delete the tag, and make it on a commit of that branch`);
   const state = await versionState(registryOf(manifest), name, version);
   if (state === "unknown") throw new Fault(`npm has no package ${name}, and a trusted publisher needs one that exists. A person runs bin/npm-release setup one time`);
   output({ name, version, state });

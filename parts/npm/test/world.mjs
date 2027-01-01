@@ -4,9 +4,9 @@
 // A repository with a small package, a registry of npm on this machine, and a program `npm` in front of the real one. The
 // real npm packs and installs. Publishing and reading provenance need the live npm, so the stand-in does both.
 
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -58,7 +58,7 @@ if (args[0] === "audit") {
 process.exit(spawnSync(npm, args, { stdio: "inherit" }).status);
 `;
 
-export async function world({ pkg = manifest(), source = SOURCE, published = [], audits = [audit()], hidden = 0 } = {}) {
+export async function world({ pkg = manifest(), source = SOURCE, published = [], audits = [audit()], hidden = 0, onMain = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), "npm-part-"));
   const repo = join(root, "repo");
   const versions = new Map();
@@ -96,6 +96,18 @@ export async function world({ pkg = manifest(), source = SOURCE, published = [],
   };
   write("repo/package.json", JSON.stringify({ ...pkg, publishConfig: { registry, ...pkg.publishConfig } }));
   for (const [file, text] of Object.entries(source)) write(`repo/${file}`, text);
+  // The checkout of a workflow: one commit, which is on main with a later one after it, or beside main.
+  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: root, stdio: "pipe" });
+  const upstream = join(root, "source");
+  git("init", "-q", "-b", "main", upstream);
+  git("-C", upstream, "commit", "-q", "--allow-empty", "-m", "first");
+  if (!onMain) git("-C", upstream, "switch", "-q", "-c", "other");
+  git("-C", upstream, "commit", "-q", "--allow-empty", "-m", "the release");
+  git("-C", upstream, "tag", "release");
+  git("-C", upstream, "switch", "-q", "main");
+  git("-C", upstream, "commit", "-q", "--allow-empty", "-m", "later");
+  git("clone", "-q", "--depth", "1", "--branch", "release", `file://${upstream}`, join(root, "checkout"));
+  renameSync(join(root, "checkout/.git"), join(repo, ".git"));
   write("bin/package.json", '{ "type": "module" }');
   write("bin/npm", SHIM, 0o755);
   const npm = join(dirname(process.execPath), "npm");

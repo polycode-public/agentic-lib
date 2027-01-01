@@ -25,6 +25,6 @@ export function setupSteps({ name, version, repository, workflow, folder }) {
     `Trust the workflow: ${NPM} trust github ${name} --file ${workflow} --repo ${repository} --allow-publish`,
     `Sign out, which ends the token of the sign-in: ${NPM} logout`,
     `At https://www.npmjs.com/package/${name}/access, under Publishing access, choose "Require two-factor authentication and disallow tokens". On the same page, Trusted publishing shows: organization ${owner}, repository ${repo}, workflow ${workflow}, no environment, npm publish allowed.`,
-    `Within 2 days of the trust, push the tag v${version} on main. npm drops a trust that no release used in 2 days: then delete it on the page of the last step, and do the sign-in, the trust and the sign-out again.`,
+    `Within 2 days of the trust, push the tag on main as it is on GitHub: git fetch origin main && git tag v${version} origin/main && git push origin v${version}. npm drops a trust that no release used in 2 days: then delete it on the page of the last step, and do the sign-in, the trust and the sign-out again.`,
   ];
 }

@@ -58,7 +58,7 @@ Bedrock lane (the default), set as repo/org **variables** + OIDC secret:
 CLAUDE_CODE_USE_BEDROCK = 1
 AWS_REGION              = eu-west-2
 ANTHROPIC_MODEL         = eu.anthropic.claude-haiku-4-5-20251001-v1:0
-AWS_OIDC_ROLE           = arn:aws:iam::285034436101:role/intention-fleet-bedrock-role   (secret)
+AWS_OIDC_ROLE           = arn:aws:iam::111122223333:role/<the role for GitHub OIDC>   (secret)
 ```
 
 Anthropic lane (the fallback / non-Bedrock path), set as a secret:

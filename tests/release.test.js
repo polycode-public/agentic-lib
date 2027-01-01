@@ -3,10 +3,12 @@
 
 // release.yml is the first user of the part npm: its jobs are those of the part's workflow, and the move of the major tag.
 
-import { readFileSync } from "fs";
+import { execFileSync, spawnSync } from "child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import yaml from "js-yaml";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
+import { newFolder, removeFolders } from "./kit-world.js";
 
 const ROOT = join(import.meta.dirname, "..");
 const load = (path) => yaml.load(readFileSync(join(ROOT, path), "utf8"));
@@ -22,15 +24,61 @@ const plain = (job) =>
       .replaceAll('"node-version":24', '"node-version-file":".nvmrc"'),
   );
 
+afterAll(removeFolders);
+
 describe("release.yml", () => {
+  it("moves the major tag to a newer version, and never back to an older one", () => {
+    const folder = newFolder();
+    const git = (...args) => execFileSync("git", args, { cwd: folder, encoding: "utf8", stdio: "pipe" }).trim();
+    const own = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
+    git("init", "-q", "--bare", "origin");
+    git("init", "-q", "-b", "main", "work");
+    git("-C", "work", "remote", "add", "origin", join(folder, "origin"));
+    const commits = {};
+    for (const version of ["9.1.0", "9.2.0", "9.10.0"]) {
+      writeFileSync(join(folder, "work/package.json"), JSON.stringify({ version }));
+      git("-C", "work", "add", "package.json");
+      git("-C", "work", ...own, "commit", "-q", "-m", version);
+      git("-C", "work", "tag", `v${version}`);
+      commits[version] = git("-C", "work", "rev-parse", "HEAD");
+    }
+    git("-C", "work", "push", "-q", "origin", "main", "--tags");
+    const script = release.jobs["major-tag"].steps.at(-1).run;
+    let run = 0;
+    const moved = (version) => {
+      run += 1;
+      const checkout = `checkout-${run}`;
+      mkdirSync(join(folder, checkout));
+      git("clone", "-q", "--depth", "1", "--branch", `v${version}`, `file://${join(folder, "origin")}`, checkout);
+      const { status, stderr } = spawnSync("bash", ["-c", script], { cwd: join(folder, checkout), encoding: "utf8" });
+      expect({ status, stderr: status === 0 ? "" : stderr }).toEqual({ status: 0, stderr: "" });
+      return git("-C", "origin", "rev-parse", "v9");
+    };
+    for (const [version, at] of [
+      ["9.1.0", "9.1.0"],
+      ["9.2.0", "9.2.0"],
+      ["9.1.0", "9.2.0"],
+      ["9.10.0", "9.10.0"],
+      ["9.2.0", "9.10.0"],
+      ["9.10.0", "9.10.0"],
+    ])
+      expect(moved(version)).toBe(commits[at]);
+  });
+
   it.each(["publish", "prove"])("has the job %s of the part npm", (name) => {
     expect(plain(release.jobs[name])).toEqual(plain(part.jobs[name]));
   });
 
-  it("has the job test of the part npm, which also builds", () => {
+  it("has the job test of the part npm, which also builds, and the tests of the kit", () => {
     const { steps, ...rest } = plain(part.jobs.test);
     const own = steps.filter(({ run }) => run !== "npm run build --if-present");
-    expect(plain(release.jobs.test)).toEqual({ ...rest, steps: own });
+    const at = own.findIndex(({ run }) => run === "npm test") + 1;
+    expect(plain(release.jobs.test)).toEqual({ ...rest, steps: own.toSpliced(at, 0, { run: "npm run test:kit" }) });
+  });
+
+  it("runs each test of test.yml before the publication", () => {
+    const commands = ({ steps }) => steps.map(({ run = "" }) => run).filter((run) => /^npm (test|run test)/.test(run));
+    expect(commands(release.jobs.test)).toEqual(commands(load(".github/workflows/test.yml").jobs.test));
   });
 
   it("moves the major tag after the proof, and only that job writes to the repository", () => {
