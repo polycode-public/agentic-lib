@@ -21,10 +21,10 @@ Package `@polycode-public/agentic-lib`, not on npm yet. Licence `(AGPL-3.0-only 
 ## Session start and after a compaction
 
 1. Read your inbox (`~/.claude/inboxes/<handle>.md`) and `.claude/messages.md`.
-2. Read `INTENTION_ROADMAP.md`, then `PLAN_ENGINE.md` for work on the engine.
+2. Read the plan of the task. The plans and the board are in the supervisor repository (`../repositoryminus1`): `PLAN_AGENTIC_*.md`.
 3. Run `TaskList`.
 
-A new requirement of the user goes in a `PLAN_<DESCRIPTION>.md` at the root, with the user's own words first. A step that fails stops the work.
+This repository holds no plan. A new requirement of the user goes in a plan of the supervisor repository, with the user's own words first. A step that fails stops the work.
 
 ## Tests
 

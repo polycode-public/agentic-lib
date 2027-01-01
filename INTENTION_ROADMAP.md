@@ -1,5 +1,7 @@
 # INTENTION_ROADMAP.md — the intentïon estate's cross-repo tracker
 
+> **A record of June 2026.** The open work is in the supervisor repository. The plans that this file links to are in git at `72487cd`.
+
 > **The one forward roadmap spanning all three estate repos** (`agentic-lib`,
 > `repository0`, `xn-intenton-z2a.com`). An *index*: each item is a line with an
 > owner repo, a status, and a pointer to where the detail lives. The roadmap holds
