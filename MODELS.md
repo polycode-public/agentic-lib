@@ -10,13 +10,13 @@ Max-plan / subscription billing on either lane in CI.
 
 ## Lane selection (which env vars are set)
 
-| | Anthropic lane | Bedrock lane |
-|---|---|---|
-| Switch | `ANTHROPIC_API_KEY` present | `CLAUDE_CODE_USE_BEDROCK=1` |
-| Auth | the API key | GitHub OIDC → AWS role (`aws-actions/configure-aws-credentials`) |
-| Region | n/a | `AWS_REGION=eu-west-2` |
-| Model var | `--model <id>` (or `ANTHROPIC_MODEL`) | `ANTHROPIC_MODEL=<inference-profile-id>` |
-| Billing | per-token on the key | per-token, your AWS account, own daily caps |
+|           | Anthropic lane                        | Bedrock lane                                                     |
+| --------- | ------------------------------------- | ---------------------------------------------------------------- |
+| Switch    | `ANTHROPIC_API_KEY` present           | `CLAUDE_CODE_USE_BEDROCK=1`                                      |
+| Auth      | the API key                           | GitHub OIDC → AWS role (`aws-actions/configure-aws-credentials`) |
+| Region    | n/a                                   | `AWS_REGION=eu-west-2`                                           |
+| Model var | `--model <id>` (or `ANTHROPIC_MODEL`) | `ANTHROPIC_MODEL=<inference-profile-id>`                         |
+| Billing   | per-token on the key                  | per-token, your AWS account, own daily caps                      |
 
 The other providers exist behind the same pattern but are not used here:
 `CLAUDE_CODE_USE_VERTEX=1` (Google Vertex AI) and `CLAUDE_CODE_USE_FOUNDRY=1`
@@ -29,12 +29,12 @@ the Anthropic lane; the Bedrock lane needs a full **inference-profile id** in
 `ANTHROPIC_MODEL`. Pick by capability/cost — the **fleet default is Haiku 4.5** on
 Bedrock (~$0.10 a simple delivery, ~$0.20–0.24 a substantial one at the 20-turn cap).
 
-| Tier | Anthropic lane (`ANTHROPIC_MODEL` / `--model`) | Bedrock model id | Bedrock **eu-west-2** inference profile |
-|---|---|---|---|
-| Most capable | `claude-fable-5` | `anthropic.claude-fable-5` | `eu.anthropic.claude-fable-5-*` |
-| Opus | `claude-opus-4-8` | `anthropic.claude-opus-4-8` | `eu.anthropic.claude-opus-4-8-*` |
-| Sonnet | `claude-sonnet-4-6` | `anthropic.claude-sonnet-4-6` | `eu.anthropic.claude-sonnet-4-6-*` |
-| Haiku (fleet default — cheap/fast) | `claude-haiku-4-5` | `anthropic.claude-haiku-4-5` | `eu.anthropic.claude-haiku-4-5-20251001-v1:0` |
+| Tier                               | Anthropic lane (`ANTHROPIC_MODEL` / `--model`) | Bedrock model id              | Bedrock **eu-west-2** inference profile       |
+| ---------------------------------- | ---------------------------------------------- | ----------------------------- | --------------------------------------------- |
+| Most capable                       | `claude-fable-5`                               | `anthropic.claude-fable-5`    | `eu.anthropic.claude-fable-5-*`               |
+| Opus                               | `claude-opus-4-8`                              | `anthropic.claude-opus-4-8`   | `eu.anthropic.claude-opus-4-8-*`              |
+| Sonnet                             | `claude-sonnet-4-6`                            | `anthropic.claude-sonnet-4-6` | `eu.anthropic.claude-sonnet-4-6-*`            |
+| Haiku (fleet default — cheap/fast) | `claude-haiku-4-5`                             | `anthropic.claude-haiku-4-5`  | `eu.anthropic.claude-haiku-4-5-20251001-v1:0` |
 
 Notes:
 

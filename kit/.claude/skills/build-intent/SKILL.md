@@ -43,7 +43,7 @@ Commit it to `main` (`git push origin main # this repository`). Do not ask wheth
 
 ## 2. The parts, the tasks and the machine
 
-A part is a capability that the kit can add, such as tests in a browser. Read `.agentic-lib/PARTS.md` whole, then `.agentic-lib/INDEX.md` for what is here already (`npx -y @polycode-public/agentic-lib@{{kit_version}} index` writes it). Then choose:
+A part is a capability that the kit can add, such as tests in a browser. Read `.agentic-lib/PARTS.md` whole, then `.agentic-lib/INDEX.md` for what is here already (`npx -y --min-release-age=0 @polycode-public/agentic-lib@{{kit_version}} index` writes it). Then choose:
 
 - **A part suits** when one of its signs ("Suits an intent with") is in the person's words, or in something that the intent cannot exist without. A form means that data arrives: something must receive it, keep it and guard it. Name that sign as the reason. No sign means no part. When two parts have the same sign, take the one that works by itself and offer the other. The factory itself works by pull requests, so a part for them always suits.
 - **Six parts change how the work is done,** and not what is built: `engine`, `cloud-workers`, `relay`, `tick`, `board-page`, `estate`. Show them as on offer. Recommend one only when the person's words ask for it. `engine` also builds from `INTENT.md` by itself, so with this skill two builders would do one job.
@@ -84,7 +84,7 @@ Write the answers in the plan, in the person's words.
 
 ```bash
 bin/worktree-add supervisor factory
-npx -y @polycode-public/agentic-lib@{{kit_version}} add <part> <part> --target <worktree>
+npx -y --min-release-age=0 @polycode-public/agentic-lib@{{kit_version}} add <part> <part> --target <worktree>
 ```
 
 `add` lays the parts that a part requires before it. In that worktree:
@@ -131,7 +131,7 @@ Its first task is the smallest use of the intent from one end to the other, with
 When the first page, journey or stack of the intent works, take the examples of the parts away, in the same task or the next:
 
 ```bash
-npx -y @polycode-public/agentic-lib@{{kit_version}} remove-examples --target <worktree>
+npx -y --min-release-age=0 @polycode-public/agentic-lib@{{kit_version}} remove-examples --target <worktree>
 ```
 
 It names each example that you changed, and leaves it. A stack that is deployed stays in the account: the skill `aws-stack` says how to remove it.

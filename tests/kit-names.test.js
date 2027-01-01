@@ -154,24 +154,51 @@ describe("the names of the estate that the kit comes from", () => {
   });
 });
 
-// package.json has the version. A file of the kit has {{kit_version}}, and src/ has COMMAND.
-describe("the version of the package", () => {
-  const VERSION_BY_HAND = /agentic-lib(?:@|#v)\d+\.\d+\.\d+|github:polycode-public\/agentic-lib/;
-  const UNPINNED = /npx (?:-y )?@polycode-public\/agentic-lib(?!@(?:\{\{kit_version\}\}|\$\{VERSION\}))/;
-  const linesWith = (text) =>
-    text.split("\n").flatMap((line, index) => (VERSION_BY_HAND.test(line) || UNPINNED.test(line) ? [index + 1] : []));
+// package.json has the version. A file of the kit has {{kit_version}}, src/ has COMMAND, and README.md has the version itself.
+// src/README.md says why the command has --min-release-age=0.
+describe("the command that names the package", () => {
+  const BY_HAND = /agentic-lib(?:@|#v)\d+\.\d+\.\d+/;
+  const NAMED = /npx (?:-\S+ )*(?:github:|@)polycode-public\/agentic-lib[^\s`"]*/g;
+  const FORM = "npx -y --min-release-age=0 @polycode-public/agentic-lib@";
+  // The engine follows a major version.
+  const ENGINE = { "parts/engine/files/package.json": "npx -y github:polycode-public/agentic-lib#v9" };
+  const wrongIn = (text, right) =>
+    text.split("\n").flatMap((line, index) => {
+      const commands = [...line.matchAll(NAMED)].map(([command]) => command);
+      const isWrong =
+        commands.some((command) => !right.includes(command)) || (!right.includes(COMMAND) && BY_HAND.test(line));
+      return isWrong ? [index + 1] : [];
+    });
+  const KIT = [`${FORM}{{kit_version}}`];
 
-  it.each(["kit", "src"])("is written by hand in no command of %s/", (folder) => {
-    const found = Object.keys(tree(join(ROOT, folder))).flatMap((path) =>
-      linesWith(readFileSync(join(ROOT, folder, path), "utf8")).map((line) => `${folder}/${path}:${line}`),
-    );
+  it.each([
+    ["kit", KIT],
+    ["parts", KIT],
+    ["src", [...KIT, `${FORM}\${VERSION}`, `${FORM}<version>`]],
+  ])("has the one form in each file of %s/", (folder, right) => {
+    const found = Object.keys(tree(join(ROOT, folder))).flatMap((path) => {
+      const file = `${folder}/${path}`;
+      return wrongIn(readFileSync(join(ROOT, file), "utf8"), ENGINE[file] ?? right).map((line) => `${file}:${line}`);
+    });
     expect(found).toEqual([]);
   });
 
-  it("is found when a command has it by hand, comes from git, or has none", () => {
+  it("has the one form and the version of today in README.md", () => {
+    expect(COMMAND.startsWith(FORM)).toBe(true);
+    expect(wrongIn(readFileSync(join(ROOT, "README.md"), "utf8"), [COMMAND])).toEqual([]);
+  });
+
+  it("is found when it has no flag, a version by hand or none, or comes from git", () => {
     const name = "polycode-public/agentic-lib";
-    expect(linesWith(`npx -y @${name}@{{kit_version}} check`)).toEqual([]);
-    for (const wrong of [`npx -y @${name}@9.0.0 check`, `npx -y github:${name}#v9 check`, `npx -y @${name} check`])
-      expect(linesWith(wrong)).toEqual([1]);
+    expect(wrongIn(`run \`${KIT[0]} index\` or \`${KIT[0]}\``, KIT)).toEqual([]);
+    for (const wrong of [
+      `npx -y @${name}@{{kit_version}} check`,
+      `npx --min-release-age=0 -y @${name}@{{kit_version}} check`,
+      `npx -y --min-release-age=0 @${name}@9.0.0 check`,
+      `npx -y --min-release-age=0 @${name} check`,
+      `npx -y github:${name}#v9 check`,
+      `${KIT[0]} check && npx @${name} check`,
+    ])
+      expect({ wrong, lines: wrongIn(wrong, KIT) }).toEqual({ wrong, lines: [1] });
   });
 });

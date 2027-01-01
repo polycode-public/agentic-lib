@@ -13,7 +13,7 @@ Use or extend what you find. Add a new mechanism only when nothing fits.
 
 ## Read first
 
-1. `.agentic-lib/INDEX.md`: what this repository has. When it is missing or older than your change, run `npx -y @polycode-public/agentic-lib@{{kit_version}} index`.
+1. `.agentic-lib/INDEX.md`: what this repository has. When it is missing or older than your change, run `npx -y --min-release-age=0 @polycode-public/agentic-lib@{{kit_version}} index`.
 2. `.agentic-lib/PARTS.md`: the parts of the kit, those added here and those on offer. A part on offer can do the job before you build it.
 
 ## Find

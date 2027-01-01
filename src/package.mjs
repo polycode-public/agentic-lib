@@ -10,4 +10,4 @@ import { fileURLToPath } from "node:url";
 
 export const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 export const VERSION = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version;
-export const COMMAND = `npx -y @polycode-public/agentic-lib@${VERSION}`;
+export const COMMAND = `npx -y --min-release-age=0 @polycode-public/agentic-lib@${VERSION}`;

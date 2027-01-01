@@ -66,6 +66,10 @@ The package leaves out `parts/<name>/test/`. `npm test` fails when another file 
 
 `{{kit_version}}` is no fact of the repository: it is the version of the package that runs, from `package.json`. Each command of the kit that names the package has it, so that a release changes the version in one place. `tests/kit-names.test.js` fails on a version that is written by hand.
 
+**Each `npx` command that names the package has one form:** `npx -y --min-release-age=0 @polycode-public/agentic-lib@<version>`. The `.npmrc` of the kit makes npm refuse a version until it has been public for 14 days, so that no install takes a new version unseen. This command names its version, which the repository chose, so it does not wait. `min-release-age-exclude` in `.npmrc` does not do this, because `npx` of npm 11.21 and 12.2 does not read it. An npm that does not know the flag ignores it.
+
+The flag also lets in a new version of each dependency of the package. So `package.json` names each runtime dependency at one exact version, and `npm test` fails on a range.
+
 A missing fact stops the command, with the name of the fact and of each file that has it.
 
 A repository with no `repositories.toml` gets `kit/repositories.toml`, and the facts come from it. That template can use two values: `{{folder}}` is the name of the folder, and `{{github}}` is read from the remote `origin`. With no remote it is `local/<folder>`, and `init` says so.

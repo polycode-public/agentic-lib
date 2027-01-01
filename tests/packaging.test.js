@@ -35,6 +35,12 @@ describe("package.json", () => {
     expect(Object.keys(pkg.dependencies)).toEqual(["smol-toml"]);
   });
 
+  // The command that the kit names has --min-release-age=0, so a range would let in a version of today.
+  it("names each runtime dependency at one exact version", () => {
+    for (const [name, version] of Object.entries(pkg.dependencies))
+      expect({ name, version }).toEqual({ name, version: expect.stringMatching(/^\d+\.\d+\.\d+$/) });
+  });
+
   it("ships the transform workflow + content via files[]", () => {
     expect(pkg.files).toContain(".github/workflows/transform.yml");
     for (const folder of ["src/", "kit/", "parts/"]) expect(pkg.files).toContain(folder);

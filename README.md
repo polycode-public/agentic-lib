@@ -19,16 +19,14 @@ You need Node.js 24 or later, git and Claude Code. The board and the pull reques
 2. Lay the kit.
 
    ```sh
-   npx -y @polycode-public/agentic-lib@9.1.0 init
+   npx -y --min-release-age=0 @polycode-public/agentic-lib@9.1.0 init
    ```
 
 3. Read `repositories.toml`. Set `github` and `visibility`, then run `update`.
 
    ```sh
-   npx -y @polycode-public/agentic-lib@9.1.0 update
+   npx -y --min-release-age=0 @polycode-public/agentic-lib@9.1.0 update
    ```
-
-   The `.npmrc` of the kit makes npm wait until a version has been public for 14 days. While `9.1.0` is newer than that, npm answers `ETARGET` here. Then put `--min-release-age=0` after `npx -y`.
 
 4. Commit.
 
@@ -48,7 +46,7 @@ A repository that has files of its own keeps them. When a file of the kit would 
 
 ## The commands
 
-Each is `npx -y @polycode-public/agentic-lib@9.1.0 <command>`.
+Each is `npx -y --min-release-age=0 @polycode-public/agentic-lib@9.1.0 <command>`.
 
 | Command           | What it does                                                                                                     |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------- |

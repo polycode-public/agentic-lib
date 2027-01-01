@@ -2,7 +2,7 @@
 #
 # Each table holds string values, one on a line, and a comment is a line of its own. [supervisor] is this repository, and
 # its values fill the files of the kit. After a change to one, run
-# `npx -y @polycode-public/agentic-lib@{{kit_version}} update`. A repository that stands alone has this table only.
+# `npx -y --min-release-age=0 @polycode-public/agentic-lib@{{kit_version}} update`. A repository that stands alone has this table only.
 
 [supervisor]
 # The name of this folder. `github` is the owner and the name on GitHub.
