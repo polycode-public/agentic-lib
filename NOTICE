@@ -210,6 +210,10 @@ have new words on the same subject. A program in `bin/` keeps its code in `lib/p
 | `parts/relay/files/infra/functions/collab-relay/relay.mjs` | `app/functions/collab/collabRelay.js` | `157348e` |
 | `parts/relay/files/test/kit/collab-relay-dynamodb.test.mjs` | `app/system-tests/collabRelay.system.test.js` | `157348e` |
 | `parts/relay/files/test/kit/collab-relay.test.mjs` | `app/unit-tests/functions/collabRelay.test.js` | `157348e` |
+| `parts/youtube/files/lib/youtube/api.mjs` | `scripts/youtube-upload.js` | `abe675f` |
+| `parts/youtube/files/lib/youtube/plan.mjs` | `scripts/youtube-upload.js` | `abe675f` |
+| `parts/youtube/files/lib/youtube/quota.mjs` | `scripts/lib/video/youtubeBudget.mjs` | `ec64db7` |
+| `parts/youtube/files/lib/youtube/sign-in.mjs` | `scripts/youtube-upload.js` | `abe675f` |
 
 ### Ideas and text taken after the comparison
 

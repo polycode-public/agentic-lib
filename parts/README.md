@@ -206,3 +206,17 @@ One tick at a time takes a lock, does the commands of the board page and moves t
 - **Cost:** None for a month on its own. A tick in the cloud counts in the usage of the Claude plan.
 - **Steps of a person:** put the GitHub logins that may send commands in .agentic-lib/allowed.json; say one yes in /cloud-supervisor, which makes the two scheduled tasks on claude.ai and switches them on and off; give the Claude GitHub App access to the product, when it has none; press Commit in GitHub's form to start each set.
 - **Proof:** `bin/tick lock` and then `bin/tick unlock` each end with 0, and the branch `tick` is on GitHub.
+
+## youtube
+
+The films on YouTube as files: titles, chapters, captions, playlists and thumbnails, with a plan and an apply. An upload is unlisted until a person publishes it.
+
+- **Suits an intent with:** a film that people must find on YouTube; a site that shows films; films that change with the product.
+- **Adds the parts:** `film`, `secrets`.
+- **Skills:** `/youtube`.
+- **Accounts:** a Google account with a channel on YouTube; a project in Google Cloud, which is free; the AWS account of the secret, or another place that two commands read and write.
+- **Secrets:** `YOUTUBE_CREDENTIALS`: the OAuth client and the refresh token, in the place that youtube/channel.json names.
+- **Tools:** the AWS CLI 2, for the place of the secret; gh, for the issue of the weekly check.
+- **Cost:** None for the API. The secret in AWS Secrets Manager is about 0.40 USD a month.
+- **Steps of a person:** choose the channel, make the OAuth client and give the consent, one time; watch each film, and make it public with bin/youtube publish.
+- **Proof:** `bin/youtube apply` uploads one film, unlisted, and a second run says that the channel is as the files say.
