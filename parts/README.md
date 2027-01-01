@@ -87,6 +87,18 @@ Keep the checkouts of several repositories current, and make a skill that says h
 - **Steps of a person:** write the table of each repository in repositories.toml, and one sentence on what it is.
 - **Proof:** `/repo-sync` gives a line for each table of repositories.toml.
 
+## film
+
+A film of a journey of the behaviour tests, with a pointer, headlines, captions, chapters, a transcript and stills, from one command.
+
+- **Suits an intent with:** a page that a person must learn to use; a product that a film explains or sells; a site whose films must stay true after each deploy.
+- **Adds the parts:** `behaviour`.
+- **Skills:** `/film`.
+- **Tools:** ffmpeg with libx264, and its ffprobe: brew install ffmpeg, or sudo apt-get install ffmpeg; the Chromium of Playwright, which the part behaviour also needs.
+- **Cost:** None for a month in a public repository. A private repository uses its GitHub Actions minutes, about three for each film. A voice has the price of its service.
+- **Steps of a person:** look at the stills and the film before you publish it.
+- **Proof:** `bin/film make contact` writes a film of the example page, and `bin/film check` finds no fault in it.
+
 ## github-settings
 
 The settings of the GitHub repository in one file, with a plan and an apply, and a keepalive for the schedules.

@@ -283,6 +283,28 @@ describe("remove-examples", () => {
     expect(tree(repo)).toEqual(before);
   });
 
+  // films/contact.js imports the steps of the part behaviour, so neither example can go without the other.
+  it("takes the example film with the steps that it uses, and no file left imports one that went", () => {
+    const here = newFolder();
+    for (const args of [["init"], ["add", "film"]]) run(ROOT, ...args, "--target", here);
+    const steps = "behaviour/steps/contact.js";
+    expect(read(here, "films/contact.js")).toContain(`from "../${steps}"`);
+    const { lines } = run(ROOT, "remove-examples", "--target", here);
+    expect(lines).toEqual(expect.arrayContaining(["delete films/contact.js", `delete ${steps}`]));
+    expect(lines.at(-1)).toBe("Examples: 5 removed, 0 left.");
+    const left = Object.keys(tree(here)).filter(
+      (path) => /^(films|behaviour|site)\//.test(path) && /\.m?js$/.test(path),
+    );
+    expect(left).toContain("films/settings.js");
+    const lost = left.flatMap((path) =>
+      [...read(here, path).matchAll(/from "(\.[^"]+)"/g)]
+        .map(([, to]) => join(path, "..", to))
+        .filter((to) => !existsSync(join(here, to))),
+    );
+    expect(lost).toEqual([]);
+    expect(run(ROOT, "check", "--target", here).out).toContain("hold");
+  });
+
   it("leaves the parts aws and behaviour whole: check and the test of the stacks pass in a clone", () => {
     const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args]);
     const here = newFolder();

@@ -192,6 +192,17 @@ have new words on the same subject. A program in `bin/` keeps its code in `lib/p
 | `parts/aws/files/.github/workflows/cloud-credentials.yml` | `.github/workflows/cloud-credentials.yml` | `2894b74` |
 | `parts/cloud-workers/files/worker/WORKER.md` | `.claude/skills/collaborate/SKILL.md` | `97ad79c` |
 | `parts/cloud-workers/files/worker/environment-setup.sh` | `.claude/skills/new-cloud-session/environment-setup.sh` | `157348e` |
+| `parts/film/files/lib/film/capture.mjs` | `scripts/lib/video/capture.js` | `e8a718b` |
+| `parts/film/files/lib/film/captions.mjs` | `scripts/lib/video/captions.js` | `157348e` |
+| `parts/film/files/lib/film/chapters.mjs` | `scripts/lib/video/chapters.js` | `157348e` |
+| `parts/film/files/lib/film/checks.mjs` | `scripts/lib/video/checks.js` | `157348e` |
+| `parts/film/files/lib/film/encode.mjs` | `scripts/lib/video/encode.js` | `157348e` |
+| `parts/film/files/lib/film/overlay-page.js` | `scripts/lib/video/overlay-runtime.js` | `f228484` |
+| `parts/film/files/lib/film/overlay.mjs` | `scripts/lib/video/overlay.js` | `1ce1a5e` |
+| `parts/film/files/lib/film/pace.mjs` | `scripts/lib/video/pacing.js` | `1ce1a5e` |
+| `parts/film/files/lib/film/place.mjs` | `scripts/lib/video/headlinePlacement.js` | `2526fc0` |
+| `parts/film/files/lib/film/secrets.mjs` | `scripts/lib/video/secrets.js` | `157348e` |
+| `parts/film/files/lib/film/voice.mjs` | `scripts/lib/video/narration.js` | `157348e` |
 | `parts/npm/files/.claude/skills/npm-release/options.md` | `.github/workflows/publish-mcp-registry.yml` | `3023a63` |
 | `parts/relay/files/infra/functions/collab-relay/handler.mjs` | `app/functions/collab/collabRelay.js` | `157348e` |
 | `parts/relay/files/infra/functions/collab-relay/relay.mjs` | `app/functions/collab/collabRelay.js` | `157348e` |
