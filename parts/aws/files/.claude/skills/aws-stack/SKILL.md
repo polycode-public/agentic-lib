@@ -85,6 +85,8 @@ aws cloudformation describe-stack-events --profile <aws_profile> --region <aws_r
 
 ## Remove one stack
 
+For the example `hello`, step 1 is `agentic-lib remove-examples`, which also takes the examples of the other parts. Have a stack of your own first: `cdk deploy` stops in an app that has none.
+
 1. Delete `<name>.mjs` in `infra/stacks/` and its functions, and push. The CDK does not delete a stack whose file is gone.
 2. Say what data goes with it. After the yes:
 

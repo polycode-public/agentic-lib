@@ -6,5 +6,7 @@ CLAUDE.local.md
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
 .claude/worktrees/
+# `agentic-lib index` writes it in each checkout, so that no merge has to join two of them.
+/.agentic-lib/INDEX.md
 # The handover file of a public repository, session reports and security findings.
 /private/

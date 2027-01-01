@@ -36,6 +36,8 @@ markup, a stack trace, `undefined`, `NaN`, `[object Object]`, a placeholder, tex
 a page that scrolls sideways on a phone. When a text is correct, give it in `allow`, or mark its element with
 `data-reader-view="ignore"`. Never switch the check off to make a test pass.
 
+`contact` and the page in `site/` are examples. `agentic-lib remove-examples` takes them away. Do it when you have a journey and a server of your own, and then name your server in `command` of `behaviour/settings.js`.
+
 A journey against a live address changes live data. Use a test user, and data that does no harm.
 
 ## Passwords

@@ -20,6 +20,11 @@ once = [
   "infra/functions/hello/index.mjs",
 ]
 
+examples = [
+  "infra/stacks/hello.mjs",
+  "infra/functions/hello/index.mjs",
+]
+
 [needs]
 accounts = ["an AWS account, and a person who is an administrator of it"]
 tools = ["the AWS CLI 2, 2.32.0 or later for a sign-in with no IAM Identity Center", "gh, with write access to the repository", "jq", "the npm packages of the CDK: npm install --save-dev aws-cdk@2 aws-cdk-lib@2 constructs@10"]
@@ -28,3 +33,7 @@ person = ["sign in to AWS", "say yes to each write that sets up the account", "c
 
 [rename]
 "gitignore" = ".gitignore"
+
+# git holds no empty folder, and the CDK app reads this one. So it stays when the example goes.
+[from]
+"infra/stacks/README.md" = "parts/aws/stacks.md"

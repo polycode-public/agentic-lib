@@ -3,10 +3,12 @@
 
 // The program bin/intent, which describes its use.
 
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { readIntent } from "../intent/intent.mjs";
 import { countWorkers, readMachine } from "../intent/machine.mjs";
-import { COST, MINUTES, proposeSize, timeText } from "../intent/size.mjs";
+import { COST, measuredMinutes, proposeSize, timeText } from "../intent/size.mjs";
+import { rowsOf } from "../measure/rows.mjs";
 import { HERE, readRepositories } from "../repositories.mjs";
 
 const fail = (message) => {
@@ -67,7 +69,8 @@ function printSize() {
     ...given,
     workers,
     billed,
-    minutes: { task: given["task-minutes"] ?? MINUTES.task, gate: given["gate-minutes"] ?? MINUTES.gate, end: given["end-minutes"] ?? MINUTES.end },
+    measured: measuredMinutes(rowsOf(join(HERE, "measures/wave-sets.jsonl"))),
+    given: Object.fromEntries(["task", "gate", "end"].filter((name) => given[`${name}-minutes`]).map((name) => [name, given[`${name}-minutes`]])),
     cost: given["task-cost"] ? { low: given["task-cost"], high: given["task-cost"] } : COST,
   });
   console.log(`${machine.place === "cloud" ? "This cloud session" : "This computer"}: ${machine.cores} cores, ${Math.round(machine.memory)} GB, load ${machine.load.toFixed(1)}. Cloud workers: ${workers || "none"}. ${billed ? "The work is billed by use." : "No key that is billed by use is set."}\n`);

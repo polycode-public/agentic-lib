@@ -14,7 +14,8 @@
 //   --workers <n>       the cloud workers that have a session
 //   --billed            the work is billed by use, and no plan pays for it. --budget says this too
 //   --task-minutes, --gate-minutes, --end-minutes, --task-cost <usd>
-//                       the times and the cost of a task here, once a set has shown them
+//                       the times and the cost of a task here, once a set has shown them. With none, the times come
+//                       from the sets of measures/wave-sets.jsonl, and else from the measured sets in lib/intent/size.mjs
 //
 // The plans are PLAN_*.md at the root and in plans/archive/. It reads this folder and the machine alone, and writes nothing.
 

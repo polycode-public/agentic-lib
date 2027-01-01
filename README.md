@@ -48,17 +48,18 @@ A repository that has files of its own keeps them. When a file of the kit would 
 
 Each is `npx -y github:polycode-public/agentic-lib#v9.0.0 <command>`.
 
-| Command         | What it does                                                                                           |
-| --------------- | ------------------------------------------------------------------------------------------------------ |
-| `init`          | Lays the kit in a repository that has no pin                                                           |
-| `update`        | Moves the repository to the version that runs, and fills a changed fact                                |
-| `check`         | Ends with 1 when a laid file or a merged value differs                                                 |
-| `list`          | Lists the parts, and says which are added                                                              |
-| `add <part>`    | Lays a part, and each part that it requires                                                            |
-| `remove <part>` | Takes a part away: its files and its merged values                                                     |
-| `index`         | Writes `.agentic-lib/INDEX.md`: what the repository has. `index --check` ends with 1 when it is behind |
-| `version`       | Shows the version                                                                                      |
-| `--help`        | Shows each command                                                                                     |
+| Command           | What it does                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `init`            | Lays the kit in a repository that has no pin                                                           |
+| `update`          | Moves the repository to the version that runs, and fills a changed fact                                |
+| `check`           | Ends with 1 when a laid file or a merged value differs                                                 |
+| `list`            | Lists the parts, and says which are added                                                              |
+| `add <part>`      | Lays a part, and each part that it requires                                                            |
+| `remove <part>`   | Takes a part away: its files and its merged values                                                     |
+| `remove-examples` | Takes away the example files of the parts, but not one that the repository changed                     |
+| `index`           | Writes `.agentic-lib/INDEX.md`: what the repository has. `index --check` ends with 1 when it is behind |
+| `version`         | Shows the version                                                                                      |
+| `--help`          | Shows each command                                                                                     |
 
 `--target <dir>` names another repository. `--dry-run` prints each write and writes nothing. [`src/README.md`](src/README.md) has the rules of each command.
 

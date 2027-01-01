@@ -13,6 +13,13 @@ once = [
   "site/index.html",
 ]
 
+examples = [
+  "behaviour/steps/contact.js",
+  "behaviour/contact.behaviour.js",
+  "site/server.js",
+  "site/index.html",
+]
+
 [needs]
 tools = ["the Chromium of Playwright, about 500 MB", "the npm package of Playwright: npm install, then commit package-lock.json"]
 cost = "None for a month in a public repository. A private repository uses its GitHub Actions minutes."

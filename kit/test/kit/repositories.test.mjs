@@ -117,6 +117,18 @@ test("bin/worktree-add in a repository with no remote starts from its commit, an
   assert.equal(repositoryOf(alone, read(tree)).name, "supervisor");
 });
 
+test("bin/worktree-add links the packages and the tools of the security checks that the checkout has", () => {
+  const made = repository(join(work, "tools/clone"), table("supervisor", "clone"));
+  const before = program(made, "bin/worktree-add", "supervisor", "before").out;
+  assert.ok(!existsSync(join(before, "target")));
+  for (const folder of ["node_modules", "target/security-tools"]) {
+    mkdirSync(join(made, folder), { recursive: true });
+    writeFileSync(join(made, folder, "one"), "");
+  }
+  const tree = program(made, "bin/worktree-add", "supervisor", "after").out;
+  for (const folder of ["node_modules", "target/security-tools"]) assert.equal(realpathSync(join(tree, folder)), join(made, folder));
+});
+
 test("bin/worktree-add uses the key `worktrees`, and a product beside a worktree is found", () => {
   const tree = join(factory, ".claude/worktrees/fix");
   assert.equal(program(factory, "bin/worktree-add", "supervisor", "fix").out, tree);

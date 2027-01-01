@@ -33,6 +33,9 @@ export function filesOf(target) {
   return paths === undefined ? undefined : [...new Set(paths.split("\0").filter(Boolean))].sort();
 }
 
+// Whether git holds a path of the target.
+export const isTracked = (target, path) => Boolean(git(target, "ls-files", "--", path));
+
 // Points git at the hooks that the kit laid. The setting is not in git, so each clone needs it. A repository that has
 // hooks in another folder keeps them. Gives the line to print, if there is one.
 export function useHooks(target, files, dryRun) {

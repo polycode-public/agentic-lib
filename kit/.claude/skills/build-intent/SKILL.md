@@ -91,13 +91,20 @@ npx -y @polycode-public/agentic-lib@{{kit_version}} add <part> <part> --target <
 
 1. In `repositories.toml`, set `visibility` to the answer. Then run the same command with `update --target <worktree>`, which fills the files with it.
 2. Do each step of a part that you can do. Install the packages of `package.json` and those that a part names under "Tools", with `npm --prefix <worktree> install`, and commit the lock file.
-3. Run `check --target <worktree>` and `index --target <worktree>`, commit, push the branch, open the pull request and run `/auto-merge`.
+3. Run `check --target <worktree>`, commit, push the branch, open the pull request and run `/auto-merge`.
 
 **This push also makes it live, and empty, when the intent is served to the public.** The first creation of a site takes minutes, and they pass while the work runs. So put in it the smallest thing that answers: the example of the part that deploys, and an empty first page when the intent has a page. The skill of that part says how. When no part on offer deploys it, the first task of step 5 builds the smallest way to serve it.
 
 When the deploy waits for the person, such as for an account, print that step now with the skill or the command that does it. Go on with step 5, and start the deploy as soon as the step is done.
 
 A change of who can see the repository is a step of the person: `https://github.com/<owner/name>/settings`, **Change visibility**. Before a repository becomes public, scan its whole history for secrets.
+
+**When the repository has become public, take its settings along.** GitHub offers some of them to a public repository alone, such as the private report form that `SECURITY.md` names. So do this as soon as `gh api repos/<owner/name> --jq .visibility` says `public` for the first time, also when that is days later:
+
+1. Set `visibility` to `public` in `repositories.toml`, and run `update`.
+2. With the part `github-settings`, run `bin/github-settings plan`. It shows `security.private_vulnerability_reporting: false -> true` while the form is off. Show the person the plan, and after their yes run `bin/github-settings apply --yes`.
+3. Without that part, and with a `SECURITY.md` that names the form, show the person this command, and run it after their yes: `gh api --method PUT repos/<owner/name>/private-vulnerability-reporting`.
+4. Prove it: `gh api repos/<owner/name>/private-vulnerability-reporting --jq .enabled` says `true`.
 
 ## 5. Plan it
 
@@ -121,6 +128,14 @@ node --test test/kit/next-shape.test.mjs test/kit/plans.test.mjs
 
 Its first task is the smallest use of the intent from one end to the other, with plain looks: the person does the thing once, and the result arrives. Its test is the journey that proves it. The next tasks make it right and complete, in the order of what teaches most. In the same task, set `check` in `repositories.toml` to a command that also runs the tests of the product.
 
+When the first page, journey or stack of the intent works, take the examples of the parts away, in the same task or the next:
+
+```bash
+npx -y @polycode-public/agentic-lib@{{kit_version}} remove-examples --target <worktree>
+```
+
+It names each example that you changed, and leaves it. A stack that is deployed stays in the account: the skill `aws-stack` says how to remove it.
+
 When a part or a deploy waits for the person, order the tasks so that the ones that do not need it come first.
 
 ## 7. Build it
@@ -129,11 +144,11 @@ Write `approved <date>` in the status of the set, unless the answer was "only th
 
 - **A step that only the person can do** stops that task alone. Print the step once, with its address or command in full, put its row on the board, and go on with all work that does not need it.
 - **When a set is live,** run the proof of each criterion that it completes, on the live thing. Then define the next set as in step 5, and go on. Ask nothing.
-- Take the times and the cost of the set to `bin/intent size` for the next one: `--task-minutes`, `--gate-minutes`, `--end-minutes`, `--task-cost`.
+- **The next size comes from this set.** With cloud workers, `bin/measure set <NAME>` writes its time in `measures/wave-sets.jsonl`, and `bin/intent size` reads it there. For a set by sub-agents, give its times: `--task-minutes`, `--gate-minutes`, `--end-minutes`. `--task-cost` gives the cost.
 
 ## 8. Prove it, and rest
 
-1. Run every proof one more time on what is live. A proof that fails is a task, and step 7 goes on.
+1. Read who can see the repository. When it became public and its settings did not follow, take the step of section 4. Then run every proof one more time on what is live. A proof that fails is a task, and step 7 goes on.
 2. Read the person's words against what is live. Write at most five gaps. A gap that their words cover, and no criterion, gets a criterion and a task. An idea of your own is no gap: name it in the report.
 3. In `INTENT.md`, tick each criterion that is proved, and write its line under `## The result`: the date, the proof and where to see it. A criterion that a person checks is ticked by their answer alone.
 4. When a pass adds nothing, move the finished plans to `plans/archive/` and stop the loop. Report: what is live and where, each criterion with its proof, what waits for a person, the hours that it took, and what it costs in a month.

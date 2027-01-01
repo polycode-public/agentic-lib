@@ -8,7 +8,7 @@ This file is yours: the kit laid it once. Put what a session must know of this p
 
 The files that `.agentic-lib/kit.json` names come from the kit of agentic-lib. Do not change them here, because `check` fails on a changed file, and `update` brings a new version. The kit does not own the files that have `"kind": "once"` there, or the keys and lines that you add to a merged file.
 
-Before you build anything new, read `.agentic-lib/INDEX.md`, which says what this repository has, and `.agentic-lib/PARTS.md`, which says what can be added. The command is `npx -y @polycode-public/agentic-lib@{{kit_version}} <command>`: `check`, `update`, `add <part>` or `index`. After an update, `.agentic-lib/PARTS.md` has the command with the new version.
+Before you build anything new, read `.agentic-lib/INDEX.md`, which says what this repository has (git does not hold it: run `index` when it is missing or old), and `.agentic-lib/PARTS.md`, which says what can be added. The command is `npx -y @polycode-public/agentic-lib@{{kit_version}} <command>`: `check`, `update`, `add <part>` or `index`. After an update, `.agentic-lib/PARTS.md` has the command with the new version.
 
 | Command | What it does |
 |---|---|

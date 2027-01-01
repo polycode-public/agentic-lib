@@ -1,11 +1,10 @@
-# The AWS account of {{github}}
+# The AWS account of this repository
 
 This file is the record of the account. It is yours: the kit laid it once. The skill `aws-account` says how to set up the account and how to leave it. The skill `aws-stack` says how to add, deploy and prove a stack.
 
 | Fact | Value |
 |---|---|
 | Account | `aws_account` of `repositories.toml` |
-| Owner, and the other projects in it | |
 | Region | `aws_region` of `repositories.toml` |
 | Sign-in | `aws_profile`, and `aws_sso_session` when the account uses IAM Identity Center |
 | Budget, and who gets its mail | |

@@ -25,12 +25,13 @@ The command lays a versioned set of files in a repository, records them, moves t
 | `list`                                                                   | Prints one line for each part: its name, "added" or "-", its summary and what it requires                                   |
 | `add <part>...`                                                          | Lays each part, and each part that it requires. It needs a pin at the version that runs                                     |
 | `remove <part>...`                                                       | Takes each part away. It stops, with the names, when a part that stays requires one of them                                 |
-| `index`                                                                  | Writes `.agentic-lib/INDEX.md`. `--check` ends with 1 when it is behind or when a thing has no description                  |
+| `remove-examples`                                                        | Takes away the example files of the parts here. It leaves each one that the repository changed, and names it                |
+| `index`                                                                  | Writes `.agentic-lib/INDEX.md`. `--check` ends with 1 when it is there and behind, or when a thing has no description       |
 | `add engine`                                                             | Lays the engine. In a repository with a pin it is a part. With no pin it lays the seeds as version 8 did, and writes no pin |
 | `init --purge`, `reset`, `init --mission <name>`, `init --list-missions` | The engine's, as in version 8                                                                                               |
 
 - `--target <dir>` names the repository. The default is the current folder.
-- `--dry-run` prints each write and writes nothing (`init`, `update`, `add`, `remove`, `index`).
+- `--dry-run` prints each write and writes nothing (`init`, `update`, `add`, `remove`, `remove-examples`, `index`).
 - `--adopt` (`init`, `update`, `add`) replaces files and values that the command did not lay. It does not replace a kit file that the repository changed: `update` stops there with and without it.
 
 **Exit codes.** 0: done. 1: the command refused, or the check failed. 2: wrong usage.
@@ -75,6 +76,8 @@ To add a fact, use it in a file and give it a default in `kit/repositories.toml`
 
 `init` lays them when they are absent. They are the repository's from then on: `check` does not read them, and `update` does not change them or lay a deleted one again.
 
+A file that is laid once keeps the facts of that day. So it does not name `{{github}}`, which changes when the remote comes. `npm test` checks that.
+
 ## Merged files
 
 A fragment is the kit's or a part's file at a path of `[merge]`. The fragments of all sets make the **claims**, and `check` passes when each claim holds. Everything else in the file is the repository's.
@@ -101,6 +104,7 @@ A part has the same mechanism. `part.toml` has the keys `once`, `verbatim`, `[re
 | `suits`          | yes      | A list of the signs in an intent that the part suits. Each one completes "an intent with ..."               |
 | `proof`          | yes      | How a person sees that the part works, in one sentence                                                      |
 | `requires`       | no       | A list of the parts that `add` lays with this one                                                           |
+| `examples`       | no       | A list of the files that `remove-examples` takes away. Each one is also in `once`                           |
 | `needs.cost`     | yes      | The cost for a month in words, with its unit, or `None.`                                                    |
 | `needs.accounts` | no       | A list of the accounts that a person must have                                                              |
 | `needs.secrets`  | no       | A list of texts in the form `NAME: what it is for`. It never holds a value                                  |
@@ -119,6 +123,7 @@ proof = "The same journey passes against the laptop and against the live site."
 requires = ["github-settings"]
 
 once = ["behaviour/example.behaviour.js"]
+examples = ["behaviour/example.behaviour.js"]
 verbatim = []
 
 [needs]
@@ -167,6 +172,7 @@ The second one has every part, under "Added here" or "On offer", and the command
 - It needs no special header. The text is the first comment of a program or a workflow, with no licence line, or the `description` of a skill, an agent or an action.
 - A file that says nothing is under "With no description", and the command names it.
 - A line ends with `(kit)` or `(part <name>)` when the command laid the file.
+- **git does not hold it.** The kit ignores the file, and each checkout writes its own. It changes with each new program or skill, so two branches would add lines at one place and conflict. A stable order does not stop that, and GitHub and a cloud session have no merge driver of their own. A repository whose git still has it gets the command that takes it out.
 - `check` does not read the index. A repository that wants the index to be complete runs `agentic-lib index --check` in its CI.
 
 ## The pin

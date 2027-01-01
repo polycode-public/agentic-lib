@@ -3,11 +3,12 @@
 
 // The parts: their manifests, their catalogue, and `list`, `add` and `remove`.
 
-import { readFileSync, rmSync } from "fs";
+import { spawnSync } from "child_process";
+import { existsSync, readFileSync, rmSync, symlinkSync } from "fs";
 import { join } from "path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CATALOGUE_FILE, packageCatalogue } from "../src/catalogue.mjs";
-import { partNames, readPart } from "../src/sets.mjs";
+import { partNames, readKit, readPart } from "../src/sets.mjs";
 import { newFolder, newPackage, read, readJson, removeFolders, ROOT, run, tree, write } from "./kit-world.js";
 
 const PIN = ".agentic-lib/kit.json";
@@ -220,6 +221,92 @@ describe("a part that requires another", () => {
   });
 });
 
+// The command fills a once file one time. The remote can come later, and then nobody corrects the name in the file.
+it("no once file names the repository on GitHub, but for the facts themselves", () => {
+  const files = [readKit(), ...partNames().map(readPart)].flatMap((set) => [...set.files.values()]);
+  const wrong = files.filter(({ once, source }) => once && readFileSync(source, "utf8").includes("{{github}}"));
+  expect(wrong.map(({ path }) => path)).toEqual(["repositories.toml"]);
+});
+
+it("the record of the AWS account asks for no name of another project", () => {
+  expect(readFileSync(join(ROOT, "parts/aws/files/AWS_ACCOUNT.md"), "utf8")).not.toMatch(/^\|.*other projects.*\|/m);
+});
+
+describe("remove-examples", () => {
+  const more = 'once = ["page.js", "server.js", "own.toml"]\nexamples = ["page.js", "server.js"]\n';
+  const shop = {
+    "part.toml": manifest("shop", more),
+    "files/page.js": "page\n",
+    "files/server.js": "server\n",
+    "files/own.toml": "a = 1\n",
+    "files/lib.js": "lib\n",
+  };
+  let lib;
+  let repo;
+  const at = (command, ...args) => run(lib, command, ...args, "--target", repo);
+  beforeAll(() => {
+    lib = newPackage({ parts: { shop } });
+  });
+  beforeEach(() => {
+    repo = newFolder();
+    at("init");
+    at("add", "shop");
+  });
+
+  it("takes the examples, leaves the part, and neither check nor update brings them back", () => {
+    const before = tree(repo);
+    const { code, lines } = at("remove-examples");
+    expect(code).toBe(0);
+    expect(lines).toEqual(["delete page.js", "delete server.js", "Examples: 2 removed, 0 left."]);
+    const rest = { ...before };
+    for (const path of ["page.js", "server.js"]) delete rest[path];
+    expect(tree(repo)).toEqual(rest);
+    expect(at("check").code).toBe(0);
+    at("update");
+    expect(tree(repo)).toEqual(rest);
+    expect(at("remove-examples").lines).toEqual(["Examples: 0 removed, 0 left."]);
+  });
+
+  it("leaves an example that the person changed, and names it", () => {
+    write(repo, { "page.js": "mine\n" });
+    const { code, lines } = at("remove-examples");
+    expect(code).toBe(0);
+    expect(lines).toContain("page.js: you changed it, so it stays");
+    expect(read(repo, "page.js")).toBe("mine\n");
+    expect(existsSync(join(repo, "server.js"))).toBe(false);
+    expect(at("check").code).toBe(0);
+  });
+
+  it("writes nothing on a dry run", () => {
+    const before = tree(repo);
+    expect(at("remove-examples", "--dry-run").out).toContain("would delete page.js");
+    expect(tree(repo)).toEqual(before);
+  });
+
+  it("leaves the parts aws and behaviour whole: check and the test of the stacks pass in a clone", () => {
+    const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args]);
+    const here = newFolder();
+    git("init", "-q", here);
+    for (const args of [["init"], ["add", "aws", "behaviour"]]) run(ROOT, ...args, "--target", here);
+    const { lines } = run(ROOT, "remove-examples", "--target", here);
+    expect(lines.at(-1)).toBe("Examples: 6 removed, 0 left.");
+    git("-C", here, "add", "-A");
+    git("-C", here, "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "x");
+    const clone = join(newFolder(), "clone");
+    expect(git("clone", "-q", here, clone).status).toBe(0);
+    expect(run(ROOT, "check", "--target", clone).out).toContain("hold");
+    symlinkSync(join(ROOT, "node_modules"), join(clone, "node_modules"));
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const stacks = spawnSync(process.execPath, ["--test", "test/kit/aws-stacks.test.mjs"], {
+      cwd: clone,
+      encoding: "utf8",
+      env,
+    });
+    expect(stacks.stdout + stacks.stderr).toMatch(/fail 0/);
+  }, 60000);
+});
+
 describe("a defect in a manifest", () => {
   it.each([
     ["an unknown key", 'sumary = "a"\n', "unknown keys sumary"],
@@ -227,6 +314,7 @@ describe("a defect in a manifest", () => {
     ["a text in place of a list", 'suits = "a"\n', "suits must be a list of texts"],
     ["a list in place of a text", 'summary = ["a"]\n', "summary must be a text"],
     ["an empty text", '[needs]\ncost = ""\n', "cost must be a text, and none is empty"],
+    ["an example that update lays again", 'examples = ["a.js"]\n', "the example a.js is not in `once`"],
     ["a part that does not exist", 'requires = ["nope"]\n', 'There is no part "nope"'],
   ])("stops the command at %s", (_name, text, cause) => {
     const lib = newPackage({ parts: { bad: { "part.toml": text } } });

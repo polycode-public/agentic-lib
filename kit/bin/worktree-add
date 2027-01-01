@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Polycode Limited
 #
 # Makes a worktree of a repository of repositories.toml, on the new branch claude/<name>, and links the checkout's
-# node_modules when it has one. A product's worktree is at ../worktrees-<folder>/<name>. The one of this repository
+# node_modules and the tools of bin/security-checks when it has them. A product's worktree is at ../worktrees-<folder>/<name>. The one of this repository
 # (`supervisor`) is in the folder that the key `worktrees` names.
 #
 #   bin/worktree-add <repository> <name> [<base>]
@@ -29,4 +29,6 @@ tree=$(worktrees_folder "$1")/$2
 git -C "$checkout" worktree add -q --no-track -b "claude/$2" "$tree" "$base"
 if [ -d "$checkout/node_modules" ]; then ln -sfn "$checkout/node_modules" "$tree/node_modules"
 elif [ -f "$checkout/package-lock.json" ]; then echo "worktree-add: $checkout has no node_modules: run npm ci there, then link it" >&2; fi
+tools=target/security-tools
+if [ -d "$checkout/$tools" ]; then mkdir -p "$tree/target" && ln -sfn "$checkout/$tools" "$tree/$tools"; fi
 echo "$tree"
