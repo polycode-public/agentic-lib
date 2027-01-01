@@ -48,7 +48,7 @@ A `WAVE_SET_<NAME>.md` whose Status is not `on main` changes the cycle. The oper
 
 ### 1. Board
 
-Run `/refine` first before the session's first wave, or when the board gained rows. Then run `/board` in full, with its write-back (`git push origin main # this repository`). The wave's input is the Part 1 rows that are `ready` and `machine-only`, in board order. In a wave set it also holds the set's plan tasks.
+Run `/refine` first before the session's first wave, or when the board gained rows. Then run `/board` in full, with its write-back (`git push origin main # this repository`). It shows the default roadmap of `NEXT.md`. For a wave set of another roadmap, run `/board <name>`. The wave's input is the Part 1 rows that are `ready` and `machine-only`, in board order. In a wave set it also holds the set's plan tasks.
 
 **When a task goes on the board.** A task gets a `NEXT.md` row only when one of these holds: (1) it starts, so its row is written in the same commit as its dispatch; (2) it is a machine-ask or human-driven step that unblocks a task about to start. Every other task stays in its plan or wave set. A row whose remainder is a scheduled run or a date cannot start.
 

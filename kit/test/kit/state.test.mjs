@@ -4,13 +4,15 @@
 // The whole read, with a function in place of git, GitHub and AWS, and the lines of each view, which skills read.
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { HERE } from "../../lib/repositories.mjs";
 import { handoverPath } from "../../lib/state/handover.mjs";
 import { joinState, readEvents, readFile, readState, writeFile } from "../../lib/state/state.mjs";
-import { boardView, handoverView, repositoriesView, workersView } from "../../lib/state/views.mjs";
+import { boardView, handoverView, repositoriesView, roadmapView, workersView } from "../../lib/state/views.mjs";
 
 const NOW = new Date("2027-01-05T12:00:00Z");
 const LATER = new Date("2027-01-05T12:14:00Z");
@@ -228,6 +230,17 @@ test("a read of the board alone needs no network, and keeps the other parts with
   assert.deepEqual([state.board.at, state.plans.at, state.waveSets.at, state.commands.at], Array(4).fill(LATER.toISOString()));
   for (const part of ["repositories", "workers", "deployments", "handover", "alarms"]) assert.deepEqual(state[part], before[part], part);
   assert.deepEqual(boardView(state, LATER), ["- 1 board rows", "- 1 plans", "- 1 wave sets"]);
+  assert.deepEqual(roadmapView(state, null), [
+    "- Roadmap: all. NEXT.md has none",
+    "- Board rows: 1",
+    "  - AB1 [no roadmap] In flight: One",
+    "- Plans: 1",
+    "  - PLAN_X.md [no roadmap] 2 open, 0 done: AB1 AB2",
+    "- Wave sets: 1 (WAVE_SET_Y.md)",
+    "- Of another roadmap, not shown: rows 0; plans 0; wave sets 0",
+    "- Plans with no roadmap: PLAN_X.md",
+  ]);
+  assert.deepEqual(roadmapView({ ...state, plans: { unknown: { cause: "refused" } } }, null), ["- UNKNOWN: the plans could not be read (refused)."]);
 });
 
 test("the file: written whole, read back, and absent before the first read", () => {
@@ -237,4 +250,16 @@ test("the file: written whole, read back, and absent before the first read", () 
   assert.deepEqual(readFile(file), { a: 1 });
   writeFileSync(file, "{");
   assert.throws(() => readFile(file), /was not read/);
+});
+
+test("bin/state prints one roadmap, and stops at a name that NEXT.md does not have and at another view", { skip: !existsSync(join(HERE, "NEXT.md")) && "there is no NEXT.md" }, () => {
+  const run = (...args) => spawnSync(process.execPath, [join(HERE, "bin/state"), ...args, "--out", join(work, "program.json")], { encoding: "utf8" });
+  const all = run("board", "--roadmap", "all");
+  assert.deepEqual([all.status, all.stdout.split("\n")[0].slice(0, 15)], [0, "- Roadmap: all."], all.stderr);
+  for (const cached of [[], ["--cached"]]) {
+    const { status, stderr } = run("board", "--roadmap", "no-such-roadmap", ...cached);
+    assert.equal(status, 2);
+    assert.match(stderr, /^bin\/state: NEXT\.md has no roadmap "no-such-roadmap"/m);
+  }
+  assert.match(run("handover", "--roadmap", "all").stderr, /--roadmap is for bin\/state board/);
 });

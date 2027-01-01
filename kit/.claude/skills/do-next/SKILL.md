@@ -12,7 +12,7 @@ You are the coordinator. You plan, dispatch, merge, push and answer the operator
 
 Work `NEXT.md` top to bottom and take the unblocked items. When a blocker clears, promote the item and resequence the board. Go on until the board is empty or the operator stops you. An approved plan is the authorisation. A green suite or a landed wave is the middle of the work.
 
-Plans are `PLAN_*.md` and wave sets are `WAVE_SET_*.md`, at the root of this repository. `NEXT.md` and `CLAUDE.md` give the shape rules of the board.
+Plans are `PLAN_*.md` and wave sets are `WAVE_SET_*.md`, at the root of this repository. `NEXT.md` and `CLAUDE.md` give the shape rules of the board, and the skill `write-plan` those of a plan.
 
 ## The repository of a batch
 
@@ -129,6 +129,8 @@ A fresh agent has none of your context. Every brief says:
 
 - **Its worktree path and branch,** and that it works only there. It commits its own files. It never runs `stash`, `reset`, `checkout --` or `clean`. It never pushes, opens a pull request or edits `NEXT.md`.
 - **Its checks before a commit:** each generator that its files feed, the formatter and linter of the repository on its files, and each test that names a string, selector or address that it changed.
+- **It never reads a file that can hold a credential:** `~/.npmrc`, `~/.aws`, `~/.ssh`, `~/.config`, `.env`, a keychain or the output of `env`. A mask on one field does not make the read safe.
+- **One whole suite at a time on one computer.** Each agent puts the same lock before it: `lockf -k /tmp/{{folder}}-heavy.lock <command>` on a Mac, `flock /tmp/{{folder}}-heavy.lock <command>` on Linux. Several whole suites at once give false timeouts. During work it runs single test files.
 - **It must not call the `Agent` tool or fork.** Only the coordinator fans out, and the coordinator splits large work before dispatch.
 - **Every Bash call starts with `cd <worktree>`, uses `git -C <worktree>`, or is a `bin/in` command that names the worktree.** The agent's shell starts in this repository.
 - **Every worktree is made with `bin/worktree-add`,** which links the `node_modules` of the main checkout.

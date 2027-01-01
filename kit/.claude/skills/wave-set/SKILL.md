@@ -32,7 +32,7 @@ For the set `brent`, the wave branches are `claude/brent-w01`, `claude/brent-w02
 
 ## 1. Read the board, and only the board
 
-Read `NEXT.md` in full. The candidates are the rows under `## Machine-only`, and the plan tasks that the operator names for the set. **Never take another task from a `PLAN_*.md`**: a task held in a plan is held on purpose. Read the plans for the facts that each candidate cites.
+Read `NEXT.md` in full. The candidates are the rows under `## Machine-only`, and the plan tasks that the operator names for the set. **Never take another task from a `PLAN_*.md`**: a task held in a plan is held on purpose. Read the plans for the facts that each candidate cites. A goal of the operator that no plan holds goes to `/write-plan` first.
 
 **When a task goes on the board.** A task gets a `NEXT.md` row only when one of these holds: (1) it starts, so its row is written in the same commit as its dispatch; (2) it is a machine-ask or human-driven step that unblocks a task about to start. Defining a set boards nothing. The set's plan names a plan task by its label and its plan, and `/iterate` writes its row at dispatch.
 
@@ -118,7 +118,7 @@ Run `node --test test/kit/next-shape.test.mjs`, commit `NEXT.md` and the plan to
 
 ## 8. Then `/refine`, then `/board`
 
-`/refine` checks the labels against the plan, and the wave order against each `Follows` line. `/board` renders the result.
+`/refine` checks the labels against the plan, and the wave order against each `Follows` line. `/board` renders the result, with the roadmap of the set's plans when it is not the default.
 
 ## How a set is delivered
 

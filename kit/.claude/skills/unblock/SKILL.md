@@ -17,7 +17,7 @@ A blocker is a claim about the present. This skill tests each claim, corrects th
 
 ## 1. Read
 
-Read `NEXT.md` in full. Take every row under `## Machine-ask`, `## Human-driven` and `## Blocked`, and each in-flight row that one of them names as its blocker.
+Read `NEXT.md` in full. After a `/board` render, take the rows that it showed. When the operator invokes this skill, take every roadmap. The rows are those under `## Machine-ask`, `## Human-driven` and `## Blocked`, and each in-flight row that one of them names as its blocker.
 
 ## 2. Test each row against evidence
 

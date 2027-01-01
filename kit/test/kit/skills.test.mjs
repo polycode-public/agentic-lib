@@ -55,7 +55,7 @@ export function problemOf(text, { fenced = true } = {}) {
     if (/^git\s+(?!-C\b)[a-z]/.test(words) && !text.includes("# this repository")) return "a git command with no -C <folder>";
     if (/^npm --prefix \S+ /.test(words)) continue;
     // The command of the kit acts on the folder where the session starts.
-    if (/^npx -y \S+\/agentic-lib#\S+ /.test(words)) continue;
+    if (/^npx -y @\S+\/agentic-lib@\S+ /.test(words)) continue;
     if (/^(npm|npx|\.\/mvnw|node|bash|sh)\s+\S/.test(words)) {
       const file = words.match(/^(?:node|bash|sh)\s+(?:--\S+\s+)*["']?(\S+)/)?.[1] ?? "";
       if (/^(npm|npx|\.\/mvnw)/.test(words) || (!OWN.test(file) && /^(\.\/)?(scripts|app|infra|web|mcp|videos|target)\//.test(file))) {

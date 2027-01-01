@@ -36,8 +36,10 @@ Each criterion that is proved has a tick and a line:
 - C1: 2026-12-29, the journey `opening-hours` passed on https://example.org/, and its picture is in the run.
 ```
 
-## PLAN_<NAME>.md
+## The plan
 
+- The skill `write-plan` gives the name: `PLAN_<SUBJECT>.md` in a repository that stands alone, such as `PLAN_REPAIR_CAFE.md`, and `PLAN_<REPOSITORY>_<SUBJECT>.md` beside products.
+- The line under the title names a roadmap of `NEXT.md`. Leave it out when `NEXT.md` has no section `## Roadmaps`.
 - The first section quotes each paragraph of `INTENT.md` and the answers of the person, with the date. The assumptions are quoted under their own heading. `bin/intent` compares the quotes with `INTENT.md`, and so finds a later change.
 - `Its words` is the criterion, letter for letter. Write a `|` in it as `\|`.
 - `Checked by` is `a test`, and then the proof has the command in backticks, or `a person: <who>`, and then the proof says what they look at.
@@ -46,6 +48,8 @@ Each criterion that is proved has a tick and a line:
 
 ```markdown
 # PLAN: the page of the repair café
+
+**Roadmap**: intent.
 
 ## Operator assertions (verbatim)
 

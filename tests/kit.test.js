@@ -84,6 +84,22 @@ describe("init", () => {
     expect(read(repo, "NEXT.md")).toBe("# The board of f\n");
   });
 
+  it("gives a file the version that runs, which the facts cannot change and a new version moves", () => {
+    const kit = { "lib/command.md": "npx agentic-lib@{{kit_version}}\n" };
+    write(repo, {
+      "repositories.toml": '[supervisor]\nfolder = "f"\ngithub = "o/r"\ncheck = "x"\nkit_version = "1.2.3"\n',
+    });
+    for (const [command, version] of [
+      ["init", "9.0.0"],
+      ["update", "9.1.0"],
+    ]) {
+      const from = newPackage({ version, kit });
+      expect(run(from, command, "--target", repo).code).toBe(0);
+      expect(read(repo, "lib/command.md")).toBe(`npx agentic-lib@${version}\n`);
+      expect(run(from, "check", "--target", repo).code).toBe(0);
+    }
+  });
+
   it("reads the first facts from the folder and from the remote", () => {
     spawnSync("git", ["init", "-q", repo]);
     spawnSync("git", ["-C", repo, "remote", "add", "origin", "git@github.com:some-one/the.repo.git"]);

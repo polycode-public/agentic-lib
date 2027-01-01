@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { firstSentence, parseBoard, parsePlan, parseWaveSet, questionsOf } from "../../lib/state/board.mjs";
+import { firstSentence, parseBoard, parsePlan, parseWaveSet, questionsOf, scopeOf } from "../../lib/state/board.mjs";
 import { contentOn, parseBranches, parseWorktrees, sameContent } from "../../lib/state/checkout.mjs";
 import { liveOf } from "../../lib/state/deployments.mjs";
 import { alarmsOf, graphql, parseRuns, readOpenItems } from "../../lib/state/github.mjs";
@@ -142,7 +142,7 @@ test("the board: each row with its section, its fields and what it waits for", (
   assert.equal(coolDown, null);
   assert.deepEqual(rows.map(({ label, section }) => [label, section]), [["AB1", "In flight"], ["AB2", "Machine-only"], ["AB4", "Machine-ask"], ["AB5", "Human-driven"], ["AB6", "Blocked"], ["AB7", "Blocked"]]);
   const [first, second, , fourth, fifth, sixth] = rows;
-  assert.deepEqual(first, { section: "In flight", line: 4, label: "AB1", title: "A task (part 1)", owner: "Claude Code", model: "Sonnet", size: "~2 files", repository: "garden", source: "`PLAN_X.md` AB3; operator", waveSet: "yarrow W2 videos", inFlight: "kestrel, `a.b`, on 48c (on `main`. With more)", waiting: null, blocked: null });
+  assert.deepEqual(first, { section: "In flight", line: 4, label: "AB1", title: "A task (part 1)", owner: "Claude Code", model: "Sonnet", size: "~2 files", repository: "garden", roadmap: null, source: "`PLAN_X.md` AB3; operator", waveSet: "yarrow W2 videos", inFlight: "kestrel, `a.b`, on 48c (on `main`. With more)", waiting: null, blocked: null });
   assert.equal(second.waiting, "2027-01-11 (`aws x. Y`), a check");
   assert.equal(fourth.waiting, "decide by 2027-01-19");
   assert.equal(fifth.blocked, "the operator's yes");
@@ -175,6 +175,36 @@ test("a plan with a table alone does not say which tasks are open", () => {
   const plan = parsePlan("PLAN_Y.md", ["# PLAN: y", "Held off the board by the operator.", "| Id | What |", "|---|---|", "| HA1 | The page. More | x |", "| HA7 (done) | The video | x |"].join("\n"), []);
   assert.deepEqual([plan.held, plan.done], [true, 1]);
   assert.deepEqual(plan.tasks, [{ label: "HA1", title: "The page", done: null, onBoard: false }]);
+});
+
+test("roadmaps: the list and the default of the board, and the line of a plan", () => {
+  const board = parseBoard(["## Roadmaps", "", "**Default roadmap**: one.", "- `one`: the first.", "- `two`: the second.", "## In flight", "- `three`: not a roadmap"].join("\n"));
+  assert.deepEqual([board.defaultRoadmap, board.roadmaps], ["one", ["one", "two"]]);
+  assert.deepEqual([parseBoard("## In flight").defaultRoadmap, parseBoard("## In flight").roadmaps], [null, []]);
+  const roadmap = (...lines) => parsePlan("PLAN_X.md", ["# PLAN: x", ...lines].join("\n"), []).roadmap;
+  assert.equal(roadmap("", "**Roadmap**: two.", "## Status"), "two");
+  assert.equal(roadmap("> **Roadmap**: two.", "- [ ] **AB1. One.** Text. **Roadmap**: two."), null);
+});
+
+test("the scope: the default roadmap and what has none, another roadmap, all, and a name that is not there", () => {
+  const plan = (file, roadmap, label) => ({ file, roadmap, tasks: [{ label }] });
+  const line = (label, source, more = {}) => ({ label, source, roadmap: null, ...more });
+  const state = {
+    board: { defaultRoadmap: "one", roadmaps: ["one", "two"], rows: [line("AB1", "`PLAN_A.md`"), line("CD1", "`PLAN_B.md`"), line("EF1", "the operator"), line("CD2", null), line("GH1", null, { roadmap: "two" })] },
+    plans: [plan("PLAN_A.md", "one", "AB2"), plan("PLAN_B.md", "two", "CD2"), plan("PLAN_C.md", null, "XY1")],
+    waveSets: [{ file: "WAVE_SET_A.md", labels: ["AB2", "CD2"] }, { file: "WAVE_SET_B.md", labels: ["CD2"] }, { file: "WAVE_SET_C.md", labels: [] }],
+  };
+  const shown = (name) => {
+    const { rows, plans, waveSets } = scopeOf(state, name);
+    return [rows.shown.map(({ label }) => label), plans.shown.map(({ file }) => file.at(-4)), waveSets.shown.map(({ file }) => file.at(-4))].map((list) => list.join(" "));
+  };
+  assert.deepEqual(shown(), ["AB1 EF1", "A C", "A C"]);
+  assert.deepEqual(shown("two"), ["CD1 EF1 CD2 GH1", "B C", "A B C"]);
+  assert.deepEqual(shown("all"), ["AB1 CD1 EF1 CD2 GH1", "A B C", "A B C"]);
+  assert.deepEqual(scopeOf(state).rows.hidden.map(({ label }) => label), ["CD1", "CD2", "GH1"]);
+  assert.deepEqual([scopeOf(state).untagged, scopeOf(state).isDefault, scopeOf(state, "two").isDefault], [["PLAN_C.md"], true, false]);
+  assert.throws(() => scopeOf(state, "three"), /no roadmap "three": it has one, two/);
+  assert.equal(scopeOf({ ...state, board: { ...state.board, defaultRoadmap: null } }).roadmap, "all", "a board with no default shows everything");
 });
 
 test("a wave set: the state line and the tasks of each wave of each repository", () => {

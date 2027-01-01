@@ -63,6 +63,8 @@ Put the file in `kit/` at the path that it has in the repository. Set its execut
 
 `{{name}}` in a file is replaced by the value of `name` in the table `[supervisor]` of the repository's `repositories.toml`. A name has small letters, digits and `_`. A value is a string, a number or a boolean. `${{ name }}` of a GitHub workflow stays as it is, and a file with a zero byte is not read for facts.
 
+`{{kit_version}}` is no fact of the repository: it is the version of the package that runs, from `package.json`. Each command of the kit that names the package has it, so that a release changes the version in one place. `tests/kit-names.test.js` fails on a version that is written by hand.
+
 A missing fact stops the command, with the name of the fact and of each file that has it.
 
 A repository with no `repositories.toml` gets `kit/repositories.toml`, and the facts come from it. That template can use two values: `{{folder}}` is the name of the folder, and `{{github}}` is read from the remote `origin`. With no remote it is `local/<folder>`, and `init` says so.

@@ -3,6 +3,7 @@
 
 // The text of each view. The skills read these lines, so a line keeps its form.
 
+import { scopeOf } from "./board.mjs";
 import { ageText } from "./reading.mjs";
 
 // The lines of one reading. After a read that failed they are "UNKNOWN", and then the last good lines with their age.
@@ -17,6 +18,26 @@ export function boardView({ board, plans, waveSets }, now) {
     ...linesOf(board, "the board was not read", ({ rows }) => [`- ${rows.length} board rows`], now),
     ...linesOf(plans, "the plans were not read", (files) => [`- ${files.length} plans`], now),
     ...linesOf(waveSets, "the wave sets were not read", (files) => [`- ${files.length} wave sets`], now),
+  ];
+}
+
+// The board of one roadmap: what it shows, what it leaves out, and the plans with no roadmap.
+export function roadmapView({ board, plans, waveSets }, name) {
+  const unread = Object.entries({ "the board": board, "the plans": plans, "the wave sets": waveSets }).filter(([, { unknown }]) => unknown);
+  if (unread.length) return unread.map(([what, { unknown }]) => `- UNKNOWN: ${what} could not be read (${unknown.cause}).`);
+  const scope = scopeOf({ board: board.value, plans: plans.value, waveSets: waveSets.value }, name);
+  const tag = ({ roadmap }) => `[${roadmap ?? "no roadmap"}]`;
+  const named = (list, nameOf) => `${list.length}${list.length ? ` (${list.map(nameOf).join(", ")})` : ""}`;
+  const file = (one) => one.file;
+  return [
+    `- Roadmap: ${scope.roadmap}${scope.isDefault ? ", the default" : ""}. NEXT.md has ${board.value.roadmaps.join(", ") || "none"}`,
+    `- Board rows: ${scope.rows.shown.length}`,
+    ...scope.rows.shown.map((row) => `  - ${row.label} ${tag(row)} ${row.section}: ${row.title}`),
+    `- Plans: ${scope.plans.shown.length}`,
+    ...scope.plans.shown.map((plan) => `  - ${plan.file} ${tag(plan)} ${plan.tasks.length} open, ${plan.done} done: ${plan.tasks.map(({ label }) => label).join(" ") || "none"}`),
+    `- Wave sets: ${named(scope.waveSets.shown, file)}`,
+    `- Of another roadmap, not shown: rows ${named(scope.rows.hidden, ({ label }) => label)}; plans ${named(scope.plans.hidden, file)}; wave sets ${named(scope.waveSets.hidden, file)}`,
+    `- Plans with no roadmap: ${scope.untagged.join(", ") || "none"}`,
   ];
 }
 

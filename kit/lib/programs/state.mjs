@@ -9,7 +9,7 @@ import { HERE, readRepositories } from "../repositories.mjs";
 import { ageText, unknownsOf } from "../state/reading.mjs";
 import { makeRun } from "../state/run.mjs";
 import { joinState, readFile, readState, writeFile } from "../state/state.mjs";
-import { boardView, handoverView, repositoriesView, workersView } from "../state/views.mjs";
+import { boardView, handoverView, repositoriesView, roadmapView, workersView } from "../state/views.mjs";
 import { readPools } from "../state/workers.mjs";
 
 const fail = (message) => {
@@ -19,7 +19,7 @@ const fail = (message) => {
 
 let options;
 try {
-  options = parseArgs({ allowPositionals: true, options: { cached: { type: "boolean" }, out: { type: "string" }, repo: { type: "string" }, base: { type: "string" } } });
+  options = parseArgs({ allowPositionals: true, options: { cached: { type: "boolean" }, out: { type: "string" }, repo: { type: "string" }, base: { type: "string" }, roadmap: { type: "string" } } });
 } catch (error) {
   fail(error.message);
 }
@@ -32,13 +32,25 @@ const VIEWS = {
   repositories: { parts: ["repositories"], print: repositoriesView },
   workers: { parts: ["workers"], print: (state, now) => workersView(state, pools[pool], now) },
   handover: { parts: ["repositories", "handover"], print: handoverView },
-  board: { parts: [], print: boardView },
+  board: { parts: [], print: (state, now) => (values.roadmap === undefined ? boardView(state, now) : roadmapView(state, values.roadmap === "default" ? null : values.roadmap)) },
 };
 if (rest.length || (view && !VIEWS[view])) fail(`usage: bin/state [${Object.keys(VIEWS).join(" | ")}] [--cached] [--out <file>]`);
 if (view !== "workers" && (values.repo || values.base)) fail("--repo and --base are for bin/state workers");
+if (view !== "board" && values.roadmap !== undefined) fail("--roadmap is for bin/state board");
 if (view === "workers" && Object.keys(pools).length === 0) fail("no repository of repositories.toml has workers");
 if (view === "workers" && !pools[pool]) fail(`--repo is one of ${Object.keys(pools).join(", ")}, not ${pool}`);
 if (values.cached && (values.base || !view)) fail("--cached prints a view, and takes no --base");
+
+// A name that NEXT.md does not have as a roadmap stops here.
+const printView = (state) => {
+  let lines;
+  try {
+    lines = VIEWS[view].print(state, now);
+  } catch (error) {
+    fail(error.message);
+  }
+  console.log(lines.join("\n"));
+};
 
 const file = values.out ?? join(HERE, "target/state/state.json");
 const now = new Date();
@@ -48,7 +60,7 @@ if (values.cached) {
   const times = parts.map((part) => part?.unknown?.at ?? part?.at).filter(Boolean).sort();
   if (times.length === 0) fail(`${file} has no ${view}: run bin/state`);
   console.error(`From ${file}, ${ageText(times[0], now)}.`);
-  console.log(VIEWS[view].print(state, now).join("\n"));
+  printView(state);
   process.exit(0);
 }
 
@@ -67,7 +79,7 @@ const seconds = (Date.now() - now) / 1000;
 const state = { read: { at: now.toISOString(), view: view ?? "all", seconds, commands: run.counts }, ...joinState(fresh, readFile(file), { repositories, names: Object.values(pools).flat() }) };
 writeFile(file, state);
 
-if (view) console.log(VIEWS[view].print(state, now).join("\n"));
+if (view) printView(state);
 else {
   const { workers, board, plans, waveSets, alarms, deployments, questions } = state;
   const count = (value) => value?.length ?? "unknown";

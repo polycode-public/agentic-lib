@@ -11,6 +11,8 @@
 //   bin/state handover               the handover file, with its branches and labels against the evidence
 //   bin/state board                  the board, the plans, the wave sets and the commands of the page: this folder and its
 //                                    git alone, with no network
+//   bin/state board --roadmap default|all|<name>
+//                                    the rows, plans and wave sets of one roadmap, and the plans that have none
 //
 //   --cached       prints the view from the last file, and reads nothing
 //   --out <file>   the state file, in place of target/state/state.json

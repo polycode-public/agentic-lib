@@ -4,7 +4,7 @@
 // The catalogue of the parts, made from their part.toml. It has two forms: parts/README.md of this package, and
 // .agentic-lib/PARTS.md, which the command lays in each repository.
 
-import { VERSION } from "./package.mjs";
+import { COMMAND } from "./package.mjs";
 import { partNames, readPart } from "./sets.mjs";
 
 export const CATALOGUE_FILE = ".agentic-lib/PARTS.md";
@@ -53,13 +53,12 @@ export const packageCatalogue = () =>
 
 export function repositoryCatalogue(added) {
   const offered = partNames().filter((name) => !added.includes(name));
-  const command = `npx -y github:polycode-public/agentic-lib#v${VERSION}`;
   return document([
     LICENCE,
     "# The parts of the factory",
     "agentic-lib writes this file. Do not change it: `agentic-lib check` fails on a change.",
     'A part is one capability. Compare the lines "Suits an intent with" with `INTENT.md`. Show the person the parts that suit it, with the cost and the steps of a person. Then add those that the person chose.',
-    `\`\`\`sh\n${command} add <part>\n${command} remove <part>\n\`\`\``,
+    `\`\`\`sh\n${COMMAND} add <part>\n${COMMAND} remove <part>\n\`\`\``,
     "## Added here",
     ...(added.length > 0 ? added.toSorted().flatMap((name) => sectionOf(name, "###")) : ["None."]),
     "## On offer",

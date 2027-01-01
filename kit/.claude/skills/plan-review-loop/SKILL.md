@@ -1,6 +1,6 @@
 ---
 name: plan-review-loop
-description: Make a multi-task plan correct before anyone builds it — one zero-context Opus review of PLAN_<NAME>_vN.md, then delta rounds that check the last round's changes and the tasks after them, until a round changes no task's scope, order or dependency, at most three rounds. Invoke when the operator asks to review, harden or "loop" a plan, before boarding any plan of more than a few tasks, or when a plan has failed a review.
+description: Make a multi-task plan correct before anyone builds it — one zero-context Opus review of a PLAN_*_vN.md, then delta rounds that check the last round's changes and the tasks after them, until a round changes no task's scope, order or dependency, at most three rounds. Invoke when the operator asks to review, harden or "loop" a plan, before boarding any plan of more than a few tasks, or when a plan has failed a review.
 ---
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (C) 2026 Polycode Limited -->
@@ -11,14 +11,14 @@ A plan reaches the operator only after a fresh reviewer with no context has judg
 
 ## Before the loop
 
-1. The plan is a file at the root of this repository, `PLAN_<NAME>_v1.md`, whichever repository it changes. It has a header, `## Operator assertions (verbatim)`, `## Goals`, `## Where it stands` (facts with evidence) and `## Tasks` (labelled rows, each with what it waits on). Goals are outcomes the operator owns; the loop never changes them.
+1. The plan has the form of the skill `write-plan`, which writes a new one. It is a file at the root of this repository, with `_v1` at the end of its name (`PLAN_WEB_v1.md`), whichever repository it changes. It has a header, `## Operator assertions (verbatim)`, `## Goals`, `## Where it stands` (facts with evidence) and `## Tasks` (labelled rows, each with what it waits on). Goals are outcomes the operator owns; the loop never changes them.
 2. Delete dead text first: rejected options, history, narrative. Every line serves a task or a goal.
 3. Rename the plan to carry a version (`git mv <old name> <new name> # this repository`), and point `NEXT.md` at it. Take the plan's task rows off `NEXT.md`.
 4. Write down the operator's design decisions as a short numbered list. Every reviewer brief carries it, so no round undoes one.
 
 ## Round 1: the full review
 
-Dispatch one Opus `general-purpose` agent in the background with the brief below, filled in. It writes `PLAN_<NAME>_v<N+1>.md` or nothing. When it reports, commit the new version (straight to `main` of this repository) and dispatch the next round on it at once. Never summarise a round's findings into the plan yourself.
+Dispatch one Opus `general-purpose` agent in the background with the brief below, filled in. It writes the next version, `_v<N+1>`, or nothing. When it reports, commit the new version (straight to `main` of this repository) and dispatch the next round on it at once. Never summarise a round's findings into the plan yourself.
 
 ```
 You are an independent reviewer and editor. You have no context beyond this brief.

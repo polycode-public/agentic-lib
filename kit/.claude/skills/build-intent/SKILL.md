@@ -43,7 +43,7 @@ Commit it to `main` (`git push origin main # this repository`). Do not ask wheth
 
 ## 2. The parts, the tasks and the machine
 
-A part is a capability that the kit can add, such as tests in a browser. Read `.agentic-lib/PARTS.md` whole, then `.agentic-lib/INDEX.md` for what is here already (`npx -y github:polycode-public/agentic-lib#v9.0.0 index` writes it). Then choose:
+A part is a capability that the kit can add, such as tests in a browser. Read `.agentic-lib/PARTS.md` whole, then `.agentic-lib/INDEX.md` for what is here already (`npx -y @polycode-public/agentic-lib@{{kit_version}} index` writes it). Then choose:
 
 - **A part suits** when one of its signs ("Suits an intent with") is in the person's words, or in something that the intent cannot exist without. A form means that data arrives: something must receive it, keep it and guard it. Name that sign as the reason. No sign means no part. When two parts have the same sign, take the one that works by itself and offer the other. The factory itself works by pull requests, so a part for them always suits.
 - **Six parts change how the work is done,** and not what is built: `engine`, `cloud-workers`, `relay`, `tick`, `board-page`, `estate`. Show them as on offer. Recommend one only when the person's words ask for it. `engine` also builds from `INTENT.md` by itself, so with this skill two builders would do one job.
@@ -84,7 +84,7 @@ Write the answers in the plan, in the person's words.
 
 ```bash
 bin/worktree-add supervisor factory
-npx -y github:polycode-public/agentic-lib#v9.0.0 add <part> <part> --target <worktree>
+npx -y @polycode-public/agentic-lib@{{kit_version}} add <part> <part> --target <worktree>
 ```
 
 `add` lays the parts that a part requires before it. In that worktree:
@@ -103,7 +103,7 @@ A change of who can see the repository is a step of the person: `https://github.
 
 Write three documents on `main`, in the forms of `.claude/skills/build-intent/forms.md`:
 
-1. `PLAN_<NAME>.md`: the person's words verbatim, the assumptions, the map of the criteria, and the tasks. Each task has the criterion that it serves and its own proof. A criterion that no test can prove says which person checks it, and what they look at.
+1. The plan, with the name and the form of the skill `write-plan`: its roadmap, the person's words verbatim, the assumptions, the map of the criteria, and the tasks. Each task has the criterion that it serves and its own proof. A criterion that no test can prove says which person checks it, and what they look at.
 2. `WAVE_SET_<NAME>.md` for the first set. The code name comes from `/do-next`. Do not run `/wave-set` for it, because that skill asks questions that are answered here.
 3. `NEXT.md`: a row for each step that only the person can do, under `## Human-driven` or `## Machine-ask`. `/iterate` writes the row of a task when the task starts.
 
@@ -112,7 +112,7 @@ Then these must pass:
 ```bash
 bin/intent check
 bin/state board
-node --test test/kit/next-shape.test.mjs
+node --test test/kit/next-shape.test.mjs test/kit/plans.test.mjs
 ```
 
 `bin/intent check` ends with 1 when a criterion has no task or no proof. Commit, and push `main`.

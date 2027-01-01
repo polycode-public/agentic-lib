@@ -154,7 +154,7 @@ calls `ScheduleWakeup` (1200 to 1800 s) as the fallback. Without it the loop sta
    `bin/measure set <NAME>`. Commit the new rows of `measures/`.
    With the part `board-page`, a tick that landed, pushed, merged or dispatched something ends with `bin/publish-board`,
    so that the operator's page is not older than the work.
-10. **Board.** When a wave lands or a PR merges, `/board` with its write-back, then `/unblock`
+10. **Board.** When a wave lands or a PR merges, `/board` for the roadmap of the set, with its write-back, then `/unblock`
    and `/compact-ready`.
 
 ## Gates in the cloud

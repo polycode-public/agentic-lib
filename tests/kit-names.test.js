@@ -11,6 +11,7 @@ import { createHash } from "crypto";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
+import { COMMAND } from "../src/package.mjs";
 import { ROOT, tree } from "./kit-world.js";
 
 // The account numbers of the AWS documentation.
@@ -144,11 +145,33 @@ describe("the names of the estate that the kit comes from", () => {
   it("an example and the holder of the licence pass", () => {
     const right = [
       "Copyright (C) 2026 Polycode Limited",
-      "npx -y github:polycode-public/agentic-lib#v9.0.0 check",
+      `${COMMAND} check`,
       "t@example.com, x@y.example and git@github.com:owner/app.git",
       `arn:aws:iam::${EXAMPLE_ACCOUNTS[2]}:role/x`,
       "session_anvil",
     ];
     expect(problemsIn(right.join("\n"))).toEqual([]);
+  });
+});
+
+// package.json has the version. A file of the kit has {{kit_version}}, and src/ has COMMAND.
+describe("the version of the package", () => {
+  const VERSION_BY_HAND = /agentic-lib(?:@|#v)\d+\.\d+\.\d+|github:polycode-public\/agentic-lib/;
+  const UNPINNED = /npx (?:-y )?@polycode-public\/agentic-lib(?!@(?:\{\{kit_version\}\}|\$\{VERSION\}))/;
+  const linesWith = (text) =>
+    text.split("\n").flatMap((line, index) => (VERSION_BY_HAND.test(line) || UNPINNED.test(line) ? [index + 1] : []));
+
+  it.each(["kit", "src"])("is written by hand in no command of %s/", (folder) => {
+    const found = Object.keys(tree(join(ROOT, folder))).flatMap((path) =>
+      linesWith(readFileSync(join(ROOT, folder, path), "utf8")).map((line) => `${folder}/${path}:${line}`),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it("is found when a command has it by hand, comes from git, or has none", () => {
+    const name = "polycode-public/agentic-lib";
+    expect(linesWith(`npx -y @${name}@{{kit_version}} check`)).toEqual([]);
+    for (const wrong of [`npx -y @${name}@9.0.0 check`, `npx -y github:${name}#v9 check`, `npx -y @${name} check`])
+      expect(linesWith(wrong)).toEqual([1]);
   });
 });
