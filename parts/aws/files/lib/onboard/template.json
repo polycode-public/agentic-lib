@@ -146,6 +146,25 @@
                       "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/cdk-hnb659fds-lookup-role-${AWS::AccountId}-${AWS::Region}"
                     }
                   ]
+                },
+                {
+                  "Sid": "KeepTheLastGoodVersion",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ssm:GetParameter",
+                    "ssm:PutParameter"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${Project}/*/last-good"
+                  }
+                },
+                {
+                  "Sid": "AssumeThePublishRolesOfTheStacks",
+                  "Effect": "Allow",
+                  "Action": "sts:AssumeRole",
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/${Project}-*-publish"
+                  }
                 }
               ]
             }

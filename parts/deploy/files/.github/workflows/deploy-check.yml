@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026-2027 Polycode Limited
+
+# The check of a pull request before a deploy: the tests, the templates of the stacks and the rules that they keep. It has no access
+# to AWS, so a pull request of a stranger can run it. To make it required, add "deploy-check" to `required_checks`. So the job has
+# no `if:` and the trigger has no `paths:`: GitHub takes a skipped job as passed, and waits for ever for a run that never starts.
+
+name: deploy-check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build --if-present
+      - run: npm test --if-present
+      - name: Test the templates of the stacks
+        run: node --test test/kit/aws-stacks.test.mjs
+      - name: Make the templates as the deploy makes them
+        run: |
+          if node infra/bin/names.mjs account region >/dev/null 2>&1; then
+            bin/deploy synth
+          else
+            echo "::notice::repositories.toml names no AWS account yet, so the step before this one is the whole check"
+          fi

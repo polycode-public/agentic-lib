@@ -81,7 +81,7 @@ aws cloudformation describe-stack-events --profile <aws_profile> --region <aws_r
 |---|---|
 | `Not authorized to perform sts:AssumeRoleWithWebIdentity` | The role trusts another subject. A renamed repository or a job with `environment:` changes it. Run `bin/aws-setup --dry-run` |
 | `ROLLBACK_COMPLETE` on the first deploy | The stack was never made. Its empty shell must go before the next try: "Remove one stack" |
-| The deploy is green and the proof is red | The new version is live and wrong. Revert the commit on `main`, then find the fault |
+| The deploy is green and the proof is red | The new version is wrong. With the part `deploy`, the way back serves the last good version by itself: read the last line of the run, and go on with the skill `deploy`, "A red deploy". Without it, the new version is live: revert the commit on `main`, then find the fault |
 
 ## Remove one stack
 

@@ -52,7 +52,8 @@ After the first look at the account, choose the options and run the program agai
 Each of these deletes something, so each waits for the person's yes.
 
 1. Delete the other stacks of this repository first, because the access stack holds the role that deletes them. `AWS_ACCOUNT.md` lists them. In the console: CloudFormation, the stack, **Delete**.
-2. In S3, open the bucket `cdk-hnb659fds-assets-<account>-<region>` and choose **Empty**. AWS does not delete a bucket that has files. Leave this out when `CdkBootstrap` was `there`.
-3. When another repository came to use the identity provider that this stack made, stop: the provider goes with the stack. IAM, **Roles**, shows each role that trusts it.
-4. Delete the stack `<project>-access`. It takes all that it made. A provider and a bootstrap that were `there` stay.
-5. Delete the variable `AWS_DEPLOY_ROLE_ARN` in the settings of the repository.
+2. With the part `deploy`, delete each parameter `/<project>/<stage>/last-good`. In the console: Systems Manager, **Parameter Store**. On a command line, `bin/aws-remove` deletes them with the stacks.
+3. In S3, open the bucket `cdk-hnb659fds-assets-<account>-<region>` and choose **Empty**. AWS does not delete a bucket that has files. Leave this out when `CdkBootstrap` was `there`.
+4. When another repository came to use the identity provider that this stack made, stop: the provider goes with the stack. IAM, **Roles**, shows each role that trusts it.
+5. Delete the stack `<project>-access`. It takes all that it made. A provider and a bootstrap that were `there` stay.
+6. Delete the variable `AWS_DEPLOY_ROLE_ARN` in the settings of the repository.

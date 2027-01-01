@@ -11,13 +11,28 @@ export function projectOf(folder) {
   return (/^[A-Za-z]/.test(name) ? name : `r-${name}`).slice(0, 40).replace(/-$/, "");
 }
 
-export function namesOf(supervisor) {
+// The stage of a deploy is the environment variable DEPLOY_STAGE, and with none it is prod. The stacks of prod have the
+// names that they have with no stage. Another stage is a second set of the stacks: app-hello is app-ci-hello there.
+// DEPLOY_HOLDING=on asks for the holding page of the part deploy.
+function stageOf({ DEPLOY_STAGE: stage = "" }) {
+  if (stage === "" || stage === "prod") return "prod";
+  if (!/^[a-z][a-z0-9-]{0,18}[a-z0-9]$/.test(stage)) throw new Error(`DEPLOY_STAGE is '${stage}'. A stage has 2 to 20 small letters, digits and hyphens, and starts with a letter`);
+  return stage;
+}
+
+export function namesOf(supervisor, environment = process.env) {
   const fact = (name) => {
     if (!supervisor[name]) throw new Error(`repositories.toml has no ${name} in [supervisor]. The skill aws-account says how to get it`);
     return supervisor[name];
   };
+  const project = projectOf(supervisor.folder);
+  const stage = stageOf(environment);
   const names = {
-    project: projectOf(supervisor.folder),
+    project,
+    stage,
+    // The start of the name of each stack of this stage.
+    prefix: stage === "prod" ? project : `${project}-${stage}`,
+    holding: environment.DEPLOY_HOLDING === "on",
     repository: supervisor.github,
     // An account that has no IAM Identity Center has no session name, and `aws login` signs in to it.
     session: supervisor.aws_sso_session ?? "",

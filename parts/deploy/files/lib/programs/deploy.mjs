@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026-2027 Polycode Limited
+
+// The program bin/deploy, which describes its use.
+
+import { execFileSync } from "node:child_process";
+import { resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { HERE } from "../repositories.mjs";
+import { dueOf, problemsOfAssembly, stageOfBranch, sweep } from "../deploy/branches.mjs";
+import { liveOf } from "../deploy/live.mjs";
+import { back, change, changed, good, run, say, smoke } from "../deploy/steps.mjs";
+import { synthesise, treeOf } from "../deploy/tree.mjs";
+
+const USAGE = "usage: bin/deploy status|change|smoke|good|back|synth [--stage <stage>] [--force], stage-of <branch>, branch <folder> --stage <stage>, sweep [--dry-run]";
+
+const commands = {
+  status({ live }) {
+    const last = live.lastGood();
+    if (!last?.version) return console.log(`no version has passed the smoke journey yet (${live.parameter})`);
+    console.log(`last good: ${last.version}`);
+    if (Object.keys(last.stacks).length === 0) console.log("a deploy is in progress, or one ended with no good version. So another version can serve now");
+  },
+  async change({ tree, live, options }) {
+    await change(tree, live, options);
+  },
+  smoke: ({ tree }) => smoke(tree, changed(tree)),
+  good: ({ tree, live }) => good(tree, live, changed(tree)),
+  async back({ tree, live }) {
+    if (!(await back(tree, live))) process.exitCode = 1;
+  },
+  async synth({ tree }) {
+    const { folder, stacks } = await synthesise(tree);
+    console.log(`${stacks.map(({ name }) => name).join(", ")} in ${folder}`);
+  },
+  async branch({ tree, live, argument }) {
+    const folder = resolve(argument);
+    const problems = tree.names.stage.startsWith("b-") ? problemsOfAssembly(folder, tree.names) : [`${tree.names.stage} is no stage of a branch`];
+    if (problems.length > 0) throw new Error(`nothing was deployed:\n${problems.join("\n")}`);
+    run(tree.root, live.signedIn, "npx", "--no-install", "cdk", "deploy", "--all", "--app", folder, "--require-approval", "never");
+    const mine = live.stacks().filter(({ StackName }) => StackName.startsWith(`${tree.names.prefix}-`));
+    for (const { StackName, Outputs = [] } of mine) for (const { OutputKey, OutputValue } of Outputs) say(`${StackName} ${OutputKey}: ${OutputValue}`);
+    say(`The sweep removes these stacks ${tree.settings.branchHours} hours after their last deploy, or when the branch is gone.`);
+  },
+  sweep({ tree, live, options }) {
+    const { repository } = tree.names;
+    const branches = execFileSync("gh", ["api", `repos/${repository}/branches?per_page=100`, "--paginate", "--jq", ".[].name"], { encoding: "utf8" }).split("\n").filter(Boolean);
+    // Each repository that deploys has main. With no main in the answer, the list is not the whole list.
+    if (!branches.includes("main")) throw new Error(`GitHub gave no branch main of ${repository}, so nothing was removed`);
+    const due = dueOf(live.stacks(), { repository, branches, hours: tree.settings.branchHours });
+    if (due.length === 0) console.log("no stack of a branch is due");
+    if (options["dry-run"]) for (const { name, why } of due) console.log(`dry-run: delete the stack ${name}, because ${why}`);
+    else sweep(live, due);
+  },
+};
+
+try {
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { "stage": { type: "string", default: "prod" }, "force": { type: "boolean" }, "dry-run": { type: "boolean" } } });
+  const [name, argument, ...rest] = positionals;
+  const takesOne = name === "stage-of" || name === "branch";
+  if (rest.length > 0 || takesOne !== (argument !== undefined) || !(name === "stage-of" || Object.hasOwn(commands, name))) throw Object.assign(new Error(USAGE), { usage: true });
+  if (name === "stage-of") console.log(stageOfBranch(argument));
+  else {
+    const tree = await treeOf(HERE, { stage: values.stage });
+    // Read at the first use, because synth needs no account.
+    let live;
+    const context = { tree, argument, options: values, get live() { return (live ??= liveOf(tree.names)); } };
+    await commands[name](context);
+  }
+} catch (error) {
+  const usage = error.usage || error.code?.startsWith("ERR_PARSE_ARGS");
+  console.error(usage ? USAGE : `bin/deploy: ${error.message}`);
+  process.exitCode = usage ? 2 : 1;
+}

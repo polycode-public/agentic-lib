@@ -26,7 +26,7 @@ Both trust GitHub's OIDC provider for `main` of this repository alone. `bin/aws-
 
 | Role | May | Used by | Repository variable |
 |---|---|---|---|
-| `<project>-deploy` | take the roles of the CDK bootstrap in the region | `deploy.yml` | `AWS_DEPLOY_ROLE_ARN` |
+| `<project>-deploy` | take the roles of the CDK bootstrap in the region, take the roles `<project>-*-publish` of its stacks, and read and write the parameters `/<project>/*/last-good` | `deploy.yml` | `AWS_DEPLOY_ROLE_ARN` |
 | `<project>-cloud-worker`, an option | read the stacks and logs of this repository | `cloud-credentials.yml` | `AWS_CLOUD_WORKER_ROLE_ARN` |
 
 **What a push to `main` can do.** The bootstrap's roles hand each deploy to CloudFormation, which works with the bootstrap's execution role. By default that role has `AdministratorAccess` (https://docs.aws.amazon.com/cdk/v2/guide/bootstrapping-customizing.html). So a push to `main` can change everything in the account, also what other projects have there. Protect `main`, and give what must be safe an account of its own. `bin/aws-setup --dry-run` prints the policies that the role has now.

@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Polycode Limited
 #
-# Takes this repository out of its AWS account: its repository variables, its stacks with their data, and its two roles. The
-# account can hold other projects, so it takes a stack by its tag `repository` and a role by its tag or its trust, and
-# never by the name alone. Each write is printed before it runs.
+# Takes this repository out of its AWS account: its repository variables, its stacks with their data, the parameters
+# /<project>/<stage>/last-good of the part deploy, and its two roles. The account can hold other projects, so it takes a stack
+# by its tag `repository` and a role by its tag or its trust, and never by the name alone. A parameter has no tag. Only the
+# deploy role writes it, so it goes when that role is this repository's. Each write is printed before it runs.
 #
 #   bin/aws-remove --dry-run                reads, and prints each write in its place
 #   bin/aws-remove --confirm <owner/name>   does the writes. The name is that of this repository on GitHub
@@ -48,6 +49,15 @@ VARIABLES=
 for name in AWS_DEPLOY_ROLE_ARN AWS_CLOUD_WORKER_ROLE_ARN; do
   if present gh api "repos/$REPOSITORY/actions/variables/$name"; then VARIABLES="$VARIABLES $name"; fi
 done
+lasts=$(aws ssm get-parameters-by-path --region "$REGION" --path "/$PROJECT" --recursive --query 'Parameters[].Name' --output json) || die "cannot read the parameters of $REGION"
+PARAMETERS=$(jq -r '.[] | select(test("^/[^/]+/[^/]+/last-good$"))' <<<"$lasts")
+case " $ROLES " in
+  *" $PROJECT-deploy "*) ;;
+  *)
+    for name in $PARAMETERS; do echo "kept: the parameter $name in $REGION. The role $PROJECT-deploy, which writes it, is not there to say whose it is"; done
+    PARAMETERS=
+    ;;
+esac
 regions=$(aws ec2 describe-regions --region "$REGION" --output json) || die "cannot read the regions of the account"
 : >"$WORK/stacks"
 for region in $(jq -r '.Regions[].RegionName' <<<"$regions" | sort); do
@@ -88,6 +98,9 @@ while [ -s "$WORK/stacks" ]; do
   fi
   mv "$WORK/again" "$WORK/stacks"
 done
+
+# The roles go last, so that a run that stops here still finds whose the parameters are.
+for name in $PARAMETERS; do run aws ssm delete-parameter --region "$REGION" --name "$name"; done
 
 for role in $ROLES; do
   inline=$(aws iam list-role-policies --role-name "$role" --output json)

@@ -46,4 +46,17 @@ describe("the stacks of infra/stacks", () => {
       assert.deepEqual({ project: tags.project, repository: tags.repository }, { project: names.project, repository: names.repository });
     }
   });
+
+  it("are a second set in another stage, and a stack with a name of its own stays out of it", async () => {
+    const { buildApp } = await import("../../infra/lib/stacks.mjs");
+    const ci = namesOf({ ...supervisor, aws_account: names.account, aws_region: names.region }, { DEPLOY_STAGE: "ci" });
+    const built = await buildApp(ci, { outdir: join(outdir, "ci") });
+    const inCi = built.app.synth().stacks;
+    assert.ok(inCi.length <= stacks.length);
+    for (const { stackName, tags, template } of inCi) {
+      assert.ok(stackName.startsWith(`${names.project}-ci-`), stackName);
+      assert.deepEqual([tags.stage, tags.repository], ["ci", names.repository]);
+      assert.deepEqual(judge(template, ci.prefix, built.stacks.find(({ stack }) => stack.stackName === stackName).allow), []);
+    }
+  });
 });

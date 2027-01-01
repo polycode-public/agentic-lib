@@ -65,6 +65,18 @@ Claude Code cloud sessions build the tasks of the board, each on a private copy 
 - **Steps of a person:** make the cloud environment on claude.ai/code one time; give the Claude GitHub App access to each work repository; start each session in a terminal or from a link.
 - **Proof:** A worker replies `ready: <codename>`, and its branch claude/<codename>-<task> lands.
 
+## deploy
+
+Each deploy is checked by a journey on the live address, and the last good version serves again by itself when the journey fails.
+
+- **Suits an intent with:** a system that people use while it changes; more than one change in a day to a live system; a change that must be seen live before it is merged.
+- **Adds the parts:** `aws`, `behaviour`.
+- **Skills:** `/deploy`.
+- **Tools:** the tools of the parts aws and behaviour.
+- **Cost:** None for a month on its own: the one SSM parameter of each stage has no charge. Each stack of a branch costs what the same stack of prod costs, for a day at most unless you change the limit.
+- **Steps of a person:** run bin/aws-setup again after this part is added, because the deploy role gets a permission; say what the smoke journey must prove.
+- **Proof:** A change that breaks the live address ends its run red, and the run names the earlier version that serves again.
+
 ## engine
 
 Issues and INTENT.md become draft pull requests in GitHub Actions, by one `claude -p` run for each trigger.

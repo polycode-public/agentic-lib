@@ -11,6 +11,18 @@
         "arn:aws:iam::__ACCOUNT__:role/cdk-hnb659fds-image-publishing-role-__ACCOUNT__-__REGION__",
         "arn:aws:iam::__ACCOUNT__:role/cdk-hnb659fds-lookup-role-__ACCOUNT__-__REGION__"
       ]
+    },
+    {
+      "Sid": "KeepTheLastGoodVersion",
+      "Effect": "Allow",
+      "Action": ["ssm:GetParameter", "ssm:PutParameter"],
+      "Resource": "arn:aws:ssm:__REGION__:__ACCOUNT__:parameter/__PROJECT__/*/last-good"
+    },
+    {
+      "Sid": "AssumeThePublishRolesOfTheStacks",
+      "Effect": "Allow",
+      "Action": "sts:AssumeRole",
+      "Resource": "arn:aws:iam::__ACCOUNT__:role/__PROJECT__-*-publish"
     }
   ]
 }

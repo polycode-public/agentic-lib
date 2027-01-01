@@ -111,7 +111,7 @@ Last, fill in `AWS_ACCOUNT.md`, commit it with `repositories.toml`, and go on wi
 This deletes the stacks and the data in them. Say which data that is, from `AWS_ACCOUNT.md`, and ask whether a copy is needed.
 
 1. Run `bin/aws-remove --dry-run`. Give the person the whole output.
-2. After the yes, run `bin/aws-remove --confirm {{github}}`. It takes the repository variables, then the stacks with the tag of this repository in each region, then the two roles.
+2. After the yes, run `bin/aws-remove --confirm {{github}}`. It takes the repository variables, then the stacks with the tag of this repository in each region, then the parameters `/<project>/<stage>/last-good` of the part `deploy`, then the two roles.
 3. Give the person each line that starts with `kept`. A bucket or a table that a stack keeps by its own setting still costs money until the person deletes it.
 4. The provider and the bootstrap stay, because other projects can use them. So do the files that the CDK uploaded. `cdk gc` finds uploaded files that no stack uses: https://docs.aws.amazon.com/cdk/v2/guide/ref-cli-cmd-gc.html
 5. When the access came from the skill `onboard`, its stack has the roles, the bootstrap and perhaps the provider. Remove it last, by "Take the access away" of that skill.

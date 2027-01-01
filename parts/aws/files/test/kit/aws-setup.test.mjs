@@ -50,6 +50,11 @@ test("the setup trusts main of this repository alone, and gives the bootstrap's 
   const [{ Action, Resource }] = roles["app-deploy"].policies.deploy.Statement;
   assert.equal(Action, "sts:AssumeRole");
   assert.deepEqual(Resource, ["deploy", "file-publishing", "image-publishing", "lookup"].map((name) => `arn:aws:iam::${ACCOUNT}:role/cdk-hnb659fds-${name}-role-${ACCOUNT}-eu-west-2`));
+  const others = roles["app-deploy"].policies.deploy.Statement.slice(1).map(({ Action: action, Resource: resource }) => [action, resource]);
+  assert.deepEqual(others, [
+    [["ssm:GetParameter", "ssm:PutParameter"], `arn:aws:ssm:eu-west-2:${ACCOUNT}:parameter/app/*/last-good`],
+    ["sts:AssumeRole", `arn:aws:iam::${ACCOUNT}:role/app-*-publish`],
+  ]);
   assert.deepEqual(variables, { AWS_DEPLOY_ROLE_ARN: `arn:aws:iam::${ACCOUNT}:role/app-deploy` });
 
   const second = run("aws-setup", "--cloud-workers");
@@ -96,6 +101,7 @@ const full = () => ({
   // `app-data` gives a value to `app-hello`, and CloudFormation answers with it first.
   stacks: [stackOf("app-data", OWN), stackOf("app-hello", OWN, { needs: "app-data" }), stackOf("app-hello-Nested", OWN, { ParentId: "x" }), stackOf("app-two-hello", { repository: "owner/app-two" }), stackOf("other", {}), stackOf("app-edge", OWN, { region: "us-east-1" })],
   closed: ["ap-south-1"],
+  parameters: { "/app/prod/last-good": "1", "/app/ci/last-good": "2", "/app/prod/own": "3", "/app-two/prod/last-good": "4" },
 });
 
 test("the removal takes this repository's variables, stacks and roles, and nothing of a repository with a name like it", (t) => {
@@ -109,18 +115,29 @@ test("the removal takes this repository's variables, stacks and roles, and nothi
   assert.match(dry.text, /kept: the stack app-two-hello in eu-west-2/);
   assert.match(dry.text, /region ap-south-1: closed to this sign-in/);
 
+  assert.deepEqual([...dry.text.matchAll(/^dry-run: aws ssm delete-parameter .*--name (\S+)$/gm)].map(([, name]) => name).sort(), ["/app/ci/last-good", "/app/prod/last-good"]);
+
   const done = run("aws-remove", "--confirm", "owner/app");
   assert.equal(done.status, 0, done.text);
   assert.match(done.text, /kept by the stack: AWS::S3::Bucket a-bucket/);
   assert.equal(done.writes[0], "gh variable delete AWS_DEPLOY_ROLE_ARN");
   assert.equal(done.writes.at(-1), "aws iam delete-role");
-  const { stacks, roles, variables, provider, bootstrap } = read();
+  const { stacks, roles, variables, provider, bootstrap, parameters } = read();
+  assert.deepEqual(Object.keys(parameters), ["/app/prod/own", "/app-two/prod/last-good"]);
   assert.deepEqual(stacks.filter(({ ParentId }) => !ParentId).map(({ StackName }) => StackName), ["app-two-hello", "other"]);
   assert.deepEqual({ roles: Object.keys(roles), variables, provider, bootstrap }, { roles: ["app-two-deploy"], variables: { OTHER: "y" }, provider: true, bootstrap: true });
 
   const again = run("aws-remove", "--confirm", "owner/app");
   assert.equal(again.status, 0, again.text);
   assert.deepEqual(again.writes, []);
+});
+
+test("with no deploy role, the removal keeps the last good versions and names them", (t) => {
+  const { run, read } = world(t, { ...full(), roles: {} });
+  const { status, text } = run("aws-remove", "--confirm", "owner/app");
+  assert.equal(status, 0, text);
+  assert.match(text, /kept: the parameter \/app\/prod\/last-good in eu-west-2/);
+  assert.ok("/app/prod/last-good" in read().parameters);
 });
 
 test("the removal stops with no write: no confirmation, another name, a deploy in progress", (t) => {
@@ -139,4 +156,5 @@ test("a stack that does not go stops the removal, and the roles stay", (t) => {
   assert.equal(status, 1);
   assert.match(text, /app-data in eu-west-2 did not go: Waiter StackDeleteComplete failed/);
   assert.ok("app-deploy" in read().roles);
+  assert.ok("/app/prod/last-good" in read().parameters);
 });

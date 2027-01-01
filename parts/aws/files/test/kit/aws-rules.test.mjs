@@ -29,6 +29,12 @@ test("a fact that is not there stops only what reads it, and names itself", () =
   assert.throws(() => names.account, /no aws_account in \[supervisor\].*aws-account/);
 });
 
+test("prod has the names with no stage, another stage has its own, and a stage that a name cannot hold stops", () => {
+  const prefixOf = (stage) => namesOf({ folder: "app", github: "owner/app" }, { DEPLOY_STAGE: stage }).prefix;
+  assert.deepEqual([undefined, "", "prod", "ci"].map(prefixOf), ["app", "app", "app", "app-ci"]);
+  for (const stage of ["CI", "c", "1st", "a_b", "ci-", "a".repeat(21), "ci; id"]) assert.throws(() => prefixOf(stage), /DEPLOY_STAGE is/);
+});
+
 test("each fault gives its problem", () => {
   assert.deepEqual(policy({}), []);
   assert.deepEqual(policy({ Resource: "*" }), ["It: the resource * for s3:GetObject"]);
