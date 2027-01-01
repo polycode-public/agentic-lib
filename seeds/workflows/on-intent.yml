@@ -29,7 +29,7 @@ jobs:
       github.event_name == 'push' ||
       github.event.label.name == 'ready' ||
       github.event.assignee.login == 'agentic-lib[bot]'
-    uses: polycode-public/agentic-lib/.github/workflows/transform.yml@v8
+    uses: polycode-public/agentic-lib/.github/workflows/transform.yml@v9
     with:
       type: deliver-intent
       work_item: ${{ inputs.work_item || (github.event.issue && github.event.issue.number) || 'INTENT.md' }}

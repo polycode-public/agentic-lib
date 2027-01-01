@@ -1,4 +1,4 @@
-# intentïon `agentic-lib` — Features (8.x)
+# intentïon `agentic-lib` — Features (9.x)
 
 8.0.0 is the "thin wrapper" port. The bespoke engine (the agent loop, `src/copilot/`
 sessions, `tools.js`, the committed plan engine, ~6,000 lines of vendored workflows)
@@ -16,13 +16,13 @@ agent stack. Feature inventory below; the deleted machinery is recorded for hist
 | 5 | **The intent / mission library** | 19 kyu/dan-graded INTENT seeds + `index.toml` (`missions/`). |
 | 6 | **The benchmark harness + reports** | `benchmarks/ITERATION_BENCHMARKS_*.md`, `benchmarks/reports/` (018–020). Affordable again on metered Bedrock. |
 | 7 | **The `init` CLI** | `init [--purge] [--mission <name>]` lays seeds into a consumer repo and (with `--purge`) cleans its GitHub side. npx, not a runtime dependency. |
-| 8 | **Consumer seeds** | `INTENT.md`, assembled `AGENTS.md`, slim `agentic-lib.toml`, the 3 thin `on-*.yml` workflows pinning `transform.yml@v8`, zero src/tests (`seeds/`). |
+| 8 | **Consumer seeds** | `INTENT.md`, assembled `AGENTS.md`, slim `agentic-lib.toml`, the 3 thin `on-*.yml` workflows pinning `transform.yml@v9`, zero src/tests (`seeds/`). |
 | 9 | **The summary export** (`.github/workflows/summary-export.yml`) | Reusable `workflow_call`; pulls the repo's marginalia graph summary and publishes `agentic-lib-logs/summary.json` (the file the intentïon.com embed fetches). No-ops until bound to a graph. |
-| 10 | **Distribution** | Versioned releases under `@polycode-public/agentic-lib` (not yet on npm — consumed via the `@v8` git ref); the `v8` moving tag is the bill-of-materials pin. |
+| 10 | **Distribution** | Versioned releases of `@polycode-public/agentic-lib` on npm, from 9.1.0. The workflows are called at the moving tag `v9`, which is the bill-of-materials pin. |
 
 ## C1–C8 conformance (the counterparty contract)
 
-The delivery-loop counterparty contract from the marginalia plan, satisfied by 8.x:
+The delivery-loop counterparty contract from the marginalia plan, satisfied by 9.x:
 
 - **C1 programmatic trigger** — the graph's `work_item_assign` is a workflow dispatch; the graph is the trigger.
 - **C2 brief → change proposal** — `deliver-intent` is the whole purpose.

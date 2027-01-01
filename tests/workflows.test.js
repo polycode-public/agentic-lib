@@ -4,6 +4,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import yaml from "js-yaml";
+import { MAJOR } from "./major.js";
 
 const WF = join(import.meta.dirname, "../.github/workflows");
 
@@ -43,9 +44,9 @@ describe(".github/workflows", () => {
 describe("init.yml — the reusable seed refresh", () => {
   const doc = load("init.yml");
 
-  it("runs the engine part of v9", () => {
+  it("runs the engine part of the major version", () => {
     const { inputs } = (doc.on || doc.true).workflow_call;
-    expect(inputs.ref.default).toBe("v9");
+    expect(inputs.ref.default).toBe(`v${MAJOR}`);
     const { run } = doc.jobs.init.steps.find(({ name }) => name === "Run agentic-lib init");
     expect(run).toContain("ARGS=(add engine)");
     expect(run).toContain('[ "${MODE}" = "reset" ] && ARGS=(init --purge)');

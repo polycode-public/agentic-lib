@@ -8,7 +8,7 @@
   tools (file I/O, command execution, web fetch, `gh`, MCP) over adding packages.
   Justify every new runtime dependency.
 - **CI is thin**: workflows are a trigger plus a `uses:` of the shared
-  `agentic-lib/.github/workflows/transform.yml@v8`. Keep bespoke bash to a minimum.
+  `agentic-lib/.github/workflows/transform.yml@v9`. Keep bespoke bash to a minimum.
 - **One transformation per run**: a single linear session whose only state is the
   checkout. No multi-step plan, no in-run budget ladder — iteration is a *new*
   trigger (a review comment, a re-assignment), never a loop counter.

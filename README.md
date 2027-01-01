@@ -110,7 +110,7 @@ One trigger (an issue, a review, a schedule, `INTENT.md`) starts one `claude -p`
 
 **`init --purge` changes GitHub.** It closes the open issues and pull requests, deletes workflow runs, and deletes branches. It keeps `main`, `master`, `template`, `gh-pages`, the current branch and protected branches. It overwrites source and test files. Run it with `--dry-run` first.
 
-**Repositories on version 8 go on as they are.** The workflows that they call are at the tag `v8`, and a release of version 9 does not move it. In version 9, plain `init` lays the kit; the engine that `init` laid before is `add engine`. The workflows that `add engine` lays call `transform.yml@v8`.
+**Repositories on version 8 go on as they are.** The workflows that they call are at the tag `v8`, and a release of version 9 does not move it. In version 9, plain `init` lays the kit; the engine that `init` laid before is `add engine`. The workflows that `add engine` lays call `transform.yml@v9`.
 
 `benchmarks/` holds the delivery benchmark on the mission library. [`CONCEPT.md`](CONCEPT.md) says why the package has a kit and an engine.
 

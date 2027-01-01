@@ -4,6 +4,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, existsSync, readdirSync } from "fs";
 import { join } from "path";
 import { parse as parseToml } from "smol-toml";
+import { MAJOR } from "./major.js";
 
 const SEEDS = join(import.meta.dirname, "../seeds");
 
@@ -24,27 +25,27 @@ describe("seeds (what init lays into a consumer repo)", () => {
     expect(doc.paths.intent).toBe("INTENT.md");
   });
 
-  it("ships the thin consumer workflows pinning agentic-lib reusables @v8", () => {
+  it("ships the thin consumer workflows pinning agentic-lib reusables at the major version of this package", () => {
     const wfDir = join(SEEDS, "workflows");
     const files = readdirSync(wfDir)
       .filter((f) => f.endsWith(".yml"))
       .sort();
     expect(files).toEqual(["on-init.yml", "on-intent.yml", "on-review.yml", "on-schedule.yml", "test.yml"]);
-    // The reusable-consuming workflows pin agentic-lib @v8; test.yml is a plain CI gate.
+    // The reusable-consuming workflows pin agentic-lib at its major tag; test.yml is a plain CI gate.
     const reusableConsumers = ["on-init.yml", "on-intent.yml", "on-review.yml", "on-schedule.yml"];
     for (const f of reusableConsumers) {
       const content = readFileSync(join(wfDir, f), "utf8");
-      expect(content).toMatch(/polycode-public\/agentic-lib\/\.github\/workflows\/[\w-]+\.yml@v8/);
+      expect(content).toContain("polycode-public/agentic-lib/.github/workflows/");
     }
     // on-init pins the init reusable; the delivery trio pin transform.
-    expect(readFileSync(join(wfDir, "on-init.yml"), "utf8")).toContain("init.yml@v8");
+    expect(readFileSync(join(wfDir, "on-init.yml"), "utf8")).toContain(`init.yml@v${MAJOR}`);
     for (const f of ["on-intent.yml", "on-review.yml", "on-schedule.yml"]) {
-      expect(readFileSync(join(wfDir, f), "utf8")).toContain("transform.yml@v8");
+      expect(readFileSync(join(wfDir, f), "utf8")).toContain(`transform.yml@v${MAJOR}`);
     }
     // test.yml is the mechanical green/red gate: runs the unit suite, no reusable.
     const testWf = readFileSync(join(wfDir, "test.yml"), "utf8");
     expect(testWf).toContain("npm test");
-    expect(testWf).not.toContain("transform.yml@v8");
+    expect(testWf).not.toContain("transform.yml@");
   });
 
   it("ships the clean product skeleton seeds (library + browser demo + behaviour)", () => {

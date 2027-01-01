@@ -39,7 +39,7 @@ permissions:
 
 jobs:
   init:
-    uses: polycode-public/agentic-lib/.github/workflows/init.yml@v8
+    uses: polycode-public/agentic-lib/.github/workflows/init.yml@v9
     with:
       mode: ${{ inputs.mode }}
       mission: ${{ inputs.mission }}

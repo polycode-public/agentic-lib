@@ -60,7 +60,7 @@ A part claims few keys of a merged file. The kit leaves the script `test` to the
 - The tag must equal the version in `package.json` and `package-lock.json`. A second run on a published version publishes nothing and is green.
 - No npm token exists. npm trusts `release.yml` of this repository by its name: do not rename the file.
 - `tests/installed.mjs` is what the release runs on the installed package.
-- A consumer of the kit names a version (`@polycode-public/agentic-lib@9.1.0`). A consumer of the engine names a major tag in its workflows. `seeds/workflows/` names `v8`.
+- A consumer of the kit names a version (`@polycode-public/agentic-lib@9.1.0`). A consumer of the engine names a major tag in its workflows. `seeds/workflows/` names `v9`.
 
 ## The engine
 

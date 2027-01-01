@@ -19,7 +19,7 @@ permissions:
   id-token: write
 jobs:
   tend:
-    uses: polycode-public/agentic-lib/.github/workflows/transform.yml@v8
+    uses: polycode-public/agentic-lib/.github/workflows/transform.yml@v9
     with:
       type: ${{ inputs.type || 'tend' }}
       work_item: 0

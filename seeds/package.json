@@ -9,12 +9,12 @@
     "test:unit": "vitest --run --coverage tests/unit/*.test.js",
     "test:behaviour": "npx playwright test --config playwright.config.js",
     "start:cli": "node src/lib/main.js",
-    "init": "npx -y github:polycode-public/agentic-lib#v8 init",
-    "init:dry": "npx -y github:polycode-public/agentic-lib#v8 init --dry-run",
-    "reset": "npx -y github:polycode-public/agentic-lib#v8 init --purge",
-    "reset:mission": "npx -y github:polycode-public/agentic-lib#v8 init --purge --mission",
-    "missions": "npx -y github:polycode-public/agentic-lib#v8 init --list-missions",
-    "engine:version": "npx -y github:polycode-public/agentic-lib#v8 version"
+    "init": "npx -y --min-release-age=0 @polycode-public/agentic-lib@9 add engine",
+    "init:dry": "npx -y --min-release-age=0 @polycode-public/agentic-lib@9 add engine --dry-run",
+    "reset": "npx -y --min-release-age=0 @polycode-public/agentic-lib@9 init --purge",
+    "reset:mission": "npx -y --min-release-age=0 @polycode-public/agentic-lib@9 init --purge --mission",
+    "missions": "npx -y --min-release-age=0 @polycode-public/agentic-lib@9 init --list-missions",
+    "engine:version": "npx -y --min-release-age=0 @polycode-public/agentic-lib@9 version"
   },
   "keywords": [],
   "author": "",

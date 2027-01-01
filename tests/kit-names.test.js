@@ -13,6 +13,7 @@ import { join } from "path";
 import { describe, expect, it } from "vitest";
 import { COMMAND } from "../src/package.mjs";
 import { ROOT, tree } from "./kit-world.js";
+import { MAJOR } from "./major.js";
 
 // The account numbers of the AWS documentation.
 const EXAMPLE_ACCOUNTS = ["000000000000", "111122223333", "123456789012"];
@@ -164,8 +165,8 @@ describe("the command that names the package", () => {
   const BY_HAND = /agentic-lib(?:@|#v)\d+\.\d+\.\d+/;
   const NAMED = /npx (?:-\S+ )*(?:github:|@)polycode-public\/agentic-lib[^\s`"]*/g;
   const FORM = "npx -y --min-release-age=0 @polycode-public/agentic-lib@";
-  // The engine follows a major version.
-  const ENGINE = { "parts/engine/files/package.json": "npx -y github:polycode-public/agentic-lib#v9" };
+  // The engine follows a major version, in these two files alone.
+  const ENGINE = ["parts/engine/files/package.json", "seeds/package.json"];
   const wrongIn = (text, right) =>
     text.split("\n").flatMap((line, index) => {
       const commands = [...line.matchAll(NAMED)].map(([command]) => command);
@@ -178,11 +179,14 @@ describe("the command that names the package", () => {
   it.each([
     ["kit", KIT],
     ["parts", KIT],
+    ["seeds", KIT],
     ["src", [...KIT, `${FORM}\${VERSION}`, `${FORM}<version>`]],
   ])("has the one form in each file of %s/", (folder, right) => {
     const found = Object.keys(tree(join(ROOT, folder))).flatMap((path) => {
       const file = `${folder}/${path}`;
-      return wrongIn(readFileSync(join(ROOT, file), "utf8"), ENGINE[file] ?? right).map((line) => `${file}:${line}`);
+      return wrongIn(readFileSync(join(ROOT, file), "utf8"), ENGINE.includes(file) ? [`${FORM}${MAJOR}`] : right).map(
+        (line) => `${file}:${line}`,
+      );
     });
     expect(found).toEqual([]);
   });
@@ -200,6 +204,7 @@ describe("the command that names the package", () => {
       `npx --min-release-age=0 -y @${name}@{{kit_version}} check`,
       `npx -y --min-release-age=0 @${name}@9.0.0 check`,
       `npx -y --min-release-age=0 @${name} check`,
+      `npx -y --min-release-age=0 @${name}@${MAJOR} check`,
       `npx -y github:${name}#v9 check`,
       `${KIT[0]} check && npx @${name} check`,
     ])

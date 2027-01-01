@@ -122,7 +122,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: polycode-public/agentic-lib
-          ref: v8
+          ref: v9
           path: .engine
 
       # Bedrock lane: vend short-lived AWS creds via GitHub OIDC. Skipped on the
