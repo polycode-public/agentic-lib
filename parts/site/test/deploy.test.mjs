@@ -273,7 +273,9 @@ console.log(JSON.stringify({
 }[command]));
 `);
   chmodSync(join(programs, "aws"), 0o755);
-  const drift = (DRIFTED) => spawnSync(join(world.root, "bin/site"), ["drift"], { encoding: "utf8", env: { ...process.env, DRIFTED, PATH: `${programs}:${process.env.PATH}` } });
+  // The world has no aws_profile, so the program signs in as a workflow does.
+  const KEYS = { AWS_ACCESS_KEY_ID: "key", AWS_SECRET_ACCESS_KEY: "secret" };
+  const drift = (DRIFTED) => spawnSync(join(world.root, "bin/site"), ["drift"], { encoding: "utf8", env: { ...process.env, ...KEYS, DRIFTED, PATH: `${programs}:${process.env.PATH}` } });
   assert.deepEqual([drift("").status, drift("").stdout], [0, "no resource was changed by hand\n"]);
   for (const region of ["eu-west-2", "us-east-1"]) {
     const { status, stderr } = drift(region);

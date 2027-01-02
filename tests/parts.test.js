@@ -312,6 +312,33 @@ describe("a test that starts a program", () => {
     expect(TESTS.filter((path) => isOpen(reached(path)))).toEqual([]);
   });
 
+  it("sees the same in the cloud, on a laptop and on a runner of GitHub, and a stand-in keeps what its test gave it", () => {
+    const place = {
+      AWS_ACCESS_KEY_ID: "a",
+      AWS_PROFILE: "b",
+      CLAUDE_CODE_REMOTE: "true",
+      CLAUDECODE: "1",
+      GITHUB_ACTIONS: "true",
+      GH_TOKEN: "c",
+      UV_NATIVE_TLS: "1",
+      ANTHROPIC_BASE_URL: "d",
+      GIT_DIR: "e",
+    };
+    const own = JSON.stringify(join(ROOT, "kit", OWN));
+    const names = (more) => {
+      const script = `await import(${own}); console.log(JSON.stringify(Object.keys(process.env)))`;
+      const env = { PATH: process.env.PATH, PLAYWRIGHT_BROWSERS_PATH: "/browsers", ...place, ...more };
+      return JSON.parse(
+        spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", env }).stdout,
+      );
+    };
+    const test = names();
+    expect(Object.keys(place).filter((name) => test.includes(name))).toEqual([]);
+    expect(test).toEqual(expect.arrayContaining(["PATH", "PLAYWRIGHT_BROWSERS_PATH", "OWN_ENV"]));
+    const standIn = names({ OWN_ENV: "1" });
+    expect(Object.keys(place).filter((name) => !standIn.includes(name))).toEqual(["GIT_DIR"]);
+  });
+
   it("is found when it starts git by itself, by a file beside it or by a file of the kit", () => {
     const open = (path, ...names) =>
       isOpen(reached(path, names.map((name) => `import { x } from "${name}";\n`).join("")));
