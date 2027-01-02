@@ -99,7 +99,7 @@ const THEIRS = "parts/design/files/.claude/skills/ui-ux-pro-max/";
 
 // The one exception: the address of the published template, which holds the name and the account of its bucket. It counts as
 // that exact address, in that one file. The operator agreed to it on 2027-01-02.
-const PUBLISHED = { path: "parts/aws/files/lib/onboard/published.json", address: "966528b153afa0da" };
+const PUBLISHED = { path: "parts/aws/files/lib/onboard/published.json", address: "750776ee2e4deaae" };
 const withoutPublished = (path, text) =>
   path === PUBLISHED.path
     ? text.replace(/"(https:[^"]+)"/g, (found, address) => (hash(address) === PUBLISHED.address ? '""' : found))
