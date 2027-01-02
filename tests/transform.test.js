@@ -19,6 +19,11 @@ const stepOf = (name) =>
     .flatMap(({ steps }) => steps)
     .find((step) => step.name?.startsWith(name));
 
+// The jobs pack and unpack the files with the tar of GNU, which the runner has and a Mac does not. On a Mac without it the
+// runs are left out, and CI has them. `sudo port install gnutar` and a link named tar before it in the PATH bring them back.
+const NO_GNU_TAR =
+  process.platform === "darwin" && !spawnSync("tar", ["--version"], { encoding: "utf8" }).stdout?.includes("GNU tar");
+
 const REPOSITORY = "owner/app";
 const TOKEN = "the-token-of-the-run";
 // A branch name that git accepts, and that a shell line would run.
@@ -276,7 +281,7 @@ function transform(type, item, { during = "", before = () => {}, event = "workfl
   return { ...last, pushAgain };
 }
 
-describe("a revision of a pull request", () => {
+describe.skipIf(NO_GNU_TAR)("a revision of a pull request", () => {
   it.each([
     ["address-review", "fix: address the review"],
     ["fix-ci", "fix: make the tests pass"],
@@ -525,7 +530,7 @@ describe("a revision of a pull request", () => {
   );
 });
 
-describe("a delivery", () => {
+describe.skipIf(NO_GNU_TAR)("a delivery", () => {
   it.each(["deliver-intent", "tend"])(
     "%s gives claude the comments of members, and the number of the others",
     (type) => {
@@ -706,7 +711,7 @@ describe("a delivery", () => {
   });
 });
 
-describe("a delivery whose pull request is open", () => {
+describe.skipIf(NO_GNU_TAR)("a delivery whose pull request is open", () => {
   const MADE = "agentic-lib/tend-0";
   const NOTHING = "0".repeat(40);
   const ENGINE = "github-actions[bot]";
