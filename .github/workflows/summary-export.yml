@@ -17,6 +17,13 @@ on:
         type: string
         required: false
         default: "https://marginalia.polycode.co.uk"
+    # Each one is optional. A caller of another organisation passes them by name, because `secrets: inherit` goes to a workflow
+    # of its own organisation or enterprise alone.
+    secrets:
+      MARGINALIA_GRAPH_ID:
+        required: false
+      MARGINALIA_API_KEY:
+        required: false
 
 permissions:
   contents: write

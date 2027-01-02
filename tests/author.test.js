@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = join(import.meta.dirname, "..");
 const load = (path) => yaml.load(readFileSync(join(ROOT, path), "utf8"));
 const SEEDS = readdirSync(join(ROOT, "seeds/workflows")).map((name) => `seeds/workflows/${name}`);
-const TRANSFORM = load(".github/workflows/transform.yml").jobs.transform;
+const TRANSFORM = load(".github/workflows/transform.yml").jobs;
 
 const KNOWN = ["OWNER", "MEMBER", "COLLABORATOR"];
 const OTHERS = ["CONTRIBUTOR", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "MANNEQUIN", "NONE", undefined];
@@ -93,6 +93,13 @@ describe("the workflows of the seeds", () => {
     expect(holds(job.if, { event_name: event, event: {} })).toBe(true);
   });
 
+  it.each(SEEDS)("%s starts on no push of a tag", (path) => {
+    // With neither branches nor tags, a push of a tag starts a workflow, whatever its `paths` say.
+    const { on } = load(path);
+    if (on.push) expect(on.push.branches ?? on.push["branches-ignore"]).toBeTruthy();
+    expect(on.push?.tags).toBeUndefined();
+  });
+
   it("is open when it has no test, a test of another author, or an event that this file does not know", () => {
     const job = { uses: "x", secrets: "inherit" };
     expect(openJobs({ on: { issues: {} }, jobs: { a: job } })).toEqual(["a on issues"]);
@@ -103,10 +110,24 @@ describe("the workflows of the seeds", () => {
     expect(openJobs(reader)).toEqual([]);
   });
 
+  // By default one run waits in a group, and the next one cancels it. With queue: max, up to 100 wait, the first one first:
+  // https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency
+  it("each group of the seeds and of transform.yml keeps each run that waits", () => {
+    const groups = [...SEEDS, ".github/workflows/transform.yml"].flatMap((path) => {
+      const { concurrency, jobs } = load(path);
+      return [concurrency, ...Object.values(jobs).map((job) => job.concurrency)]
+        .filter(Boolean)
+        .map((group) => [path, group["cancel-in-progress"], group.queue]);
+    });
+    expect(groups).toHaveLength(4);
+    for (const group of groups) expect(group).toEqual([group[0], false, "max"]);
+  });
+
   it.each([...SEEDS, ".github/workflows/transform.yml"])("%s has its concurrency group in the job", (path) => {
     const { concurrency, jobs } = load(path);
     expect(concurrency).toBeUndefined();
-    for (const job of Object.values(jobs).filter(({ if: test }) => test)) expect(job.concurrency.group).toBeTruthy();
+    const first = Object.values(jobs).filter((job) => job.if && !job.needs);
+    for (const job of jobs.transform ? [jobs.transform] : first) expect(job.concurrency.group).toBeTruthy();
   });
 
   it("on-schedule gives fix-ci the number of a pull request", () => {
@@ -118,7 +139,7 @@ describe("the workflows of the seeds", () => {
 });
 
 describe("transform.yml", () => {
-  const starts = (event_name, event = {}) => holds(TRANSFORM.if, { event_name, event });
+  const starts = (event_name, event = {}) => holds(TRANSFORM.read.if, { event_name, event });
 
   it.each(Object.keys(EVENTS))("starts on %s of its caller for the three alone", (event) => {
     for (const association of KNOWN) expect(starts(event, EVENTS[event](association)), association).toBe(true);
@@ -132,11 +153,34 @@ describe("transform.yml", () => {
   });
 
   it("leaves no token on the runner", () => {
-    const checkouts = TRANSFORM.steps.filter(({ uses }) => uses?.startsWith("actions/checkout@"));
-    expect(checkouts.map((step) => step.with["persist-credentials"])).toEqual([false, false]);
-    const claude = TRANSFORM.steps.findIndex(({ name }) => name?.startsWith("Run claude"));
-    const after = TRANSFORM.steps.slice(claude).filter((step) => JSON.stringify(step).includes("github.token"));
-    expect(after.map(({ name }) => name)).toEqual(["Push, open draft PR"]);
+    const steps = Object.values(TRANSFORM).flatMap((job) => job.steps);
+    const checkouts = steps.filter(({ uses }) => uses?.startsWith("actions/checkout@"));
+    expect(checkouts.map((step) => step.with["persist-credentials"])).toEqual([false, false, false]);
+  });
+
+  it.each(["on-intent", "on-review", "on-schedule"])("asks for no permission that %s does not give", (name) => {
+    // GitHub starts no run when a job of the called workflow names more than the caller gives.
+    const given = load(`seeds/workflows/${name}.yml`).permissions;
+    const older = { "contents": "write", "pull-requests": "write", "id-token": "write" };
+    expect(load(".github/workflows/transform.yml").permissions).toBeUndefined();
+    for (const [job, { permissions = {} }] of Object.entries(TRANSFORM))
+      for (const [scope, right] of Object.entries(permissions))
+        for (const caller of [given, older]) expect([right, "write"], `${job}: ${scope}`).toContain(caller[scope]);
+    expect(TRANSFORM.read.permissions).toBeUndefined();
+  });
+
+  it.each(["on-intent", "on-schedule"])("can read the issue that %s gives, also in a private repository", (name) => {
+    expect(load(`seeds/workflows/${name}.yml`).permissions.issues).toBe("read");
+  });
+
+  it("starts no other job when the first one does not start", () => {
+    const { read, ...others } = TRANSFORM;
+    expect(read.needs).toBeUndefined();
+    for (const [name, { needs, if: test = "" }] of Object.entries(others)) {
+      expect([needs].flat(), name).toContain("read");
+      // With one of these, a job starts also after one that was skipped.
+      expect(test, name).not.toMatch(/always\(|cancelled\(|failure\(/);
+    }
   });
 });
 

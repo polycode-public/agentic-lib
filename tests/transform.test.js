@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026-2027 Polycode Limited
 
-// Runs the shell of transform.yml, step by step, as a runner does: against a local bare repository, with a stand-in for
-// `gh` that answers from files, and one for `claude` that changes files.
+// Runs the jobs of transform.yml, step by step, as runners do: each job in folders of its own, against a local bare
+// repository, with a stand-in for `gh` that answers from files, and one for `claude` that changes files.
 
 import { spawnSync } from "child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
@@ -12,9 +12,12 @@ import yaml from "js-yaml";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const ROOT = join(import.meta.dirname, "..");
-const { steps, env: JOB_ENV } = yaml.load(readFileSync(join(ROOT, ".github/workflows/transform.yml"), "utf8")).jobs
-  .transform;
-const stepOf = (name) => steps.find((step) => step.name?.startsWith(name));
+const WORKFLOW = yaml.load(readFileSync(join(ROOT, ".github/workflows/transform.yml"), "utf8"));
+const { jobs: JOBS } = WORKFLOW;
+const stepOf = (name) =>
+  Object.values(JOBS)
+    .flatMap(({ steps }) => steps)
+    .find((step) => step.name?.startsWith(name));
 
 const REPOSITORY = "owner/app";
 const TOKEN = "the-token-of-the-run";
@@ -26,20 +29,25 @@ const FAILING =
 const GH = `#!/bin/sh
 echo "$*" >> "$WORLD/gh-calls"
 case "$*" in
+  *"/git/matching-refs/heads/"*) git -C "$WORLD/origin.git" for-each-ref --format='{"ref":"%(refname)","object":{"sha":"%(objectname)"}}' refs/heads | jq -s . ;;
   "api repos/${REPOSITORY}/pulls/7") cat "$WORLD/pull.json" ;;
   "pr view 7 "*) cat "$WORLD/comments.json" ;;
   *"/pulls/7/comments") cat "$WORLD/lines.json" ;;
   "issue view 5 "*) cat "$WORLD/issue.json" ;;
-  "pr create "*) ;;
+  *"/pulls?state=open&head=owner:agentic-lib/"*) cat "$WORLD/open" ;;
+  *"/activity?ref=refs/heads/agentic-lib/"*"&per_page=1") cat "$WORLD/activity.json" ;;
+  *"/git/commits/"*) commit=\${2##*/}; git -C "$WORLD/origin.git" rev-parse "$commit^" ;;
+  "pr create "*) exit "$(cat "$WORLD/create")" ;;
   *) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
 esac
 `;
 const CLAUDE = `#!/bin/sh
-printf '%s\\n' "$@" > "$WORLD/claude-args"
+{ printf '%s\\n' "$@"; cat; } > "$WORLD/claude-args"
 env > "$WORLD/claude-env"
 echo 'export const two = 2;' > two.mjs
 [ -z "$DURING" ] || sh -c "$DURING" >&2
-echo '{"subtype":"success"}'
+cat "$WORLD/result"
+exit "$(cat "$WORLD/claude-code")"
 `;
 
 let world;
@@ -76,7 +84,6 @@ beforeEach(() => {
     PATH: `${at("bin")}:${process.env.PATH}`,
     HOME: world,
     WORLD: world,
-    RUNNER_TEMP: at("temp"),
     GITHUB_REPOSITORY: REPOSITORY,
     ...Object.fromEntries(
       ["AUTHOR", "COMMITTER"].flatMap((who) =>
@@ -86,7 +93,10 @@ beforeEach(() => {
   };
   put("bin/gh", GH, 0o755);
   put("bin/claude", CLAUDE, 0o755);
-  put("temp/keep", "");
+  put("open", "");
+  put("create", "0");
+  put("result", '{"subtype":"success"}\n');
+  put("claude-code", "0");
   put("source/two.mjs", "export const two = 1;\n");
   put("source/two.test.mjs", FAILING);
   for (const args of [
@@ -134,49 +144,121 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(world, { recursive: true, force: true }));
 
-// The workflow with the inputs `type` and `work_item`. `during` is a shell line that runs while claude does.
-function transform(type, item, { during = "" } = {}) {
-  const outputs = {};
-  const fill = (text) =>
-    text.replace(/\$\{\{ (.*?) \}\}/g, (_all, name) => (name === "github.token" ? TOKEN : (outputs[name] ?? "")));
-  const step = (name, folder) => {
-    const { id, run, env: own = {} } = stepOf(name);
-    expect(run, `the script of "${name}" holds no expression`).not.toContain("${{");
-    writeFileSync(at("output"), "");
-    const { status, stdout, stderr } = spawnSync("bash", ["-e", "-c", run], {
-      cwd: folder,
-      encoding: "utf8",
-      env: {
-        // Each variable of the job is there, and is empty when its secret or variable is not set.
-        ...Object.fromEntries(Object.keys(JOB_ENV).map((key) => [key, ""])),
-        ...env,
-        ...Object.fromEntries(Object.entries(own).map(([key, value]) => [key, fill(value)])),
-        TYPE: type,
-        WORK_ITEM: item,
-        MAX_TURNS: "20",
-        DURING: during,
-        GITHUB_OUTPUT: at("output"),
-        GITHUB_SERVER_URL: "https://github.com",
-      },
-    });
-    for (const line of readFileSync(at("output"), "utf8").split("\n").filter(Boolean)) {
-      const [, key, value] = /^(\w+)=(.*)$/.exec(line);
-      outputs[`steps.${id}.outputs.${key}`] = value;
-    }
-    return { code: status, out: stdout + stderr };
-  };
+const linesOf = (file) => readFileSync(file, "utf8").split("\n").filter(Boolean);
 
-  const read = step("Read the work item", world);
-  if (read.code !== 0) return read;
-  const checkout = at("checkout");
-  git(".", "clone", "-q", at("origin.git"), checkout);
-  git("checkout", "checkout", "-q", fill(stepOf("Checkout caller repo").with.ref) || "main");
-  cpSync(join(ROOT, "components"), join(checkout, ".engine/components"), { recursive: true });
+// One job on a runner of its own: its folders, its expressions, and what its steps said to the later ones.
+class Runner {
+  outputs = {};
+  // What a step writes in GITHUB_ENV is in the environment of each later step of the job.
+  added = {};
+
+  constructor(name, { type, item, during, event, results }) {
+    Object.assign(this, { job: JOBS[name], item, during, event, results });
+    this.temp = at("jobs", name, "temp");
+    this.checkout = at("jobs", name, "checkout");
+    for (const folder of [this.temp, this.checkout, at("artifacts")]) mkdirSync(folder, { recursive: true });
+    this.values = {
+      "github.token": TOKEN,
+      "github.repository": REPOSITORY,
+      "inputs.type": type,
+      "runner.temp": this.temp,
+    };
+  }
+
+  valueOf(path) {
+    const [, from, key] = /^needs\.(\w+)\.outputs\.(\w+)$/.exec(path) ?? [];
+    return this.values[path] ?? (from ? this.results[from]?.[key] : this.outputs[path]) ?? "";
+  }
+
+  fill(text) {
+    return String(text).replace(/\$\{\{ (.*?) \}\}/g, (_all, path) => this.valueOf(path));
+  }
+
+  filled(table = {}) {
+    return Object.fromEntries(Object.entries(table).map(([key, value]) => [key, this.fill(value)]));
+  }
+
+  // The one form of a test that decides something here. Each other one is of the event or of the role.
+  isOff({ if: test = "" }) {
+    const [, path] = /^(\S+) != ''$/.exec(test) ?? [];
+    return path ? this.valueOf(path) === "" : test.includes("env.AWS_OIDC_ROLE");
+  }
+
+  use(action, given) {
+    const artifact = at("artifacts", given.name ?? "");
+    if (action === "actions/upload-artifact") cpSync(given.path, join(artifact, given.path.split("/").at(-1)));
+    else if (action === "actions/download-artifact") cpSync(artifact, given.path, { recursive: true });
+    else if (given.repository)
+      cpSync(join(ROOT, "components"), join(this.checkout, given.path, "components"), { recursive: true });
+    else {
+      git(".", "clone", "-q", at("origin.git"), this.checkout);
+      spawnSync("git", ["-C", this.checkout, "checkout", "-q", given.ref], { env });
+    }
+  }
+
+  // Each variable of the job is there, and is empty when its secret or variable is not set.
+  environment(step) {
+    const { env: own = {}, permissions = {} } = this.job;
+    return {
+      ...env,
+      ...this.filled({ ...own, ...step.env }),
+      ...(own.WORK_ITEM && { WORK_ITEM: this.item }),
+      ...(own.MAX_TURNS && { MAX_TURNS: "20" }),
+      ...(permissions["id-token"] && { ACTIONS_ID_TOKEN_REQUEST_TOKEN: "the-right-to-a-role" }),
+      ...this.added,
+      DURING: this.during,
+      RUNNER_TEMP: this.temp,
+      GITHUB_EVENT_NAME: this.event,
+      GITHUB_ENV: join(this.temp, "env"),
+      GITHUB_SHA: git("origin.git", "rev-parse", "main"),
+      GITHUB_OUTPUT: join(this.temp, "output"),
+      GITHUB_REPOSITORY_OWNER: "owner",
+      GITHUB_SERVER_URL: "https://github.com",
+    };
+  }
+
+  script(step) {
+    expect(step.run, `the script of "${step.name}" holds no expression`).not.toContain("${{");
+    for (const file of ["output", "env"]) writeFileSync(join(this.temp, file), "");
+    // A runner writes the script to a file, and so bash also reads BASH_ENV.
+    const file = join(this.temp, "script.sh");
+    writeFileSync(file, step.run);
+    const options = { cwd: this.checkout, encoding: "utf8", env: this.environment(step) };
+    const { status, stdout, stderr } = spawnSync("bash", ["-e", file], options);
+    for (const line of linesOf(join(this.temp, "output"))) {
+      const [, key, value] = /^(\w+)=(.*)$/.exec(line);
+      this.outputs[`steps.${step.id}.outputs.${key}`] = value;
+    }
+    for (const line of linesOf(join(this.temp, "env")))
+      this.added[line.slice(0, line.indexOf("="))] = line.slice(line.indexOf("=") + 1);
+    return { code: status, out: stdout + stderr };
+  }
+
+  // The last script that ran: the one that failed, or the last one of the job.
+  run() {
+    let last;
+    for (const step of this.job.steps.filter(({ name }) => name !== "Install Claude Code")) {
+      if (this.isOff(step)) continue;
+      if (step.uses) this.use(step.uses.split("@")[0], this.filled(step.with));
+      else last = this.script(step);
+      if (last?.code) break;
+    }
+    return last;
+  }
+}
+
+// The workflow with the inputs `type` and `work_item`. `during` is a shell line that runs while claude does, and `before` is
+// called with the name of a job and the folder of its artifacts when that job starts. It gives the last script that ran.
+function transform(type, item, { during = "", before = () => {}, event = "workflow_dispatch" } = {}) {
+  const results = {};
   let last;
-  for (const name of ["Assemble prompt", "Run claude", "Commit the change", "Push"]) {
-    if (stepOf(name).if && !outputs["steps.commit.outputs.subject"]) break;
-    last = step(name, checkout);
-    if (last.code !== 0) break;
+  for (const [name, job] of Object.entries(JOBS)) {
+    const runner = new Runner(name, { type, item, during, event, results });
+    before(name, at("artifacts"));
+    if (runner.isOff(job)) break;
+    last = runner.run() ?? last;
+    if (last?.code) break;
+    results[name] = runner.filled(job.outputs);
   }
   return last;
 }
@@ -207,7 +289,8 @@ describe("a revision of a pull request", () => {
     const args = readFileSync(at("claude-args"), "utf8");
     expect(args).toContain("$(touch pwned)");
     expect(args).toContain("this must be 2");
-    for (const folder of ["", "checkout"]) expect(existsSync(at(folder, "pwned"))).toBe(false);
+    for (const folder of ["", ...Object.keys(JOBS).map((job) => `jobs/${job}/checkout`)])
+      expect(existsSync(at(folder, "pwned")), folder).toBe(false);
   });
 
   it("gives claude the reviews and the comments of owners, members and collaborators, and the number of the others", () => {
@@ -228,13 +311,66 @@ describe("a revision of a pull request", () => {
     const basic = Buffer.from(`x-access-token:${TOKEN}`).toString("base64");
     const found = spawnSync("grep", ["-rlE", `${TOKEN}|${basic}`, world], { encoding: "utf8" });
     expect(found.stdout).toBe("");
-    // The hook of the commit ran, which has no token. The hook of the push did not.
-    expect(readFileSync(at("hook-env"), "utf8").match(/^GITHUB_OUTPUT=/gm)).toHaveLength(1);
+    expect(existsSync(at("hook-env"))).toBe(false);
+  });
+
+  it("gives the token that writes to a job that runs no code of the repository and nothing of claude", () => {
+    expect(JOBS.transform.permissions).toEqual({ "contents": "read", "id-token": "write" });
+    expect(JSON.stringify(JOBS.transform)).not.toContain("github.token");
+    expect(JOBS.push.permissions).toEqual({ "contents": "write", "pull-requests": "write" });
+    expect(JSON.stringify(JOBS.push)).not.toMatch(/npm|claude|secrets\./);
+    // What the repository and git of the first runner were told stays there.
+    put("pull.json", JSON.stringify(pull()));
+    const during =
+      'git config core.fsmonitor "env >> $WORLD/monitor-env; false"; git config remote.origin.url /nowhere';
+    const { code, out } = transform("address-review", "7", { during });
+    expect(code, out).toBe(0);
+    if (existsSync(at("monitor-env"))) expect(readFileSync(at("monitor-env"), "utf8")).not.toContain(TOKEN);
+  });
+
+  it("has the token in no step that an earlier step can change", () => {
+    put("pull.json", JSON.stringify(pull()));
+    put("rc", 'env >> "$WORLD/later-env"\n');
+    const { code, out } = transform("address-review", "7", { during: 'echo "BASH_ENV=$WORLD/rc" >> "$GITHUB_ENV"' });
+    expect(code, out).toBe(0);
+    expect(readFileSync(at("later-env"), "utf8")).toContain("GITHUB_OUTPUT=");
+    expect(readFileSync(at("later-env"), "utf8")).not.toContain(TOKEN);
+  });
+
+  it("gives claude no right to ask for a role", () => {
+    put("pull.json", JSON.stringify(pull()));
+    expect(transform("address-review", "7").code).toBe(0);
+    expect(readFileSync(at("claude-env"), "utf8")).not.toContain("ACTIONS_ID_TOKEN_REQUEST");
+  });
+
+  it("pushes nothing when the change is more than one commit on the head of the pull request", () => {
+    put("pull.json", JSON.stringify(pull()));
+    const before = branches();
+    const during = "git commit -q --allow-empty -m other";
+    const { code, out } = transform("address-review", "7", { during });
+    expect(code).toBe(1);
+    expect(out).toContain("The change is not one commit on");
+    expect(branches()).toEqual(before);
+  });
+
+  it("runs the last job again with no second commit", () => {
+    put("pull.json", JSON.stringify(pull()));
+    expect(transform("address-review", "7").code).toBe(0);
+    const after = branches();
+    const again = (name, artifacts) => {
+      const change = join(artifacts, "change-address-review-7/change.bundle");
+      if (name === "push") git("origin.git", "fetch", "-q", "--update-head-ok", change, `+HEAD:refs/heads/${BRANCH}`);
+    };
+    git("origin.git", "update-ref", `refs/heads/${BRANCH}`, `${after[BRANCH]}~1`);
+    rmSync(at("jobs"), { recursive: true });
+    const { code, out } = transform("address-review", "7", { before: again });
+    expect(code, out).toBe(0);
+    expect(git("origin.git", "rev-list", "--count", `${after.main}..refs/heads/${BRANCH}`)).toBe("2");
   });
 
   it.each([
     ["moves", (ref) => `git update-ref '${ref}' main`, /moved during this run, from [0-9a-f]{40} to [0-9a-f]{40}/],
-    ["is deleted", (ref) => `git update-ref -d '${ref}'`, /to no branch that git can read/],
+    ["is deleted", (ref) => `git update-ref -d '${ref}'`, /because it is deleted/],
   ])("pushes nothing when the branch %s during the run", (_name, command, cause) => {
     put("pull.json", JSON.stringify(pull()));
     const during = `GIT_DIR="$WORLD/origin.git" ${command("refs/heads/" + BRANCH)}`;
@@ -263,7 +399,7 @@ describe("a revision of a pull request", () => {
     const { code, out } = transform("fix-ci", "7");
     expect(code).toBe(1);
     expect(out).toMatch(cause);
-    expect(existsSync(at("checkout"))).toBe(false);
+    expect(existsSync(at("jobs/transform"))).toBe(false);
   });
 
   it.each(["5", "0", "", "INTENT.md", "7; touch pwned"])(
@@ -292,10 +428,16 @@ describe("a delivery", () => {
   it.each([
     ["INTENT.md", "deliver the current INTENT.md"],
     ["0", "deliver the current INTENT.md"],
-    ["9", "no work item #9 found"],
   ])("of the work item %s says so in the prompt", (item, text) => {
     expect(transform("deliver-intent", item).code).toBe(0);
     expect(readFileSync(at("claude-args"), "utf8")).toContain(text);
+  });
+
+  it("of an issue that it cannot read starts no claude, and ends red", () => {
+    const { code, out } = transform("deliver-intent", "9");
+    expect(code).toBe(1);
+    expect(out).toMatch(/Issue #9 was not read.*issues: read/);
+    expect(existsSync(at("claude-args"))).toBe(false);
   });
 
   it("goes to a branch of its own, with a draft pull request and the trailer", () => {
@@ -308,11 +450,219 @@ describe("a delivery", () => {
     expect(readFileSync(at("gh-calls"), "utf8")).toContain("pr create --draft --head agentic-lib/deliver-intent-5");
   });
 
+  const WORKFLOW_FILES = "mkdir -p .github/workflows && echo 'name: x' > .github/workflows/new.yml";
+
+  it("takes a work item that is longer than one argument of a command", () => {
+    const item = JSON.parse(readFileSync(at("issue.json"), "utf8"));
+    put("issue.json", JSON.stringify({ ...item, body: "long ".repeat(60_000) }));
+    const { code, out } = transform("deliver-intent", "5");
+    expect(code, out).toBe(0);
+  });
+
+  it.each([
+    [0, "", 0, "with no word of its end"],
+    [1, '{"subtype":"error_max_turns"}', 0, "at the limit of its turns"],
+    [1, '{"subtype":"error_during_execution"}', 1, "with an error"],
+    [7, "", 1, "with no answer"],
+  ])("when claude ends with %i and %j, the run ends with %i: %s is no silence", (own, result, expected) => {
+    put("claude-code", String(own));
+    put("result", result);
+    const { code, out } = transform("deliver-intent", "5");
+    expect(code, out).toBe(expected);
+    if (expected) expect(out).toContain(`claude -p failed (rc=${own})`);
+    else expect(Object.keys(branches())).toContain("agentic-lib/deliver-intent-5");
+  });
+
+  it("keeps and pushes nothing when the change holds a key of the job", () => {
+    const during = 'echo "ANTHROPIC_API_KEY=sk-of-the-test" >> "$GITHUB_ENV"; echo "key: sk-of-the-test" > notes.md';
+    const before = branches();
+    const { code, out } = transform("deliver-intent", "5", { during });
+    expect(code).toBe(1);
+    expect(out).toContain("holds the value of ANTHROPIC_API_KEY");
+    expect(out).not.toContain("sk-of-the-test");
+    expect(branches()).toEqual(before);
+    expect(existsSync(at("artifacts/change-deliver-intent-5"))).toBe(false);
+  });
+
+  it("keeps the change when a hook of the repository refuses it", () => {
+    put("hook", "#!/bin/sh\nexit 1\n", 0o755);
+    const during =
+      'mkdir "$WORLD/hooks"; cp "$WORLD/hook" "$WORLD/hooks/pre-commit"; git config core.hooksPath "$WORLD/hooks"';
+    const { code, out } = transform("deliver-intent", "5", { during });
+    expect(code, out).toBe(0);
+    expect(Object.keys(branches())).toContain("agentic-lib/deliver-intent-5");
+  });
+
+  it("commits nothing that the install or the tests leave, with no .gitignore there", () => {
+    const left = [
+      "node_modules/x/index.js",
+      "packages/a/node_modules/y.js",
+      "coverage/index.html",
+      "test-results/a.png",
+      "npm-debug.log",
+    ];
+    const during = [...left, "src/coverage/kept.js"]
+      .map((file) => `mkdir -p $(dirname ${file}) && echo x > ${file}`)
+      .join("; ");
+    expect(transform("deliver-intent", "5", { during }).code).toBe(0);
+    const { "agentic-lib/deliver-intent-5": made, main } = branches();
+    expect(git("origin.git", "diff", "--name-only", main, made).split("\n")).toEqual([
+      "src/coverage/kept.js",
+      "two.mjs",
+    ]);
+  });
+
+  it("leaves a change of a workflow out, and the pull request says so", () => {
+    const { code, out } = transform("deliver-intent", "5", { during: WORKFLOW_FILES });
+    expect(code, out).toBe(0);
+    const { "agentic-lib/deliver-intent-5": made, main } = branches();
+    expect(git("origin.git", "diff", "--name-only", main, made)).toBe("two.mjs");
+    expect(readFileSync(at("gh-calls"), "utf8")).toMatch(/pr create .*under \.github\/workflows, which are left out/);
+  });
+
+  it("ends red when it changed workflows alone, and green when it changed nothing", () => {
+    const { code, out } = transform("deliver-intent", "5", { during: `git checkout -q . && ${WORKFLOW_FILES}` });
+    expect(code).toBe(1);
+    expect(out).toContain("changed workflows alone");
+    rmSync(at("jobs"), { recursive: true });
+    const nothing = transform("deliver-intent", "5", { during: "git checkout -q ." });
+    expect([nothing.code, Object.keys(branches())]).toEqual([0, [BRANCH, "main"].sort()]);
+    expect(nothing.out).toContain("nothing to propose");
+  });
+
+  it("fails when its pull request was not opened, and the job push can run again", () => {
+    put("create", "1");
+    const { code, out } = transform("deliver-intent", "5");
+    expect(code).toBe(1);
+    expect(out).toMatch(/is on the branch agentic-lib\/deliver-intent-5, and its pull request was not opened/);
+  });
+
+  it("opens no second pull request for its branch", () => {
+    put("open", "8\n");
+    const { code, out } = transform("deliver-intent", "5");
+    expect(code, out).toBe(0);
+    expect(out).toContain("Pull request #8 has the change");
+    expect(readFileSync(at("gh-calls"), "utf8")).not.toContain("pr create");
+  });
+
+  it("replaces its own branch, and pushes nothing over a commit that came there during the run", () => {
+    const made = "refs/heads/agentic-lib/deliver-intent-5";
+    expect(transform("deliver-intent", "5").code).toBe(0);
+    rmSync(at("jobs"), { recursive: true });
+    expect(transform("deliver-intent", "5").code).toBe(0);
+    for (const during of [`git update-ref ${made} main`, `git update-ref -d ${made}`]) {
+      rmSync(at("jobs"), { recursive: true });
+      const { code } = transform("deliver-intent", "5", { during: `GIT_DIR="$WORLD/origin.git" ${during}` });
+      expect(code).toBe(1);
+      const after = branches();
+      expect(after["agentic-lib/deliver-intent-5"]).toBe(during.includes("-d") ? undefined : after.main);
+    }
+    const during = `GIT_DIR="$WORLD/origin.git" git update-ref ${made} main`;
+    rmSync(at("jobs"), { recursive: true });
+    expect(transform("deliver-intent", "5", { during }).code, "a branch that was not there").toBe(1);
+  });
+
   it.each([
     ["deliver-intent", "5/x"],
     ["../x", "5"],
   ])("refuses the type %j with the work item %j", (type, item) => {
     expect(transform(type, item).code).toBe(1);
+  });
+});
+
+describe("a delivery whose pull request is open", () => {
+  const MADE = "agentic-lib/tend-0";
+  const NOTHING = "0".repeat(40);
+  const ENGINE = "github-actions[bot]";
+  const pushed = (login, before, after) => put("activity.json", JSON.stringify([{ actor: { login }, before, after }]));
+
+  // The first delivery, its pull request, and GitHub's record of its push.
+  function delivered() {
+    expect(transform("tend", "0").code).toBe(0);
+    put("open", "8\n");
+    pushed(ENGINE, NOTHING, branches()[MADE]);
+    again();
+  }
+  function again() {
+    rmSync(at("jobs"), { recursive: true });
+    rmSync(at("claude-args"));
+  }
+  // A commit on top of the branch, with the name of the engine or of a person.
+  function commitOnTop(name, tip = branches()[MADE]) {
+    const own = { ...env, GIT_AUTHOR_NAME: name, GIT_COMMITTER_NAME: name };
+    const args = ["-C", at("origin.git"), "commit-tree", "-p", tip, "-m", "more", `${tip}^{tree}`];
+    const made = spawnSync("git", args, { encoding: "utf8", env: own }).stdout.trim();
+    git("origin.git", "update-ref", `refs/heads/${MADE}`, made);
+    return [tip, made];
+  }
+  const leavesIt = (event, code) => {
+    const before = branches();
+    const run = transform("tend", "0", { event });
+    expect(run.code, run.out).toBe(code);
+    expect(run.out).toMatch(
+      /Pull request #8 is open .* Merge the pull request, close it, or ask for a change by a review\./,
+    );
+    expect(run.out).toContain(code ? "::error::" : "::notice::");
+    expect(branches()).toEqual(before);
+    expect(existsSync(at("claude-args")), "claude does not start").toBe(false);
+  };
+
+  it.each(["schedule", "workflow_dispatch"])("replaces what a delivery left, on %s", (event) => {
+    delivered();
+    const before = branches()[MADE];
+    const { code, out } = transform("tend", "0", { event, during: "echo more > more.md" });
+    expect(code, out).toBe(0);
+    expect(out).toContain("Pull request #8 has the change");
+    expect(branches()[MADE]).not.toBe(before);
+  });
+
+  it("replaces what a second delivery left in the place of the first", () => {
+    delivered();
+    pushed(ENGINE, git("origin.git", "rev-parse", BRANCH), branches()[MADE]);
+    expect(transform("tend", "0", { event: "schedule" }).code).toBe(0);
+  });
+
+  it.each([
+    ["schedule", 0],
+    ["workflow_dispatch", 1],
+    ["issues", 1],
+    ["push", 1],
+  ])("leaves the commit of a person, and on %s ends with %i", (event, code) => {
+    delivered();
+    // The name in a commit says nothing: this one has the name of the engine.
+    pushed("ann", ...commitOnTop("intention-agentic-lib[bot]"));
+    leavesIt(event, code);
+  });
+
+  it("leaves a commit that a person put in the place of the delivery", () => {
+    delivered();
+    const before = branches()[MADE];
+    const [, made] = commitOnTop("intention-agentic-lib[bot]", branches().main);
+    pushed("ann", before, made);
+    leavesIt("workflow_dispatch", 1);
+  });
+
+  it("leaves the commit of a revision, which a review asked for", () => {
+    delivered();
+    pushed(ENGINE, ...commitOnTop("intention-agentic-lib[bot]"));
+    leavesIt("schedule", 0);
+  });
+
+  it("leaves a branch whose last push GitHub does not name yet", () => {
+    delivered();
+    const [, made] = commitOnTop("ann");
+    pushed(ENGINE, NOTHING, git("origin.git", "rev-parse", `${made}^`));
+    leavesIt("schedule", 0);
+    put("activity.json", "[]");
+    leavesIt("schedule", 0);
+  });
+
+  it("replaces the branch of a pull request that is closed or merged", () => {
+    delivered();
+    pushed("ann", ...commitOnTop("ann"));
+    put("open", "");
+    expect(transform("tend", "0", { event: "schedule" }).code).toBe(0);
+    expect(readFileSync(at("gh-calls"), "utf8").match(/^pr create/gm)).toHaveLength(2);
   });
 });
 
@@ -361,7 +711,7 @@ describe("what claude may do", () => {
 
   it("the token of GitHub is in no environment of claude", () => {
     expect(stepOf("Run claude").env?.GH_TOKEN).toBeUndefined();
-    expect(JOB_ENV.GH_TOKEN).toBeUndefined();
+    expect(JOBS.transform.env.GH_TOKEN).toBeUndefined();
   });
 });
 

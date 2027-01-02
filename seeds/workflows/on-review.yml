@@ -26,14 +26,20 @@ jobs:
       (contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association || github.event.review.author_association) &&
       ((github.event_name == 'pull_request_review' && github.event.review.state == 'changes_requested') ||
       (github.event.issue.pull_request && contains(github.event.comment.body, '@agentic-lib'))))
-    # In the job, so that an event that starts nothing takes the place of no run that waits.
+    # In the job, so that an event that starts nothing takes no place in the queue. Without `queue: max`, GitHub keeps one run
+    # that waits and cancels the one before it, and the work of that one is lost. With it, up to 100 wait, the first one first.
     concurrency:
       group: transform-${{ github.event.pull_request.number || github.event.issue.number || inputs.work_item }}
       cancel-in-progress: false
+      queue: max
     uses: polycode-public/agentic-lib/.github/workflows/transform.yml@v9
     with:
       type: address-review
       work_item: ${{ inputs.work_item || github.event.pull_request.number || github.event.issue.number }}
       max_turns: 30
       model: haiku # system-under-test; Bedrock lane runs ANTHROPIC_MODEL (Haiku 4.5)
-    secrets: inherit
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      AWS_OIDC_ROLE: ${{ secrets.AWS_OIDC_ROLE }}
+      MARGINALIA_API_KEY: ${{ secrets.MARGINALIA_API_KEY }}
+      MARGINALIA_GRAPH_ID: ${{ secrets.MARGINALIA_GRAPH_ID }}

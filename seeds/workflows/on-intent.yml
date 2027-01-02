@@ -6,6 +6,8 @@ on:
   issues:
     types: [assigned, labeled]
   push:
+    # GitHub does not read `paths` for a tag, so this names the branches, all of them.
+    branches: ["**"]
     paths: ["INTENT.md"]
   # workflow_dispatch is how a *hand* drives delivery (human or the benchmark
   # harness): `gh workflow run on-intent.yml -f work_item=<issue-number>`.
@@ -18,6 +20,7 @@ on:
         default: "INTENT.md"
 permissions:
   contents: write
+  issues: read # transform.yml reads the work item
   pull-requests: write
   id-token: write
 jobs:
@@ -28,14 +31,20 @@ jobs:
       (contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association) &&
       (github.event.label.name == 'ready' ||
       github.event.assignee.login == 'agentic-lib[bot]'))
-    # In the job, so that an event that starts nothing takes the place of no run that waits.
+    # In the job, so that an event that starts nothing takes no place in the queue. Without `queue: max`, GitHub keeps one run
+    # that waits and cancels the one before it, and the work of that one is lost. With it, up to 100 wait, the first one first.
     concurrency:
       group: transform-${{ github.event.issue.number || github.ref }}
       cancel-in-progress: false
+      queue: max
     uses: polycode-public/agentic-lib/.github/workflows/transform.yml@v9
     with:
       type: deliver-intent
       work_item: ${{ inputs.work_item || (github.event.issue && github.event.issue.number) || 'INTENT.md' }}
       max_turns: 30
       model: haiku # system-under-test; Bedrock lane runs ANTHROPIC_MODEL (Haiku 4.5)
-    secrets: inherit
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      AWS_OIDC_ROLE: ${{ secrets.AWS_OIDC_ROLE }}
+      MARGINALIA_API_KEY: ${{ secrets.MARGINALIA_API_KEY }}
+      MARGINALIA_GRAPH_ID: ${{ secrets.MARGINALIA_GRAPH_ID }}

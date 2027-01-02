@@ -76,6 +76,7 @@ const NODE_24 = {
   "actions/checkout": 5,
   "actions/setup-node": 5,
   "actions/upload-artifact": 6,
+  "actions/download-artifact": 7,
   "actions/create-github-app-token": 3,
   "aws-actions/configure-aws-credentials": 6,
 };

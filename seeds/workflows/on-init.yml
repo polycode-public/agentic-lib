@@ -44,4 +44,5 @@ jobs:
       mode: ${{ inputs.mode }}
       mission: ${{ inputs.mission }}
       dry_run: ${{ inputs.dry_run }}
-    secrets: inherit
+    secrets:
+      AWS_OIDC_ROLE: ${{ secrets.AWS_OIDC_ROLE }}

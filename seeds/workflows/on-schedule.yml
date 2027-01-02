@@ -17,18 +17,25 @@ on:
         default: "0"
 permissions:
   contents: write
+  issues: read # transform.yml reads the work item
   pull-requests: write
   id-token: write
 jobs:
   tend:
-    # In the job, so that an event that starts nothing takes the place of no run that waits.
+    # In the job, so that an event that starts nothing takes no place in the queue. Without `queue: max`, GitHub keeps one run
+    # that waits and cancels the one before it, and the work of that one is lost. With it, up to 100 wait, the first one first.
     concurrency:
       group: transform-tend
       cancel-in-progress: false
+      queue: max
     uses: polycode-public/agentic-lib/.github/workflows/transform.yml@v9
     with:
       type: ${{ inputs.type || 'tend' }}
       work_item: ${{ inputs.work_item || '0' }}
       max_turns: 20
       model: haiku # system-under-test; Bedrock lane runs ANTHROPIC_MODEL (Haiku 4.5)
-    secrets: inherit
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      AWS_OIDC_ROLE: ${{ secrets.AWS_OIDC_ROLE }}
+      MARGINALIA_API_KEY: ${{ secrets.MARGINALIA_API_KEY }}
+      MARGINALIA_GRAPH_ID: ${{ secrets.MARGINALIA_GRAPH_ID }}

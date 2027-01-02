@@ -41,6 +41,33 @@ describe(".github/workflows", () => {
   });
 });
 
+describe("the secrets of the reusable workflows", () => {
+  const seeds = join(import.meta.dirname, "../seeds/workflows");
+
+  it.each(["init.yml", "summary-export.yml", "transform.yml"])(
+    "%s declares each one that it reads, as optional",
+    (name) => {
+      const raw = readFileSync(join(WF, name), "utf8");
+      const { secrets = {} } = yaml.load(raw).on.workflow_call;
+      const read = new Set([...raw.matchAll(/\$\{\{[^}]*?secrets\.(\w+)/g)].map(([, secret]) => secret));
+      expect(Object.keys(secrets).sort()).toEqual([...read].sort());
+      for (const [secret, { required }] of Object.entries(secrets)) expect(required, secret).toBe(false);
+    },
+  );
+
+  it.each(["on-init.yml", "on-intent.yml", "on-review.yml", "on-schedule.yml"])(
+    "%s passes each one by its name",
+    (name) => {
+      const [job] = Object.values(yaml.load(readFileSync(join(seeds, name), "utf8")).jobs);
+      const called = yaml.load(readFileSync(join(WF, job.uses.split("/").at(-1).split("@")[0]), "utf8")).on
+        .workflow_call;
+      expect(job.secrets).toEqual(
+        Object.fromEntries(Object.keys(called.secrets).map((secret) => [secret, `\${{ secrets.${secret} }}`])),
+      );
+    },
+  );
+});
+
 describe("init.yml — the reusable seed refresh", () => {
   const doc = load("init.yml");
 
