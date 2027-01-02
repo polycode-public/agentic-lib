@@ -64,6 +64,11 @@ bin/state workers --repo <repository> --base <batch-branch>
 
 ## Prime (first run, or after a compaction)
 
+0. **The name of the session** is `<wave set> · <roadmap> · <repository>`, such as `avon · launch · app`, so that the operator finds it in a
+   list. `.claude/hooks/loop-title.mjs` sets it when the operator types `/collab-loop <wave set>`. It keeps a title that a person
+   chose, and leaves out a roadmap that is not there. When the loop began in another way, for example from a sentence, print the command
+   once for the operator: `/rename <title>`, with the title that
+   `echo '{"prompt":"/collab-loop <wave set>"}' | .claude/hooks/loop-title.mjs` gives. No session can run it by itself.
 1. `/iterate`'s "Before the first cycle". Read the wave set plan when
    one is named, and read only the board rows the loop dispatches: `grep -n '<row id>\|Wave set\*\*:
    <set>' NEXT.md`, then each row by its line number. Never read `NEXT.md` whole in the loop; a `/board` render still does. With none, the cycle is `/iterate`'s own, over the board's
