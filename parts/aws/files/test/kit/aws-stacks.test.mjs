@@ -25,7 +25,7 @@ describe("the stacks of infra/stacks", () => {
     outdir = mkdtempSync(join(tmpdir(), "aws-stacks-"));
     const { buildApp } = await import("../../infra/lib/stacks.mjs").catch((error) => {
       if (error.code !== "ERR_MODULE_NOT_FOUND") throw error;
-      throw new Error("the CDK is not installed. Run: npm install --save-dev aws-cdk@2 aws-cdk-lib@2 constructs@10", { cause: error });
+      throw new Error("the CDK is not installed. Run: npm install", { cause: error });
     });
     const built = await buildApp(names, { outdir });
     stacks = built.stacks;

@@ -103,6 +103,14 @@ async function newWorld(t, { shows = { contact: ["site/**"], orders: ["shop/*.ht
 const OWN = { event: "push", head_repository: { full_name: "owner/app" } };
 const success = (commit, at = "2027-01-31T09:00:00Z") => ({ ...OWN, head_sha: commit, status: "completed", conclusion: "success", run_started_at: at });
 
+test("the settings as laid name no film that goes with the examples", async () => {
+  const manifest = readFileSync(new URL("../part.toml", import.meta.url), "utf8");
+  const examples = [.../^examples = \[(.*)\]$/m.exec(manifest)[1].matchAll(/"films\/([\w-]+)\.js"/g)].map(([, name]) => name);
+  assert.deepEqual(examples, ["contact"]);
+  const { default: settings } = await import("../files/films/settings.js");
+  assert.deepEqual(planOf({ names: ["welcome"], shows: settings.shows, changed: null }).films, []);
+});
+
 test("a deploy films the journeys whose pages changed, and a deploy that changes no page says so", async (t) => {
   const world = await newWorld(t);
   const first = world.commit({ "site/index.html": "one", "shop/list.html": "one" });

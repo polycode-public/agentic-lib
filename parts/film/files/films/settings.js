@@ -14,10 +14,9 @@ export default {
 
   // The films that prove a deploy: the files that make the pages of each film. When a deploy changes one of them, the
   // workflow deploy-film makes the film again on the live address. A film with no line here is never made by a deploy.
-  // The patterns are those of path.matchesGlob in Node.js: "site/**" is each file below site/.
-  shows: {
-    contact: ["site/**"],
-  },
+  // The patterns are those of path.matchesGlob in Node.js: "site/**" is each file below site/. For the example film it is
+  //   shows: { contact: ["site/**"] },
+  shows: {},
 
   // The command that makes the voice, when you ask for it with --voice. It writes an mp3 of {text} in {file}.
   // This one is Amazon Polly, with the AWS CLI and an AWS profile that may call polly:SynthesizeSpeech.

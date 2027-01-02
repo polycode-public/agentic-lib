@@ -26,7 +26,7 @@ Stacks on AWS in JavaScript CDK, deployed from main with no key. Each deploy ask
 - **Suits an intent with:** an API or a function that runs on the internet; data that a server keeps; a form that sends what a person types; work that starts on a schedule or an event with no computer of a person; a system that must cost nothing while nobody uses it.
 - **Skills:** `/aws-account`, `/aws-stack`, `/onboard`.
 - **Accounts:** an AWS account, and a person who is an administrator of it.
-- **Tools:** a browser is enough for the setup, by the skill onboard; for the setup from a command line: the AWS CLI 2, 2.32.0 or later for a sign-in with no IAM Identity Center, gh with write access to the repository, and jq; the npm packages of the CDK: npm install --save-dev aws-cdk@2 aws-cdk-lib@2 constructs@10.
+- **Tools:** a browser is enough for the setup, by the skill onboard; for the setup from a command line: the AWS CLI 2, 2.32.0 or later for a sign-in with no IAM Identity Center, gh with write access to the repository, and jq; the npm packages of the CDK: npm install, then commit package-lock.json.
 - **Cost:** About 0 USD a month for the example, because AWS charges it for each request. What you add has a cost of its own.
 - **Steps of a person:** sign in to AWS; make the access stack from a link, or say yes to each write that sets up the account; choose the limit of the budget alarm and the address for its mail.
 - **Proof:** A push to main deploys the example, the last step of the run says that its address answers, and bin/aws-remove leaves nothing of the repository in the account.
@@ -166,7 +166,7 @@ A signed, encrypted channel that wakes the coordinator at the moment a cloud wor
 - **Adds the parts:** `aws`, `cloud-workers`.
 - **Skills:** `/relay`.
 - **Accounts:** the AWS account of the part aws.
-- **Tools:** age; jq; ssh-keygen; for the tests, the npm packages @aws-sdk/client-apigatewaymanagementapi, client-dynamodb, client-lambda, lib-dynamodb and dynalite.
+- **Tools:** age; jq; ssh-keygen; for the tests, npm packages of the AWS SDK and dynalite: npm install, then commit package-lock.json.
 - **Cost:** Under 1 USD a month. The function runs each 9 minutes and at each message, and the table is charged for each request.
 - **Steps of a person:** say yes to the first deploy of the stack.
 - **Proof:** A worker sends its line, and a listener on the coordinator's machine prints it within seconds.

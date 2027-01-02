@@ -19,6 +19,8 @@ export function layFiles(parts = ["behaviour", "aws", "github-settings", "deploy
   const folder = mkdtempSync(join(tmpdir(), "operation-"));
   cpSync(at("../../../kit/lib"), join(folder, "lib"), { recursive: true });
   for (const part of parts) cpSync(at(`../../${part}/files`), folder, { recursive: true });
+  // package.json has fragments of two parts. The tests need its type alone.
+  cpSync(at("../../behaviour/files/package.json"), join(folder, "package.json"));
   writeFileSync(join(folder, "repositories.toml"), '[supervisor]\nfolder = "app"\ngithub = "owner/app"\naws_account = "111122223333"\naws_region = "eu-west-2"\naws_profile = "sandbox"\n');
   symlinkSync(at("../../../node_modules"), join(folder, "node_modules"));
   return folder;

@@ -17,7 +17,7 @@ requires = ["aws", "cloud-workers"]
 
 [needs]
 accounts = ["the AWS account of the part aws"]
-tools = ["age", "jq", "ssh-keygen", "for the tests, the npm packages @aws-sdk/client-apigatewaymanagementapi, client-dynamodb, client-lambda, lib-dynamodb and dynalite"]
+tools = ["age", "jq", "ssh-keygen", "for the tests, npm packages of the AWS SDK and dynalite: npm install, then commit package-lock.json"]
 cost = "Under 1 USD a month. The function runs each 9 minutes and at each message, and the table is charged for each request."
 person = ["say yes to the first deploy of the stack"]
 

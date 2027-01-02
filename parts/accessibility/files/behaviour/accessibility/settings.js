@@ -5,7 +5,8 @@
 
 export default {
   // The pages to check, as addresses relative to the base address. The pages of each journey in behaviour/steps/ are
-  // checked too, after each step. So a page that a journey visits does not need a line here.
+  // checked too, after each step. So a page that a journey visits does not need a line here. When the tests start the server of
+  // the part site, each HTML file of the site is checked too.
   pages: ["./"],
 
   // The journeys that the accessibility checks do not repeat, by their name, such as "contact: send a message".

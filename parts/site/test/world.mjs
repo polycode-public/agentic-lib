@@ -14,6 +14,8 @@ const at = (path) => fileURLToPath(new URL(path, import.meta.url));
 export const folder = mkdtempSync(join(tmpdir(), "site-"));
 cpSync(at("../../../kit/lib"), join(folder, "lib"), { recursive: true });
 for (const part of ["behaviour", "aws", "deploy", "site"]) cpSync(at(`../../${part}/files`), folder, { recursive: true });
+// package.json has fragments of two parts. The tests need its type alone.
+cpSync(at("../../behaviour/files/package.json"), join(folder, "package.json"));
 symlinkSync(at("../../../node_modules"), join(folder, "node_modules"));
 after(() => existsSync(folder) && rmSync(folder, { recursive: true, force: true }));
 

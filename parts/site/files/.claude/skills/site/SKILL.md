@@ -14,7 +14,7 @@ description: Put a site with an API on the public internet, safe and cheap (Clou
 
 1. The account must be on the paid plan of AWS. The flat-rate plans of CloudFront are not for an account on the AWS Free Tier. With such an account, set `plan: null` and read "The cost" first.
 2. The stack is in `us-east-1`, because AWS keeps the firewall and the certificate of CloudFront there alone. **With a browser alone,** use the skill `onboard`: its link also prepares that region. When the access is older than this part, use `bin/onboard --add-site`. **With a command line,** run `bin/site-setup --dry-run`, give the person the output, and after the yes run `bin/site-setup`.
-3. In `deploy/settings.mjs`, set `address: { stack: "site", output: "Url" }`. In `behaviour/settings.js`, set `command: "bin/site serve"`.
+3. In `deploy/settings.mjs`, set `address: { stack: "site", output: "Url" }`. In `behaviour/settings.js`, set `command: "bin/site serve"`. In `behaviour/accessibility/settings.js`, set `file: "site/public/accessibility.html"`, or the site does not serve the statement. That file is there with the part `accessibility`, whose checks then open each page of `site/public/`.
 4. Put the files in `site/public/`. It needs `index.html` and `404.html`. Delete the example `hello` with the skill `aws-stack`.
 5. Merge. The address is the output `Url` of the stack `<project>-site`. The first deploy takes some minutes.
 6. The person gets the mail about the cost. Their address goes in no file of git. In a browser, `bin/onboard` gives the pages and the topic. On a command line, give them this command. In both, ask them to confirm the mail that comes:
