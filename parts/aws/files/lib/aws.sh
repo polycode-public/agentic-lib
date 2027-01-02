@@ -108,6 +108,15 @@ github_number() {
   echo "$number"
 }
 
+# The repository as GitHub writes it. IAM compares each letter, and repositories.toml can have another case. The deploy role trusts
+# the workflows of this name alone, which infra/iam/trust-deploy.json holds as __REPOSITORY__.
+github_name() {
+  local name
+  name=$(gh api "repos/$REPOSITORY" --jq .full_name) || die "cannot read the name of $REPOSITORY from GitHub"
+  [[ $name =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "GitHub gave no name for $REPOSITORY: '$name'"
+  echo "$name"
+}
+
 # Stops when the bootstrap of a region lets only the deploy role of another repository in. The access stack of the skill onboard
 # makes such a one, and it goes away with that stack. Without this the setup would pass, and each deploy would be refused.
 need_open_bootstrap() { # region

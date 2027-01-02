@@ -169,7 +169,7 @@ function answer(program, words, world) {
       const path = words[1];
       if (path.startsWith("repos/owner/app/branches")) return { out: world.branches.join("\n") };
       if (path.endsWith("/oidc/customization/sub")) return { out: spawnSync("jq", ["-r", option("--jq")], { input: JSON.stringify(world.oidc ?? { use_default: true, sub_claim_prefix: "repo:owner/app" }), encoding: "utf8" }).stdout.trim() };
-      if (path === "repos/owner/app") return { out: REPOSITORY_ID };
+      if (path === "repos/owner/app") return { out: option("--jq") === ".full_name" ? (world.fullName ?? "owner/app") : REPOSITORY_ID };
       if (path.includes("/workflows/deploy.yml/runs")) return world.runs ? json({ workflow_runs: world.runs }) : absent("gh: Not Found (HTTP 404)");
       const variable = path.match(/^repos\/owner\/app\/actions\/variables\/(\w+)$/)?.[1];
       if (!variable) return absent(`unknown path ${path}`);

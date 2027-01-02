@@ -14,6 +14,8 @@ function world(t, given) {
   return made;
 }
 const OWN = { project: "app", repository: "owner/app" };
+// No other workflow of main may take the deploy role.
+const WORKFLOWS = { "token.actions.githubusercontent.com:job_workflow_ref": ["deploy-stage.yml", "deploy-branch-stage.yml"].map((file) => `owner/app/.github/workflows/${file}@*`) };
 const trust = (subject) => ({ Statement: [{ Condition: { StringEquals: { "token.actions.githubusercontent.com:sub": subject } } }] });
 const role = (tags, subject = SUBJECT) => ({ tags, trust: trust(subject), policies: { deploy: {} } });
 
@@ -45,7 +47,7 @@ test("the setup trusts main of this repository alone, and gives the bootstrap's 
   assert.deepEqual(Object.keys(roles), ["app-deploy"]);
   assert.deepEqual(roles["app-deploy"].tags, OWN);
   const [{ Condition, Principal }] = roles["app-deploy"].trust.Statement;
-  assert.deepEqual(Condition, { StringEquals: { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com", "token.actions.githubusercontent.com:sub": SUBJECT, "token.actions.githubusercontent.com:repository_id": "34" } });
+  assert.deepEqual(Condition, { StringEquals: { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com", "token.actions.githubusercontent.com:sub": SUBJECT, "token.actions.githubusercontent.com:repository_id": "34" }, StringLike: WORKFLOWS });
   assert.equal(Principal.Federated, `arn:aws:iam::${ACCOUNT}:oidc-provider/token.actions.githubusercontent.com`);
   const [{ Action, Resource }] = roles["app-deploy"].policies.deploy.Statement;
   assert.equal(Action, "sts:AssumeRole");
@@ -60,12 +62,20 @@ test("the setup trusts main of this repository alone, and gives the bootstrap's 
   const second = run("aws-setup", "--cloud-workers");
   assert.equal(second.status, 0, second.text);
   assert.deepEqual(second.writes.slice(0, 4), ["aws iam update-assume-role-policy", "aws iam tag-role", "aws iam put-role-policy", "gh variable set AWS_DEPLOY_ROLE_ARN"]);
+  assert.equal(read().roles["app-cloud-worker"].trust.Statement[0].Condition.StringLike, undefined, "its workflow is called by a person");
   const worker = read().roles["app-cloud-worker"].policies["cloud-worker"].Statement;
   for (const { Action: actions, Resource: resources } of worker) {
     for (const action of actions) assert.match(action, /:(Describe|List|Get|Filter)/);
     for (const resource of [resources].flat()) assert.match(resource, new RegExp(`:eu-west-2:${ACCOUNT}:(stack/app-|log-group:/aws/lambda/app-)`));
   }
   assert.doesNotMatch(JSON.stringify(read().roles), /__[A-Z]+__/);
+});
+
+test("the trust has the name of the repository as GitHub writes it, because IAM compares each letter", (t) => {
+  const { run, read } = world(t, { fullName: "Owner/App" });
+  assert.equal(run("aws-setup").status, 0);
+  const { StringLike } = read().roles["app-deploy"].trust.Statement[0].Condition;
+  assert.deepEqual(Object.values(StringLike), [["Owner/App/.github/workflows/deploy-stage.yml@*", "Owner/App/.github/workflows/deploy-branch-stage.yml@*"]]);
 });
 
 test("each stage writes its own variable, and the one of prod stays", (t) => {

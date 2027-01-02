@@ -86,7 +86,7 @@ gh workflow run deploy-branch.yml -R {{github}} -f branch=<branch>
 
 The last lines of the run give the addresses. To follow the journeys there: `gh workflow run behaviour.yml -R {{github}} --ref <branch> -f base_url=<address>`. The stacks go when the branch goes, or `branchHours` after their last deploy. The sweep runs each six hours. A bucket or a table with `RemovalPolicy.RETAIN` stays, so a stack gives it `DESTROY` when `names.stage` is not `prod`.
 
-Say this to the person before you switch it on. A branch needs no second role, because the workflow runs on `main` and the role goes on trusting `main` alone. The code of the branch gets no key. Its templates are deployed with the rights of `main`, which can be those of an administrator. So each person who may start a workflow can change the account with no review. When that is too much, leave it off, or give branches an account of their own: the fact `aws_account_branches` of `repositories.toml` and the repository variable `AWS_DEPLOY_ROLE_ARN_BRANCHES`.
+Say this to the person before you switch it on. A branch needs no second role, because the workflow runs on `main`, and the role trusts `main` and the file `deploy-branch-stage.yml`. The code of the branch gets no key. Its templates are deployed with the rights of `main`, which can be those of an administrator. So each person who may start a workflow can change the account with no review. When that is too much, leave it off, or give branches an account of their own: the fact `aws_account_branches` of `repositories.toml` and the repository variable `AWS_DEPLOY_ROLE_ARN_BRANCHES`.
 
 **A holding page.** Write the text in `deploy/holding.html`. Then:
 

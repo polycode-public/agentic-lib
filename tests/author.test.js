@@ -119,7 +119,7 @@ describe("the workflows of the seeds", () => {
         .filter(Boolean)
         .map((group) => [path, group["cancel-in-progress"], group.queue]);
     });
-    expect(groups).toHaveLength(4);
+    expect(groups).toHaveLength(5);
     for (const group of groups) expect(group).toEqual([group[0], false, "max"]);
   });
 
@@ -127,7 +127,8 @@ describe("the workflows of the seeds", () => {
     const { concurrency, jobs } = load(path);
     expect(concurrency).toBeUndefined();
     const first = Object.values(jobs).filter((job) => job.if && !job.needs);
-    for (const job of jobs.transform ? [jobs.transform] : first) expect(job.concurrency.group).toBeTruthy();
+    for (const job of jobs.transform ? [jobs.transform, jobs.bedrock] : first)
+      expect(job.concurrency.group).toBeTruthy();
   });
 
   it("on-schedule gives fix-ci the number of a pull request", () => {
@@ -155,7 +156,7 @@ describe("transform.yml", () => {
   it("leaves no token on the runner", () => {
     const steps = Object.values(TRANSFORM).flatMap((job) => job.steps);
     const checkouts = steps.filter(({ uses }) => uses?.startsWith("actions/checkout@"));
-    expect(checkouts.map((step) => step.with["persist-credentials"])).toEqual([false, false, false]);
+    expect(checkouts.map((step) => step.with["persist-credentials"])).toEqual([false, false, false, false, false]);
   });
 
   it.each(["on-intent", "on-review", "on-schedule"])("asks for no permission that %s does not give", (name) => {
@@ -178,8 +179,11 @@ describe("transform.yml", () => {
     expect(read.needs).toBeUndefined();
     for (const [name, { needs, if: test = "" }] of Object.entries(others)) {
       expect([needs].flat(), name).toContain("read");
-      // With one of these, a job starts also after one that was skipped.
-      expect(test, name).not.toMatch(/always\(|cancelled\(|failure\(/);
+      // With one of these, a job starts also after one that was skipped. So it asks for the end of a job that ran claude.
+      const [, lanes = test] = /^\$\{\{ !cancelled\(\) && \((.*)\) \}\}$/.exec(test) ?? [];
+      expect(lanes, name).not.toMatch(/always\(|cancelled\(|failure\(/);
+      if (lanes !== test)
+        expect(lanes).toBe("needs.transform.result == 'success' || needs.bedrock.result == 'success'");
     }
   });
 });

@@ -6,7 +6,8 @@
 #   gh workflow run deploy-branch.yml -f branch=<branch>
 #
 # It runs on main, so the AWS role goes on trusting main alone. The code of the branch runs in the first job, which has no key. The
-# second job has the keys and runs the code of main on the templates of the branch. The skill deploy says what that leaves open.
+# second job has the keys and runs the code of main on the templates of the branch. It is in deploy-branch-stage.yml, because the
+# AWS role trusts that file. The skill deploy says what that leaves open.
 
 name: deploy-branch
 run-name: ${{ github.event_name == 'workflow_dispatch' && 'deploy a branch' || 'sweep the branches' }}
@@ -75,66 +76,16 @@ jobs:
 
   deploy:
     needs: templates
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
     permissions:
       id-token: write
       contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version-file: .nvmrc
-      - run: npm ci
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: templates
-          path: target/branch
-      - name: Read the region from repositories.toml
-        id: names
-        run: |
-          region=$(node infra/bin/names.mjs region)
-          echo "region=$region" >>"$GITHUB_OUTPUT"
-      - name: Take the deploy role by GitHub OIDC
-        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
-        with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN_BRANCHES || vars.AWS_DEPLOY_ROLE_ARN }}
-          role-session-name: branch-${{ github.run_id }}
-          aws-region: ${{ steps.names.outputs.region }}
-      - name: Deploy the templates of the branch
-        env:
-          DEPLOY_STAGE: ${{ needs.templates.outputs.stage }}
-        run: bin/deploy branch target/branch --stage "$DEPLOY_STAGE"
+    uses: ./.github/workflows/deploy-branch-stage.yml
+    with:
+      stage: ${{ needs.templates.outputs.stage }}
 
   sweep:
     if: vars.DEPLOY_BRANCHES == 'on' && github.event_name != 'workflow_dispatch'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
     permissions:
       id-token: write
       contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version-file: .nvmrc
-      - run: npm ci
-      - name: Read the region from repositories.toml
-        id: names
-        run: |
-          region=$(node infra/bin/names.mjs region)
-          echo "region=$region" >>"$GITHUB_OUTPUT"
-      - name: Take the deploy role by GitHub OIDC
-        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
-        with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN_BRANCHES || vars.AWS_DEPLOY_ROLE_ARN }}
-          role-session-name: sweep-${{ github.run_id }}
-          aws-region: ${{ steps.names.outputs.region }}
-      - name: Remove the stacks of each branch that is gone or too old
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bin/deploy sweep
+    uses: ./.github/workflows/deploy-branch-stage.yml

@@ -19,6 +19,9 @@ const read = (name, all) => {
 };
 const jobsOf = (workflow) => Object.entries(workflow.jobs);
 const TRUSTS = /configure-aws-credentials/;
+// The files that the deploy role trusts.
+const TRUST = JSON.parse(readFileSync(new URL("../../aws/files/infra/iam/trust-deploy.json", import.meta.url), "utf8"));
+const TRUSTED = TRUST.Statement[0].Condition.StringLike["token.actions.githubusercontent.com:job_workflow_ref"].map((ref) => ref.match(/^__REPOSITORY__\/\.github\/workflows\/(.+)@\*$/)[1]);
 
 const RULES = {
   "the check of a pull request has no AWS, and no way to be skipped": (all) => {
@@ -95,7 +98,7 @@ const RULES = {
   },
   "the code of a branch runs in no job that can sign in": (all) => {
     const problems = [];
-    for (const [name, { steps, permissions }] of jobsOf(read("deploy-branch.yml", all))) {
+    for (const [name, { steps = [], permissions }] of ["deploy-branch.yml", "deploy-branch-stage.yml"].flatMap((file) => jobsOf(read(file, all)))) {
       if (steps.some(({ with: given }) => given?.ref) && permissions["id-token"]) problems.push(name);
     }
     return problems;
@@ -112,6 +115,16 @@ const RULES = {
       }
       for (const [, uses] of text.matchAll(/uses: (\S+.*)$/gm)) if (!/^(\.\/|[\w./-]+@[0-9a-f]{40} # v\d+$)/.test(uses)) problems.push(`${file}: ${uses}`);
     }
+    return problems;
+  },
+  "each job that takes the deploy role is in a called workflow that the role trusts": (all) => {
+    const problems = [];
+    for (const file of Object.keys(all).filter((name) => /role-to-assume:.*AWS_DEPLOY_ROLE_ARN/.test(all[name]))) {
+      const { on } = read(file, all);
+      if (Object.keys(on).join() !== "workflow_call") problems.push(`${file} has another trigger than a call, and then GitHub does not say what the claim holds`);
+      if (!TRUSTED.includes(file)) problems.push(`the role does not trust ${file}`);
+    }
+    for (const file of TRUSTED) if (!all[file]) problems.push(`the role trusts ${file}, which is not there`);
     return problems;
   },
 };
@@ -160,6 +173,8 @@ const FAULTS = [
   [7, "deploy-branch.yml", "    permissions:\n      contents: read\n    outputs:", "    permissions:\n      id-token: write\n      contents: read\n    outputs:"],
   [8, "deploy-stage.yml", "    timeout-minutes: 55\n", ""],
   [8, "deploy-branch.yml", 'stage-of "$BRANCH"', "stage-of ${{ inputs.branch }}"],
+  [9, "deploy-branch-stage.yml", "  workflow_call:\n", "  workflow_dispatch:\n  workflow_call:\n"],
+  [9, "deploy.yml", "jobs:\n", "# role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}\njobs:\n"],
   [8, "deploy-check.yml", "@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7", "@v7"],
 ];
 for (const [index, file, from, to] of FAULTS) {

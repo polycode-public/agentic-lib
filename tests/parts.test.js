@@ -409,7 +409,8 @@ describe("remove-examples", () => {
       encoding: "utf8",
       env,
     });
-    expect(stacks.stdout + stacks.stderr).toMatch(/fail 0/);
+    // The count of the failed tests is 0 also when a hook fails and each test is cancelled.
+    expect(stacks.status, stacks.stdout + stacks.stderr).toBe(0);
   }, 60000);
 });
 

@@ -81,6 +81,11 @@ jobs:
           path: /tmp/screenshot
 
       - name: Publish SCREENSHOT_INDEX.png → agentic-lib-logs
+        env:
+          # This job can write, so git runs no hook of the repository.
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.hooksPath
+          GIT_CONFIG_VALUE_0: /dev/null
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"

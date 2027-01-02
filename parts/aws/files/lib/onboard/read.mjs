@@ -136,7 +136,7 @@ export function readAccess({ gh, get, own: fileHere, facts, project, catalogue, 
     if (isLive) add(MET, "aws", deployed);
     else if (runs.refused) add(UNREAD, "aws", `${deployed}. The person sees it at ${deploys}`);
     else if (run && run.status !== "completed") add(OPEN, "aws", deployed, `Wait for the deploy to end: ${run.html_url}`);
-    else if (started && run.conclusion !== "success") add(OPEN, "aws", deployed, `The last deploy ended with ${run.conclusion}. Read it, and correct the cause: ${run.html_url}\n"Not authorized to perform sts:AssumeRoleWithWebIdentity" means that the role trusts another subject than GitHub gives, or another number than ${repository.id}. The run says which one in its step for OIDC, or GitHub at \`gh api repos/${github}/actions/oidc/customization/sub\`.${parts.has("site") ? `\nA role or a bootstrap of ${SITE_REGION} that is refused or not there means that the access is older than the part site. Then run \`bin/onboard --add-site\`.` : ""}`);
+    else if (started && run.conclusion !== "success") add(OPEN, "aws", deployed, `The last deploy ended with ${run.conclusion}. Read it, and correct the cause: ${run.html_url}\n"Not authorized to perform sts:AssumeRoleWithWebIdentity" means that the role trusts another subject than GitHub gives, or another number than ${repository.id}, or that the job is in another workflow file than AWS_ACCOUNT.md names. The run says which one in its step for OIDC, or GitHub at \`gh api repos/${github}/actions/oidc/customization/sub\`.${parts.has("site") ? `\nA role or a bootstrap of ${SITE_REGION} that is refused or not there means that the access is older than the part site. Then run \`bin/onboard --add-site\`.` : ""}`);
     else add(OPEN, "aws", deployed, `The person starts the first deploy at ${deploys}: **Run workflow**, on main.`);
     return isCurrent;
   }
@@ -149,13 +149,13 @@ export function readAccess({ gh, get, own: fileHere, facts, project, catalogue, 
   function facing(region) {
     const answer = gh(`repos/${github}/actions/oidc/customization/sub`).value;
     const oidc = answer?.sub_claim_prefix;
-    return { oidc, form: ownForm(answer), own: { project, repository: github, repositoryId: String(repository.id), subject: subjectOf(repository, oidc) }, unpublished: publicationProblem(published, get), region };
+    return { oidc, form: ownForm(answer), own: { project, repository: repository.full_name, repositoryId: String(repository.id), subject: subjectOf(repository, oidc) }, unpublished: publicationProblem(published, get), region };
   }
 
   // The line that opens one stack in the console, filled in, or the way by hand.
   function openStack({ parameters, region, unpublished }) {
     const { aws_account: account } = facts;
-    const problems = accessProblems(template, parameters, { account, region, project, repository: github, repositoryId: String(repository.id) });
+    const problems = accessProblems(template, parameters, { account, region, project, repository: repository.full_name, repositoryId: String(repository.id) });
     if (problems.length) throw new Error(`no link is given: ${problems.join("; ")}`);
     const link = quickCreateLink({ region, project, templateUrl: published.templateUrl, parameters });
     const fill = Object.entries(parameters).map(([key, value]) => `   - ${key}: ${value}`).join("\n");

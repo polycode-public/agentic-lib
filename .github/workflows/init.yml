@@ -130,6 +130,10 @@ jobs:
         if: ${{ inputs.dry_run == false }}
         env:
           APP_TOKEN: ${{ steps.apptoken.outputs.token }}
+          # This job can write, so git runs no hook of the repository. The command before this step sets core.hooksPath.
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.hooksPath
+          GIT_CONFIG_VALUE_0: /dev/null
         run: |
           set -euo pipefail
           if [ -z "$(git status --porcelain)" ]; then

@@ -246,6 +246,7 @@ files, the other files and the ideas in these tables here under MIT.
 | `parts/aws/files/infra/bin/app.mjs` | `infra/bin/app.mjs` | `dbd8f10` |
 | `parts/aws/files/infra/iam/cloud-worker.json` | `infra/iam-trust-policies/cloud-worker-permissions.json` | `5e24027` |
 | `parts/aws/files/infra/iam/deploy.json` | `infra/iam-trust-policies/gitlab-deploy-assume-cdk-roles.json` | `dbd8f10` |
+| `parts/aws/files/infra/iam/trust-deploy.json` | `infra/iam-trust-policies/cloud-worker-trust.json` | `2d8a033` |
 | `parts/aws/files/infra/iam/trust-main.json` | `infra/iam-trust-policies/cloud-worker-trust.json` | `2d8a033` |
 | `parts/relay/files/infra/functions/collab-relay/handler.mjs` | `infra/functions/collab-relay/handler.mjs` | `f16c42e` |
 | `parts/relay/files/infra/functions/collab-relay/relay.mjs` | `infra/functions/collab-relay/relay.mjs` | `2decad9` |

@@ -64,7 +64,7 @@ function bootstrapResources() {
   );
 }
 
-const FILLS = { __ACCOUNT__: "${AWS::AccountId}", __REGION__: "${AWS::Region}", __PROJECT__: "${Project}", __SUBJECT__: "${Subject}", __REPOSITORY_ID__: "${RepositoryId}" };
+const FILLS = { __ACCOUNT__: "${AWS::AccountId}", __REGION__: "${AWS::Region}", __PROJECT__: "${Project}", __SUBJECT__: "${Subject}", __REPOSITORY_ID__: "${RepositoryId}", __REPOSITORY__: "${Repository}" };
 function policy(name, part = PART) {
   const text = Object.entries(FILLS).reduce((all, [from, to]) => all.replaceAll(from, to), readFileSync(join(part, `infra/iam/${name}.json`), "utf8"));
   return JSON.parse(text, (_key, value) => (typeof value === "string" && value.includes("${") ? { "Fn::Sub": value } : value));
@@ -82,7 +82,7 @@ export function makeTemplate() {
     Description: "Lets the main branch of one GitHub repository deploy to this account with the AWS CDK. No key is made.",
     Parameters: {
       Project: { Type: "String", AllowedPattern: "[A-Za-z][A-Za-z0-9-]{0,39}", Description: "The start of each name: the folder of the repository" },
-      Repository: { Type: "String", AllowedPattern: "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", Description: "The owner and the name on GitHub" },
+      Repository: { Type: "String", AllowedPattern: "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", Description: "The owner and the name, each letter as GitHub writes it" },
       Subject: {
         Type: "String",
         AllowedPattern: "repo:[A-Za-z0-9_.@-]+/[A-Za-z0-9_.@-]+:ref:refs/heads/main",
@@ -119,7 +119,7 @@ export function makeTemplate() {
           RoleName: { "Fn::Sub": "${Project}-deploy" },
           Description: { "Fn::Sub": "Deploys of ${Repository} from main, by the CDK bootstrap roles" },
           MaxSessionDuration: 3600,
-          AssumeRolePolicyDocument: policy("trust-main"),
+          AssumeRolePolicyDocument: policy("trust-deploy"),
           Policies: [
             { PolicyName: "deploy", PolicyDocument: policy("deploy") },
             { "Fn::If": ["MakeSite", { PolicyName: "site", PolicyDocument: policy("site", SITE) }, { Ref: "AWS::NoValue" }] },

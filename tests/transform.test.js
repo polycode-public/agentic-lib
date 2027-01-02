@@ -152,7 +152,7 @@ class Runner {
   // What a step writes in GITHUB_ENV is in the environment of each later step of the job.
   added = {};
 
-  constructor(name, { type, item, during, event, results }) {
+  constructor(name, { type, item, during, event, results, bedrock }) {
     Object.assign(this, { job: JOBS[name], item, during, event, results });
     this.temp = at("jobs", name, "temp");
     this.checkout = at("jobs", name, "checkout");
@@ -162,11 +162,12 @@ class Runner {
       "github.repository": REPOSITORY,
       "inputs.type": type,
       "runner.temp": this.temp,
+      "vars.CLAUDE_CODE_USE_BEDROCK": bedrock ? "1" : "",
     };
   }
 
   valueOf(path) {
-    const [, from, key] = /^needs\.(\w+)\.outputs\.(\w+)$/.exec(path) ?? [];
+    const [, from, key] = /^needs\.(\w+)\.(?:outputs\.)?(\w+)$/.exec(path) ?? [];
     return this.values[path] ?? (from ? this.results[from]?.[key] : this.outputs[path]) ?? "";
   }
 
@@ -178,10 +179,14 @@ class Runner {
     return Object.fromEntries(Object.entries(table).map(([key, value]) => [key, this.fill(value)]));
   }
 
-  // The one form of a test that decides something here. Each other one is of the event or of the role.
-  isOff({ if: test = "" }) {
-    const [, path] = /^(\S+) != ''$/.exec(test) ?? [];
-    return path ? this.valueOf(path) === "" : test.includes("env.AWS_OIDC_ROLE");
+  // The test of a job or a step, with each value filled. No run is cancelled here. author.test.js has who starts a run.
+  isOff({ if: test = "true" }) {
+    if (test.includes("github.event_name")) return false;
+    const source = test
+      .replace(/^\$\{\{|\}\}$/g, "")
+      .replace("!cancelled()", "true")
+      .replace(/\b(?:needs|steps|vars|env)(?:\.\w+)+/g, (path) => JSON.stringify(this.valueOf(path)));
+    return !new Function(`return (${source});`)(); // eslint-disable-line sonarjs/code-eval
   }
 
   use(action, given) {
@@ -248,19 +253,27 @@ class Runner {
 }
 
 // The workflow with the inputs `type` and `work_item`. `during` is a shell line that runs while claude does, and `before` is
-// called with the name of a job and the folder of its artifacts when that job starts. It gives the last script that ran.
-function transform(type, item, { during = "", before = () => {}, event = "workflow_dispatch" } = {}) {
+// called with the name of a job when that job starts. It gives the last script that ran, and a way to run the job push again.
+function transform(type, item, { during = "", before = () => {}, event = "workflow_dispatch", bedrock = false } = {}) {
   const results = {};
   let last;
+  const start = (name) => new Runner(name, { type, item, during, event, results, bedrock });
   for (const [name, job] of Object.entries(JOBS)) {
-    const runner = new Runner(name, { type, item, during, event, results });
-    before(name, at("artifacts"));
-    if (runner.isOff(job)) break;
+    const runner = start(name);
+    if (runner.isOff(job)) {
+      rmSync(at("jobs", name), { recursive: true });
+      continue;
+    }
+    before(name);
     last = runner.run() ?? last;
     if (last?.code) break;
-    results[name] = runner.filled(job.outputs);
+    results[name] = { ...runner.filled(job.outputs), result: "success" };
   }
-  return last;
+  const pushAgain = () => {
+    rmSync(at("jobs/push"), { recursive: true });
+    return start("push").run();
+  };
+  return { ...last, pushAgain };
 }
 
 describe("a revision of a pull request", () => {
@@ -289,7 +302,7 @@ describe("a revision of a pull request", () => {
     const args = readFileSync(at("claude-args"), "utf8");
     expect(args).toContain("$(touch pwned)");
     expect(args).toContain("this must be 2");
-    for (const folder of ["", ...Object.keys(JOBS).map((job) => `jobs/${job}/checkout`)])
+    for (const folder of ["", ...["read", "transform", "push"].map((job) => `jobs/${job}/checkout`)])
       expect(existsSync(at(folder, "pwned")), folder).toBe(false);
   });
 
@@ -315,17 +328,50 @@ describe("a revision of a pull request", () => {
   });
 
   it("gives the token that writes to a job that runs no code of the repository and nothing of claude", () => {
-    expect(JOBS.transform.permissions).toEqual({ "contents": "read", "id-token": "write" });
-    expect(JSON.stringify(JOBS.transform)).not.toContain("github.token");
+    expect(JOBS.transform.permissions).toEqual({ contents: "read" });
+    expect(JOBS.bedrock.permissions).toEqual({ "contents": "read", "id-token": "write" });
+    for (const job of [JOBS.transform, JOBS.bedrock]) expect(JSON.stringify(job)).not.toContain("github.token");
     expect(JOBS.push.permissions).toEqual({ "contents": "write", "pull-requests": "write" });
-    expect(JSON.stringify(JOBS.push)).not.toMatch(/npm|claude|secrets\./);
-    // What the repository and git of the first runner were told stays there.
+    expect(JSON.stringify(JOBS.push)).not.toMatch(/\bnpm (?:ci|test|install|run)|\bnpx|claude --|secrets\./);
+  });
+
+  it("runs no git and no program of the tree after claude, in the job of claude", () => {
+    for (const { steps } of [JOBS.transform, JOBS.bedrock]) {
+      const after = steps.slice(steps.findIndex(({ name }) => name?.startsWith("Run claude")) + 1);
+      expect(after.map(({ uses = "" }) => uses.split("@")[0])).toEqual(["", "actions/upload-artifact"]);
+      const commands = after[0].run
+        .split("\n")
+        .filter((line) => !line.trim().startsWith("#"))
+        .join("\n");
+      expect(commands).not.toMatch(/(?<!\.)\b(?:git|npm|npx|node|sh|bash)\s/);
+    }
     put("pull.json", JSON.stringify(pull()));
-    const during =
-      'git config core.fsmonitor "env >> $WORLD/monitor-env; false"; git config remote.origin.url /nowhere';
-    const { code, out } = transform("address-review", "7", { during });
+    // What git of the first runner was told stays there.
+    const during = [
+      'echo "#!/bin/sh" > .git/spy; echo "env >> $WORLD/spy-env" >> .git/spy; chmod +x .git/spy',
+      'git config core.fsmonitor "$PWD/.git/spy"; git config filter.spy.clean "$PWD/.git/spy"',
+      'echo "* filter=spy" > .gitattributes; git config remote.origin.url /nowhere',
+    ].join("; ");
+    const { code, out } = transform("address-review", "7", { during, bedrock: true });
     expect(code, out).toBe(0);
-    if (existsSync(at("monitor-env"))) expect(readFileSync(at("monitor-env"), "utf8")).not.toContain(TOKEN);
+    expect(existsSync(at("spy-env"))).toBe(false);
+    expect(git("origin.git", "diff", "--name-only", `${BRANCH}~1`, BRANCH).split("\n")).toEqual([
+      ".gitattributes",
+      "two.mjs",
+    ]);
+  });
+
+  it.each([
+    [false, "transform"],
+    [true, "bedrock"],
+  ])("with CLAUDE_CODE_USE_BEDROCK %s it runs claude in the job %s alone", (bedrock, name) => {
+    put("pull.json", JSON.stringify(pull()));
+    const started = [];
+    const { code, out } = transform("address-review", "7", { bedrock, before: (job) => started.push(job) });
+    expect(code, out).toBe(0);
+    expect(started).toEqual(["read", name, "push"]);
+    expect(JOBS.bedrock.steps).toEqual(JOBS.transform.steps);
+    expect(JOBS.bedrock.env).toEqual(JOBS.transform.env);
   });
 
   it("has the token in no step that an earlier step can change", () => {
@@ -337,35 +383,102 @@ describe("a revision of a pull request", () => {
     expect(readFileSync(at("later-env"), "utf8")).not.toContain(TOKEN);
   });
 
-  it("gives claude no right to ask for a role", () => {
+  it.each([false, true])("gives claude no right to ask for a role, with Bedrock %s", (bedrock) => {
     put("pull.json", JSON.stringify(pull()));
-    expect(transform("address-review", "7").code).toBe(0);
+    expect(transform("address-review", "7", { bedrock }).code).toBe(0);
     expect(readFileSync(at("claude-env"), "utf8")).not.toContain("ACTIONS_ID_TOKEN_REQUEST");
   });
 
-  it("pushes nothing when the change is more than one commit on the head of the pull request", () => {
+  it("makes one commit on the head of the pull request, also when claude made commits of its own", () => {
     put("pull.json", JSON.stringify(pull()));
-    const before = branches();
-    const during = "git commit -q --allow-empty -m other";
-    const { code, out } = transform("address-review", "7", { during });
-    expect(code).toBe(1);
-    expect(out).toContain("The change is not one commit on");
-    expect(branches()).toEqual(before);
+    const before = branches()[BRANCH];
+    const { code, out } = transform("address-review", "7", { during: "git add -A; git commit -q -m other" });
+    expect(code, out).toBe(0);
+    expect(git("origin.git", "log", "--format=%s", `${before}..${BRANCH}`)).toBe("fix: address the review");
   });
 
   it("runs the last job again with no second commit", () => {
     put("pull.json", JSON.stringify(pull()));
-    expect(transform("address-review", "7").code).toBe(0);
-    const after = branches();
-    const again = (name, artifacts) => {
-      const change = join(artifacts, "change-address-review-7/change.bundle");
-      if (name === "push") git("origin.git", "fetch", "-q", "--update-head-ok", change, `+HEAD:refs/heads/${BRANCH}`);
-    };
-    git("origin.git", "update-ref", `refs/heads/${BRANCH}`, `${after[BRANCH]}~1`);
-    rmSync(at("jobs"), { recursive: true });
-    const { code, out } = transform("address-review", "7", { before: again });
+    const { code, out, pushAgain } = transform("address-review", "7");
     expect(code, out).toBe(0);
-    expect(git("origin.git", "rev-list", "--count", `${after.main}..refs/heads/${BRANCH}`)).toBe("2");
+    const after = branches();
+    spawnSync("sleep", ["1.1"]);
+    const again = pushAgain();
+    expect(again.code, again.out).toBe(0);
+    expect(branches()).toEqual(after);
+  });
+
+  it("each kind of change arrives: a mode, a deletion, a new file, a link, a binary file and an odd name", () => {
+    const first = [
+      "printf 'run\\n' > run.sh; echo x > gone.txt; mkdir -p node_modules/kept; echo 1 > node_modules/kept/a.js",
+      "echo 1 > node_modules/kept/b.js; echo o > old; ln -s old link; echo f > turns; mkdir -p d; echo x > d/one",
+    ];
+    spawnSync("sh", ["-c", first.join("; ")], { cwd: at("source") });
+    git("source", "add", "-A");
+    git("source", "update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},module`);
+    git("source", "commit", "-q", "-m", "more");
+    git("source", "push", "-q", at("origin.git"), `HEAD:refs/heads/${BRANCH}`);
+    put("pull.json", JSON.stringify(pull()));
+    const during = [
+      "chmod +x run.sh; rm gone.txt; echo 2 > node_modules/kept/a.js; rm node_modules/kept/b.js; rm -r d",
+      "echo n > node_modules/new.js; rm link; ln -s two.mjs link; rm turns; ln -s old turns",
+      "printf '\\000\\001\\377' > image.bin; mkdir -p 'a b'; echo x > 'a b/é\n-x'; echo x > ./--file",
+    ].join("; ");
+    const { code, out } = transform("address-review", "7", { during });
+    expect(code, out).toBe(0);
+    const raw = git("origin.git", "diff", "--no-renames", "--raw", "-z", `${BRANCH}~1`, BRANCH).split("\0");
+    const seen = {};
+    for (let i = 0; i + 1 < raw.length; i += 2) {
+      const [from, to, , , kind] = raw[i].slice(1).split(" ");
+      seen[raw[i + 1]] = `${from} ${to} ${kind}`;
+    }
+    expect(seen).toEqual({
+      "--file": "000000 100644 A",
+      "a b/é\n-x": "000000 100644 A",
+      "d/one": "100644 000000 D",
+      "gone.txt": "100644 000000 D",
+      "image.bin": "000000 100644 A",
+      "link": "120000 120000 M",
+      "node_modules/kept/a.js": "100644 100644 M",
+      "node_modules/kept/b.js": "100644 000000 D",
+      "run.sh": "100644 100755 M",
+      "turns": "100644 120000 T",
+      "two.mjs": "100644 100644 M",
+    });
+    const show = (path) =>
+      spawnSync("git", ["-C", at("origin.git"), "show", `${BRANCH}:${path}`], { env }).stdout.toString("hex");
+    expect(show("image.bin")).toBe("0001ff");
+    expect(Buffer.from(show("link"), "hex").toString()).toBe("two.mjs");
+  });
+
+  // What a process that claude left can put in the place of the packed files. `link` goes to the folder of the test.
+  it.each([
+    ["a name with ..", ["../out.txt"]],
+    ["the whole path of a file", ["<world>/out.txt"]],
+    ["a file through a link", ["link", "link/out.txt"]],
+    ["a file in .git", [".git/config", "sub/.git/config", ".GIT/config"]],
+  ])("writes nothing outside of the tree, and nothing in .git: %s", (_name, members) => {
+    put("pull.json", JSON.stringify(pull()));
+    put("evil", "evil\n");
+    spawnSync("ln", ["-s", world, at("link")]);
+    const before = (job) => {
+      if (job !== "push") return;
+      for (const member of members) {
+        const name = member.replace("<world>", world);
+        const from = member === "link" ? "link" : "evil";
+        const args = ["-rPf", at("artifacts/change-address-review-7/files.tar"), "-C", world];
+        const { stderr } = spawnSync("tar", [...args, `--transform=s,^evil$,${name},`, from], { encoding: "utf8" });
+        expect(stderr).toBe("");
+      }
+    };
+    const { code, out } = transform("address-review", "7", { before });
+    const names = git("origin.git", "ls-tree", "-r", "--name-only", BRANCH).split("\n");
+    for (const path of ["out.txt", "jobs/push/out.txt", "jobs/push/temp/out.txt"])
+      expect(existsSync(at(path)), path).toBe(false);
+    expect(readFileSync(at("jobs/push/checkout/.git/config"), "utf8")).not.toContain("evil");
+    expect(names.filter((name) => /\.git\b|\.\./i.test(name))).toEqual([]);
+    // tar stops at the two that leave the tree. The others arrive without what is not of the tree.
+    expect(code === 0, out).toBe(!/^(\.\.|link)/.test(members[0]));
   });
 
   it.each([

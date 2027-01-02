@@ -25,6 +25,6 @@ A supervisor is a program or a person that makes the issues and merges the pull 
 | C3     | The commit and the pull request for an issue carry `fixes #N`                                              |
 | C4     | `address-review` answers a review with one commit on the branch of the pull request                        |
 | C5     | `fix-ci` does the same for tests that fail                                                                 |
-| C6     | Each commit has one author, `intention-agentic-lib[bot]`                                                   |
+| C6     | Each commit has one author, `github-actions[bot]`                                                          |
 | C7     | A run keeps no state but the checkout                                                                      |
 | C8     | One run of each type at a time works on a work item, and a delivery has the item in the name of its branch |

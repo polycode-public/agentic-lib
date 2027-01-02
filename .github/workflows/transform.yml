@@ -12,8 +12,10 @@
 # and push one commit to its branch, with no force. deliver-intent and tend replace the branch of their own open pull
 # request while it is as a delivery left it. After a person or a revision changed it, they leave it alone.
 #
-# Three jobs, each on a runner of its own: `read` reads the work item, `transform` runs claude with a token that only
-# reads, and `push` has the token that writes and runs no file of the repository. Artifacts go from one to the next.
+# Each job is on a runner of its own: `read` reads the work item, `transform` or `bedrock` runs claude with a token that
+# only reads, and `push` makes the commit, has the token that writes and runs no file of the repository. Artifacts go from
+# one to the next. The two that run claude have the same steps. Permissions take no expression, so the lane of Bedrock has
+# a job of its own: it alone may ask for a role.
 #
 # Provider lanes (no code branch — driven by config):
 #   Anthropic lane : secret ANTHROPIC_API_KEY
@@ -78,6 +80,7 @@ jobs:
       head_ref: ${{ steps.item.outputs.head_ref }}
       branch: ${{ steps.item.outputs.branch }}
       branch_sha: ${{ steps.item.outputs.branch_sha }}
+      started: ${{ steps.item.outputs.started }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -92,6 +95,8 @@ jobs:
           set -euo pipefail
           stop() { echo "::error::$1"; exit 1; }
           WI="${WORK_ITEM#\#}"          # strip a leading '#'
+          # The time of the commit: the job push makes the same commit when it runs again.
+          echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
           case "${TYPE}" in
             deliver-intent | tend)
               [[ "${WI}" =~ ^([0-9]+|INTENT\.md)?$ ]] || stop "The work item must be an issue number or INTENT.md."
@@ -199,23 +204,18 @@ jobs:
 
   transform:
     needs: read
-    if: needs.read.outputs.sha != ''
-    # It reads the repository. id-token is for the role of the Bedrock lane.
+    if: needs.read.outputs.sha != '' && vars.CLAUDE_CODE_USE_BEDROCK != '1'
     permissions:
       contents: read
-      id-token: write
     # C8 idempotency: one in-flight transformation per work item. The group is in the job, so that an event that starts
     # nothing takes no place in the queue. Without `queue: max`, GitHub cancels a run that waits when the next one comes.
-    concurrency:
+    concurrency: &one-at-a-time
       group: transform-${{ inputs.type }}-${{ inputs.work_item }}
       cancel-in-progress: false
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      subject: ${{ steps.commit.outputs.subject }}
-      left_out: ${{ steps.commit.outputs.left_out }}
-    env:
+    env: &the-lanes
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       AWS_OIDC_ROLE: ${{ secrets.AWS_OIDC_ROLE }}
       CLAUDE_CODE_USE_BEDROCK: ${{ vars.CLAUDE_CODE_USE_BEDROCK }}
@@ -229,8 +229,7 @@ jobs:
       MARGINALIA_API_KEY: ${{ secrets.MARGINALIA_API_KEY }}
       MARGINALIA_GRAPH_ID: ${{ secrets.MARGINALIA_GRAPH_ID }}
       MARGINALIA_BASE_URL: ${{ vars.MARGINALIA_BASE_URL }}
-    steps:
-      # The commit, and not the branch name: a tag can have the name of the branch.
+    steps: &run-claude # The commit, and not the branch name: a tag can have the name of the branch.
       - name: Checkout caller repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -317,8 +316,10 @@ jobs:
           if [ -n "${MODEL}" ] && [ "${CLAUDE_CODE_USE_BEDROCK}" != "1" ]; then
             ARGS+=(--model "${MODEL}")
           fi
+          # The job push ignores node_modules, but not a file there that git has. Git runs here for the last time.
+          git ls-files -z -- ':(glob)**/node_modules' ':(glob)**/node_modules/**' > "${RUNNER_TEMP}/kept"
           set +e
-          # claude and its commands get no right to ask for a role: the step before this one has asked for it.
+          # claude and its commands get no right to ask for a role: in the job bedrock, the step before this one has asked for it.
           env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL \
             claude "${ARGS[@]}" < "${RUNNER_TEMP}/prompt.md" > "${RUNNER_TEMP}/result.json"
           rc=$?
@@ -332,15 +333,86 @@ jobs:
             echo "::error::claude -p failed (rc=$rc)"; exit 1
           fi
 
+      # What claude ran can have changed each file here, .git too, and can still run. So no git and no program of the tree
+      # runs after it: this step packs the files, and the job `push` takes them as text. tar keeps modes and links.
+      - name: Pack the files for the next job
+        run: |
+          set -euo pipefail
+          FILES="${RUNNER_TEMP}/files.tar"
+          # It ends with 1 when a file changes while it reads, such as the log of a server that a test left.
+          tar --create --file="${FILES}" --exclude=.git --exclude=node_modules --exclude=./.engine . || [ $? -eq 1 ]
+          while IFS= read -r -d '' file; do
+            if [ -e "${file}" ] || [ -L "${file}" ]; then printf '%s\0' "${file}"; fi
+          done < "${RUNNER_TEMP}/kept" > "${RUNNER_TEMP}/there"
+          tar --append --file="${FILES}" --null --verbatim-files-from --no-recursion --files-from="${RUNNER_TEMP}/there"
+          # A key of this job is no part of a change, and an artifact holds none.
+          for name in ANTHROPIC_API_KEY AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN MARGINALIA_API_KEY; do
+            if [ -n "${!name:-}" ] && grep -qaF -- "${!name}" "${FILES}"; then
+              echo "::error::A file holds the value of ${name}. Nothing is kept or pushed."; exit 1
+            fi
+          done
+
+      - name: Keep the files for the next job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: change-${{ inputs.type }}-${{ needs.read.outputs.wi }}
+          path: ${{ runner.temp }}/files.tar
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  # The lane of Bedrock: the job `transform`, with the right to ask for the role.
+  bedrock:
+    needs: read
+    if: needs.read.outputs.sha != '' && vars.CLAUDE_CODE_USE_BEDROCK == '1'
+    permissions:
+      contents: read
+      id-token: write
+    concurrency: *one-at-a-time
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env: *the-lanes
+    steps: *run-claude
+
+  push:
+    needs: [read, transform, bedrock]
+    # One of the two was skipped, and with no status function a job does not start after a skipped one.
+    if: ${{ !cancelled() && (needs.transform.result == 'success' || needs.bedrock.result == 'success') }}
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout the commit that the change goes on
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.read.outputs.sha }}
+          persist-credentials: false
+
+      - name: Get the files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: change-${{ inputs.type }}-${{ needs.read.outputs.wi }}
+          path: ${{ runner.temp }}/change
+
+      # The files of the run go in a folder of their own, beside the .git of this checkout. So git reads no configuration and
+      # runs no program of theirs. tar takes no name with .., takes the first / off a name, and writes through no link.
       - name: Commit the change
         id: commit
         env:
+          TYPE: ${{ inputs.type }}
           WI: ${{ needs.read.outputs.wi }}
-          SHA: ${{ needs.read.outputs.sha }}
           HEAD_REF: ${{ needs.read.outputs.head_ref }}
+          STARTED: ${{ needs.read.outputs.started }}
         run: |
           set -euo pipefail
-          rm -rf .engine   # the engine checkout was only needed for the prompt; keep it out of the diff
+          export GIT_DIR="${PWD}/.git" GIT_WORK_TREE="${RUNNER_TEMP}/tree"
+          export GIT_AUTHOR_DATE="${STARTED} +0000" GIT_COMMITTER_DATE="${STARTED} +0000"
+          mkdir "${GIT_WORK_TREE}"
+          cd "${GIT_WORK_TREE}"
+          tar --extract --file="${RUNNER_TEMP}/change/files.tar" --ignore-case --exclude=.git
           # What the install and the tests leave, in a repository whose .gitignore does not name it. A file that git has is
           # not ignored, and a line of the repository's own .gitignore wins.
           printf '%s\n' node_modules/ /coverage/ /test-results/ /playwright-report/ '/*.log' 'npm-debug.log*' > "${RUNNER_TEMP}/ignored"
@@ -358,13 +430,6 @@ jobs:
             fi
             echo "No file changes produced — nothing to propose."; exit 0
           fi
-          # A key of this job is no part of a change.
-          git diff --cached --text --no-ext-diff > "${RUNNER_TEMP}/change.diff"
-          for name in ANTHROPIC_API_KEY AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN MARGINALIA_API_KEY; do
-            if [ -n "${!name:-}" ] && grep -qF -- "${!name}" "${RUNNER_TEMP}/change.diff"; then
-              echo "::error::The change holds the value of ${name}. Nothing is kept or pushed."; exit 1
-            fi
-          done
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if [ "${TYPE}" = "fix-ci" ]; then
@@ -382,48 +447,16 @@ jobs:
             if [[ "${WI}" =~ ^[1-9][0-9]*$ ]]; then TRAILER="fixes #${WI}"; fi
             BODY="Delivered by \`claude -p\`. ${TRAILER}"
           fi
-          # No hook of the repository runs: a package can set one at its install, and the checks of the pull request judge the change.
+          # No hook runs: the checks of the pull request judge the change.
           git -c core.hooksPath=/dev/null commit -m "${SUBJECT}" -m "${BODY}"
-          git bundle create --quiet "${RUNNER_TEMP}/change.bundle" HEAD "^${SHA}"
           {
-            echo "subject=${SUBJECT}"
+            echo "change=$(git rev-parse HEAD)"
             echo "left_out=${LEFT_OUT:+yes}"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Keep the change for the next job
-        if: steps.commit.outputs.subject != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: change-${{ inputs.type }}-${{ needs.read.outputs.wi }}
-          path: ${{ runner.temp }}/change.bundle
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 3
-
-  push:
-    needs: [read, transform]
-    if: needs.transform.outputs.subject != ''
-    permissions:
-      contents: write
-      pull-requests: write
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout the commit that the change goes on
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-          ref: ${{ needs.read.outputs.sha }}
-          persist-credentials: false
-
-      - name: Get the change
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: change-${{ inputs.type }}-${{ needs.read.outputs.wi }}
-          path: ${{ runner.temp }}/change
-
       # The token is in the environment of this step, and in no file.
       - name: Push, open draft PR
+        if: steps.commit.outputs.change != ''
         env:
           GH_TOKEN: ${{ github.token }}
           TYPE: ${{ inputs.type }}
@@ -432,14 +465,10 @@ jobs:
           HEAD_REF: ${{ needs.read.outputs.head_ref }}
           BRANCH: ${{ needs.read.outputs.branch }}
           BRANCH_SHA: ${{ needs.read.outputs.branch_sha }}
-          LEFT_OUT: ${{ needs.transform.outputs.left_out }}
+          CHANGE: ${{ steps.commit.outputs.change }}
+          LEFT_OUT: ${{ steps.commit.outputs.left_out }}
         run: |
           set -euo pipefail
-          git fetch --quiet "${RUNNER_TEMP}/change/change.bundle" HEAD
-          CHANGE=$(git rev-parse FETCH_HEAD)
-          if [ "$(git rev-parse "${CHANGE}^@")" != "${SHA}" ]; then
-            echo "::error::The change is not one commit on ${SHA}. Nothing is pushed."; exit 1
-          fi
           BASIC=$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)
           echo "::add-mask::${BASIC}"
           export GIT_CONFIG_COUNT=2

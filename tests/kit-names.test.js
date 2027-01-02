@@ -154,8 +154,11 @@ describe("the names of the estate that the kit comes from", () => {
     expect(problemsIn(halves.join(""))).toHaveLength(1);
   });
 
-  it("the address of the published template passes in its own file alone, and no other address does", () => {
-    const text = readFileSync(join(ROOT, PUBLISHED.path), "utf8");
+  // A template that changed has no address until it is published, and then there is none to pass.
+  const published = readFileSync(join(ROOT, PUBLISHED.path), "utf8");
+  const title = "the address of the published template passes in its own file alone, and no other address does";
+  it.skipIf(published.includes('"templateUrl": ""'))(title, () => {
+    const text = published;
     const other = text.replace("/aws-access/", "/other/");
     expect(other).not.toBe(text);
     const found = (path, content) => problemsIn(withoutPublished(path, content)).length;

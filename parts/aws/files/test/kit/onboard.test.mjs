@@ -103,6 +103,10 @@ test("the stack passes, and a trust of another repository, a wildcard, a name wi
   assert.match(problems({ RepositoryId: "35" }), /^DeployRole does not ask for the number 34 of owner\/app$/);
   const nameAlone = ({ DeployRole }) => delete DeployRole.Properties.AssumeRolePolicyDocument.Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:repository_id"];
   assert.match(problems({}, nameAlone), /^DeployRole does not ask for the number 34/);
+  const WORKFLOW = "token.actions.githubusercontent.com:job_workflow_ref";
+  const conditionOf = ({ DeployRole }) => DeployRole.Properties.AssumeRolePolicyDocument.Statement[0].Condition;
+  const faults = [(all) => delete conditionOf(all).StringLike, (all) => (conditionOf(all).StringLike[WORKFLOW] = "*"), (all) => conditionOf(all).StringLike[WORKFLOW].push("owner/app/.github/workflows/on-intent.yml@*"), (all) => (conditionOf(all).StringLike[WORKFLOW] = [])];
+  for (const fault of faults) assert.match(problems({}, fault), /^DeployRole can be used by another workflow than deploy-stage\.yml and deploy-branch-stage\.yml$/);
   const like = ({ DeployRole }) => {
     const [statement] = DeployRole.Properties.AssumeRolePolicyDocument.Statement;
     statement.Condition = { StringLike: statement.Condition.StringEquals };

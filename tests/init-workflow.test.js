@@ -4,14 +4,14 @@
 // Runs the shell of init.yml that ends a run, against a local bare repository and with stand-ins for `gh` and `aws`.
 
 import { spawnSync } from "child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import yaml from "js-yaml";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const { steps } = yaml.load(readFileSync(join(import.meta.dirname, "../.github/workflows/init.yml"), "utf8")).jobs.init;
-const scriptOf = (name) => steps.find((step) => step.name?.startsWith(name)).run;
+const stepOf = (name) => steps.find((step) => step.name?.startsWith(name));
 
 let world;
 const at = (...path) => join(world, ...path);
@@ -38,13 +38,16 @@ function run(name, programs, more = {}) {
   for (const [program, text] of Object.entries(programs)) writeFileSync(at("bin", program), text, { mode: 0o755 });
   writeFileSync(at("env"), "");
   const env = {
-    ...process.env,
+    // A git setting of this machine is none of a runner.
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_CONFIG_"))),
     PATH: `${at("bin")}:${process.env.PATH}`,
     WORLD: world,
     GITHUB_ENV: at("env"),
+    // What the step sets as plain text. The test gives the rest.
+    ...Object.fromEntries(Object.entries(stepOf(name).env ?? {}).filter(([, value]) => !value.includes("${{"))),
     ...more,
   };
-  const { status, stdout, stderr } = spawnSync("bash", ["-e", "-c", scriptOf(name)], {
+  const { status, stdout, stderr } = spawnSync("bash", ["-e", "-c", stepOf(name).run], {
     cwd: at("checkout"),
     encoding: "utf8",
     env,
@@ -71,5 +74,17 @@ describe("init.yml", () => {
     const pushed = spawnSync("git", ["-C", at("origin.git"), "branch", "--list"], { encoding: "utf8" }).stdout;
     expect(pushed).toContain("agentic-lib/init-init-1");
     if (code) expect(done.out).toContain("its pull request was not opened");
+  });
+
+  it("runs no hook of the repository, which `add engine` turns on", () => {
+    const hook = '#!/bin/sh\necho "$0 $GH_TOKEN" >> "$WORLD/hooks"\nexit 1\n';
+    mkdirSync(at("checkout/.githooks"));
+    for (const name of ["post-checkout", "pre-commit", "commit-msg", "pre-push"])
+      writeFileSync(at("checkout/.githooks", name), hook, { mode: 0o755 });
+    git("config", "core.hooksPath", ".githooks");
+    const env = { GH_TOKEN: "token", MODE: "init", REF: "v9", GITHUB_RUN_ID: "1", GITHUB_REF_NAME: "main" };
+    const done = run("Commit changes", { gh: "#!/bin/sh\n" }, { ...env, GITHUB_REPOSITORY: "owner/app" });
+    expect(done.code, done.out).toBe(0);
+    expect(existsSync(at("hooks"))).toBe(false);
   });
 });

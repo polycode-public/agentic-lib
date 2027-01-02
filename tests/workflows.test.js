@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2025-2026 Polycode Limited
 import { describe, it, expect } from "vitest";
-import { readFileSync, readdirSync } from "fs";
+import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import yaml from "js-yaml";
+import { workflowFindings } from "../parts/security-checks/files/lib/security-checks/workflows.mjs";
 import { MAJOR } from "./major.js";
 
 const WF = join(import.meta.dirname, "../.github/workflows");
@@ -38,6 +39,60 @@ describe(".github/workflows", () => {
       expect(doc.name).toBeTruthy();
       expect(doc.jobs).toBeTruthy();
     });
+  });
+});
+
+// Each workflow of this repository, and each one that it lays in another.
+const ROOT = join(import.meta.dirname, "..");
+const ALL = [
+  ".github/workflows",
+  "seeds/workflows",
+  "kit/.github/workflows",
+  ...readdirSync(join(ROOT, "parts")).map((part) => `parts/${part}/files/.github/workflows`),
+]
+  .filter((folder) => existsSync(join(ROOT, folder)))
+  .flatMap((folder) => readdirSync(join(ROOT, folder)).map((name) => `${folder}/${name}`))
+  .filter((path) => path.endsWith(".yml"));
+
+describe.each(ALL)("%s", (path) => {
+  const text = readFileSync(join(ROOT, path), "utf8");
+  const workflow = yaml.load(text);
+  const steps = Object.values(workflow.jobs).flatMap((job) => job.steps ?? []);
+
+  it("has no expression in a script, so a value of an event or an input is no code", () => {
+    const scripts = steps.flatMap((step) => [step.run, step.with?.script]).filter(Boolean);
+    expect(scripts.filter((script) => script.includes("${{"))).toEqual([]);
+  });
+
+  it("does not start on pull_request_target, which gives the code of a stranger the token of the repository", () => {
+    const on = workflow.on ?? workflow.true;
+    const events = typeof on === "string" ? [on] : Array.isArray(on) ? on : Object.keys(on); // eslint-disable-line sonarjs/no-nested-conditional
+    expect(events).not.toContain("pull_request_target");
+  });
+
+  it("runs no hook of the repository when it commits or pushes", () => {
+    for (const { name, run = "", env = {} } of steps) {
+      const lines = run.split("\n").filter((line) => /^[^#]*\bgit\b.* (?:commit|push) /.test(line));
+      const given = Object.entries(env).some(
+        ([key, value]) =>
+          value === "core.hooksPath" && env[key.replace("KEY", "VALUE")] === "/dev/null" && env.GIT_CONFIG_COUNT,
+      );
+      const exported = /GIT_CONFIG_KEY_(\d)="core\.hooksPath" GIT_CONFIG_VALUE_\1="\/dev\/null"/.test(run);
+      if (given || exported) continue;
+      expect(
+        lines.filter((line) => !line.includes("-c core.hooksPath=/dev/null")),
+        name,
+      ).toEqual([]);
+    }
+  });
+
+  it("passes the check of the part security-checks", () => {
+    const findings = workflowFindings(`.github/workflows/${path.split("/").at(-1)}`, text, {
+      tagAllowed: ["polycode-public/agentic-lib"],
+    });
+    // The check reads the steps of an alias at their anchor. The job read of transform.yml names no permissions, by design.
+    const known = /^an alias:|^the job read has no permissions/;
+    expect(findings.filter((finding) => !known.test(finding.text))).toEqual([]);
   });
 });
 

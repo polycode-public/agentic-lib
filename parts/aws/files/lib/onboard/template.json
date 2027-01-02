@@ -10,7 +10,7 @@
     "Repository": {
       "Type": "String",
       "AllowedPattern": "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",
-      "Description": "The owner and the name on GitHub"
+      "Description": "The owner and the name, each letter as GitHub writes it"
     },
     "Subject": {
       "Type": "String",
@@ -158,7 +158,7 @@
           "Version": "2012-10-17",
           "Statement": [
             {
-              "Sid": "GitHubOidcMainOfThisRepository",
+              "Sid": "GitHubOidcDeployWorkflowsOfMain",
               "Effect": "Allow",
               "Principal": {
                 "Federated": {
@@ -175,6 +175,16 @@
                   "token.actions.githubusercontent.com:repository_id": {
                     "Fn::Sub": "${RepositoryId}"
                   }
+                },
+                "StringLike": {
+                  "token.actions.githubusercontent.com:job_workflow_ref": [
+                    {
+                      "Fn::Sub": "${Repository}/.github/workflows/deploy-stage.yml@*"
+                    },
+                    {
+                      "Fn::Sub": "${Repository}/.github/workflows/deploy-branch-stage.yml@*"
+                    }
+                  ]
                 }
               }
             }

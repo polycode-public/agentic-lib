@@ -53,6 +53,11 @@ jobs:
 
       - name: Fetch summary → publish to agentic-lib-logs/summary.json
         if: steps.guard.outputs.skip != 'true'
+        env:
+          # This job can write, so git runs no hook of the repository.
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.hooksPath
+          GIT_CONFIG_VALUE_0: /dev/null
         run: |
           set -euo pipefail
           code=$(curl -sS -o /tmp/summary.json -w '%{http_code}' \

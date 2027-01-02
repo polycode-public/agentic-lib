@@ -43,6 +43,7 @@ need_cdk
 aws_ready
 SUBJECT=$(github_subject)
 REPOSITORY_ID=$(github_number)
+GITHUB_NAME=$(github_name)
 echo "account $ACCOUNT, region $REGION, subject $SUBJECT, repository $REPOSITORY_ID"
 
 # The roles are read before the first write, so that a role of another repository stops the program with nothing done.
@@ -77,23 +78,24 @@ else
   echo "CloudFormation deploys with: AdministratorAccess, the default of the bootstrap"
 fi
 
-fill() { sed "s|__ACCOUNT__|$ACCOUNT|g; s|__REGION__|$REGION|g; s|__PROJECT__|$PROJECT|g; s|__SUBJECT__|$SUBJECT|g; s|__REPOSITORY_ID__|$REPOSITORY_ID|g" "infra/iam/$1.json" >"$WORK/$1.json"; }
+fill() { sed "s|__ACCOUNT__|$ACCOUNT|g; s|__REGION__|$REGION|g; s|__PROJECT__|$PROJECT|g; s|__SUBJECT__|$SUBJECT|g; s|__REPOSITORY_ID__|$REPOSITORY_ID|g; s|__REPOSITORY__|$GITHUB_NAME|g" "infra/iam/$1.json" >"$WORK/$1.json"; }
 fill trust-main
+fill trust-deploy
 
-role() { # name after the project, which is also its policy file; description; variable
-  local full=$PROJECT-$1
+role() { # name after the project, which is also its policy file; its trust; description; variable
+  local full=$PROJECT-$1 trust=$WORK/$2.json
   fill "$1"
   if [ -f "$WORK/$1.present" ]; then
-    run aws iam update-assume-role-policy --role-name "$full" --policy-document "file://$WORK/trust-main.json"
+    run aws iam update-assume-role-policy --role-name "$full" --policy-document "file://$trust"
     run aws iam tag-role --role-name "$full" --tags "Key=project,Value=$PROJECT" "Key=repository,Value=$REPOSITORY"
   else
-    run aws iam create-role --role-name "$full" --assume-role-policy-document "file://$WORK/trust-main.json" --max-session-duration 3600 \
-      --description "$2" --tags "Key=project,Value=$PROJECT" "Key=repository,Value=$REPOSITORY"
+    run aws iam create-role --role-name "$full" --assume-role-policy-document "file://$trust" --max-session-duration 3600 \
+      --description "$3" --tags "Key=project,Value=$PROJECT" "Key=repository,Value=$REPOSITORY"
   fi
   run aws iam put-role-policy --role-name "$full" --policy-name "$1" --policy-document "file://$WORK/$1.json"
   # The variable is last: the deploy workflow starts to work when it is there.
-  run gh variable set "$3" -R "$REPOSITORY" --body "arn:aws:iam::$ACCOUNT:role/$full"
-  echo "role $full: its trust is main of $REPOSITORY, its policy infra/iam/$1.json, its variable $3"
+  run gh variable set "$4" -R "$REPOSITORY" --body "arn:aws:iam::$ACCOUNT:role/$full"
+  echo "role $full: its trust is infra/iam/$2.json for main of $REPOSITORY, its policy infra/iam/$1.json, its variable $4"
 }
-role deploy "Deploys of $REPOSITORY from main, by the CDK bootstrap roles" "$VARIABLE"
-[ "$WORKERS" = 0 ] || role cloud-worker "Read-only access of the cloud workers of $REPOSITORY" AWS_CLOUD_WORKER_ROLE_ARN
+role deploy trust-deploy "Deploys of $REPOSITORY from main, by the CDK bootstrap roles" "$VARIABLE"
+[ "$WORKERS" = 0 ] || role cloud-worker trust-main "Read-only access of the cloud workers of $REPOSITORY" AWS_CLOUD_WORKER_ROLE_ARN

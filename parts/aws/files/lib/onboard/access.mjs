@@ -72,6 +72,11 @@ const SUBJECT = "token.actions.githubusercontent.com:sub";
 // A subject with no ids names the repository alone, and a name can go to another owner. The number of a repository cannot.
 // https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html
 const REPOSITORY_ID = "token.actions.githubusercontent.com:repository_id";
+// The workflow file of the job. AWS has the key on the page above, and GitHub gives the claim for a job of a called workflow:
+// https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows
+// So another workflow of main cannot take the role. The ref after the @ can be each one, because the subject asks for main.
+const WORKFLOW = "token.actions.githubusercontent.com:job_workflow_ref";
+const DEPLOYS = ["deploy-stage.yml", "deploy-branch-stage.yml"];
 
 // Whether a subject is main of this repository, with its ids or without them.
 function isOwnSubject(subject, repository) {
@@ -96,6 +101,9 @@ export function accessProblems(template, parameters, { account, region, project,
         const subject = Condition.StringEquals?.[SUBJECT];
         if (!isOwnSubject(subject, repository)) problems.push(`${id} trusts ${subject ?? "a pattern"}, which is not main of ${repository}`);
         if (!repositoryId || Condition.StringEquals?.[REPOSITORY_ID] !== repositoryId) problems.push(`${id} does not ask for the number ${repositoryId} of ${repository}`);
+        const workflows = [Condition.StringLike?.[WORKFLOW] ?? []].flat();
+        const own = DEPLOYS.map((file) => `${repository}/.github/workflows/${file}@*`);
+        if (workflows.length === 0 || !workflows.every((one) => own.includes(one))) problems.push(`${id} can be used by another workflow than ${DEPLOYS.join(" and ")}`);
       } else if (Condition.ArnEquals?.["aws:PrincipalArn"] !== roleArn({ account, project })) problems.push(`${id} can be used by another role than ${project}-deploy`);
     }
     // The CDK finds its bootstrap by names of its own. The name of an inline policy is inside its role.
