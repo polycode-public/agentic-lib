@@ -50,8 +50,10 @@ describe("the watch", { concurrency: true }, () => {
   test("a run that goes red and one that is cancelled have the name of their workflow", { skip }, async () => {
     const world = makeGhWorld();
     const other = { ...RUN, id: 2, workflow_id: 12 };
-    world.set(onBranch({ ...RUN, status: "in_progress", conclusion: null }, { ...other, status: "queued", conclusion: null }));
-    const end = () => world.set({ ...onBranch({ ...RUN, conclusion: "failure" }, { ...other, conclusion: "cancelled" }), "actions/workflows": { workflows: [{ id: 11, name: "test" }, { id: 12, name: "deploy" }] } });
+    // The names are there from the start: the answers can change in a cycle, after it has read the names.
+    const names = { "actions/workflows": { workflows: [{ id: 11, name: "test" }, { id: 12, name: "deploy" }] } };
+    world.set({ ...onBranch({ ...RUN, status: "in_progress", conclusion: null }, { ...other, status: "queued", conclusion: null }), ...names });
+    const end = () => world.set({ ...onBranch({ ...RUN, conclusion: "failure" }, { ...other, conclusion: "cancelled" }), ...names });
     const { status, lines } = await watch(world, [[/SEEDED/, end]]);
     assert.equal(status, 0);
     assert.deepEqual(lines, ["SEEDED: 2 latest runs in scope, 2 in flight, 0 red already, 0 cancelled already", "RED claude/a test run 1 (failure)", "CANCELLED claude/a deploy run 2", "TALLY: all terminal, 2 latest runs, 1 red, 1 cancelled"]);

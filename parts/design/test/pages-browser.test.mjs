@@ -63,5 +63,7 @@ test("text that is too wide at 320 px and text that is too pale are found", { sk
   assert.equal(status, 1);
   assert.match(checks, /reflow \(WCAG 1\.4\.10/);
   assert.match(checks, /color-contrast \(WCAG 1\.4\.3/);
-  assert.match(list, /320 px +400 px wide/);
+  // How wide the picture is depends on the font of the machine: 400 px on one, and 406 px on the runner of GitHub.
+  const [, width] = list.match(/320 px +(\d+) px wide/) ?? [];
+  assert.ok(Number(width) > 320, list);
 });
