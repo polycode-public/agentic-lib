@@ -265,7 +265,9 @@ describe("the folder", () => {
 
   // A part that reads the fact in its files gives a name to something, so the command must know it.
   it("is the start of a name in each part of the list, and in no other part", () => {
-    const uses = /\{\{folder\}\}|supervisor\.folder|projectOf\(|repository_value supervisor folder/;
+    // namesOf of the part aws, and $PROJECT of its lib/aws.sh, hold the name that projectOf makes of the folder.
+    const uses =
+      /\{\{folder\}\}|supervisor\.folder|projectOf\(|namesOf\(|\$\{?PROJECT\b|repository_value supervisor folder/;
     const files = (part) => {
       const folder = join(ROOT, "parts", part, "files");
       if (!existsSync(folder)) return [];

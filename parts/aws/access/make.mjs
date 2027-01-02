@@ -11,7 +11,7 @@
 // A new template has a new hash, so it needs a new publication: the address in published.json is then empty.
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import yaml from "js-yaml";
 
@@ -147,7 +147,7 @@ export function makeTemplate() {
 export const textOf = (value) => `${JSON.stringify(value, null, 2)}\n`;
 export const hashOf = (text) => createHash("sha256").update(text).digest("hex");
 
-if (process.argv[1] === import.meta.filename) {
+if (existsSync(process.argv[1] ?? "") && import.meta.filename === realpathSync(process.argv[1])) {
   const text = textOf(makeTemplate());
   const sha256 = hashOf(text);
   const before = existsSync(PUBLISHED) ? JSON.parse(readFileSync(PUBLISHED, "utf8")) : {};

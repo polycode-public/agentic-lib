@@ -233,6 +233,35 @@ it("the record of the AWS account asks for no name of another project", () => {
   expect(readFileSync(join(ROOT, "parts/aws/files/AWS_ACCOUNT.md"), "utf8")).not.toMatch(/^\|.*other projects.*\|/m);
 });
 
+// Node gives a module its real path, and keeps a symbolic link in argv. So a comparison of the two needs realpathSync, or a
+// program that is started by a link does nothing and ends with 0.
+describe("a program that asks whether it was started", () => {
+  const FORM = 'existsSync(process.argv[1] ?? "") && import.meta.filename === realpathSync(process.argv[1])';
+  const wrongIn = (text) =>
+    text.split("\n").flatMap((line, index) => {
+      const compares = line.includes("process.argv[1]") && line.includes("import.meta.");
+      return compares && !line.includes(FORM) ? [index + 1] : [];
+    });
+
+  it.each(["kit", ...partNames().map((name) => `parts/${name}`)])("has the one form in %s", (folder) => {
+    const found = Object.entries(tree(join(ROOT, folder)))
+      .map(([path]) => path)
+      .filter((path) => /\.(m?js|sh)$/.test(path) || !path.includes("."))
+      .flatMap((path) => wrongIn(read(ROOT, join(folder, path))).map((line) => `${folder}/${path}:${line}`));
+    expect(found).toEqual([]);
+  });
+
+  it("is found in another form", () => {
+    expect(wrongIn(`if (${FORM}) {`)).toEqual([]);
+    for (const wrong of [
+      "if (process.argv[1] === import.meta.filename) {",
+      "if (process.argv[1] === fileURLToPath(import.meta.url)) {",
+      "if (import.meta.url === pathToFileURL(process.argv[1]).href) {",
+    ])
+      expect(wrongIn(wrong)).toEqual([1]);
+  });
+});
+
 // Each one keeps its own licence and its own words. NOTICE names its source.
 describe("a skill of a part that is not ours", () => {
   const SKILLS = "parts/design/files/.claude/skills";
