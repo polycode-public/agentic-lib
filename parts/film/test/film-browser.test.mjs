@@ -16,13 +16,17 @@ import { film, journey, lay, site, whyNoFilm } from "./world.mjs";
 const skip = await whyNoFilm();
 const options = { skip, concurrency: true };
 
-const freePort = () =>
-  new Promise((done) => {
-    const server = createServer().listen(0, "127.0.0.1", () => {
-      const { port } = server.address();
-      server.close(() => done(port));
+// A port that is free, below those that a system gives to a server that asks for any. So no other test gets it before the site does.
+async function freePort() {
+  for (;;) {
+    const port = 20000 + Math.floor(Math.random() * 10000);
+    const isFree = await new Promise((done) => {
+      const server = createServer().once("error", () => done(false));
+      server.listen(port, "127.0.0.1", () => server.close(() => done(true)));
     });
-  });
+    if (isFree) return port;
+  }
+}
 
 const record = (folder, name, out = "target/film") => JSON.parse(readFileSync(join(folder, out, name, `${name}.film.json`), "utf8"));
 

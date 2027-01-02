@@ -200,15 +200,16 @@ test("a journey that hangs, or that runs no test, is a fault", async (t) => {
   const { smoke } = (await import(pathToFileURL(join(world.root, "deploy/settings.mjs")).href)).default;
   const npm = (script) => writeFileSync(join(world.root, "programs/npm"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
   const report = (status) => `mkdir -p target/behaviour; echo '${JSON.stringify({ suites: smoke.map((name) => ({ file: `${name}.behaviour.js`, specs: [{ tests: [{ results: [{ status }] }] }] })) })}' >target/behaviour/results.json`;
-  const look = async () => (await world.run("look", { OPERATION_LIMIT: "1500" })).text;
+  const look = async (more = {}) => (await world.run("look", more)).text;
   npm(report("passed"));
   assert.match(await look(), /good {2}app-hello {2}probe/);
   npm(report("skipped"));
   assert.match(await look(), /FAULT {2}app-hello {2}probe: no test passed/);
   npm("rm -rf target/behaviour");
   assert.match(await look(), /FAULT {2}app-hello {2}probe: no test passed/);
+  // The limit is for the journey that hangs alone: a slow machine can need longer than that for the others.
   npm("sleep 20");
-  assert.match(await look(), /FAULT {2}app-hello {2}probe: .* had no end after 1\.5 seconds/);
+  assert.match(await look({ OPERATION_LIMIT: "1500" }), /FAULT {2}app-hello {2}probe: .* had no end after 1\.5 seconds/);
 });
 
 test("the look says that GitHub started no watch for some time", async (t) => {

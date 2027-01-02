@@ -26,6 +26,13 @@ export function layFiles(parts = ["behaviour", "aws", "github-settings", "deploy
   return folder;
 }
 
+// For a test that needs one day from its start to its end: the day of the programs changes at midnight in UTC. In the last minute
+// before it, this waits for the next day.
+export async function inOneDay() {
+  const left = 86400000 - (Date.now() % 86400000);
+  if (left < 60000) await new Promise((done) => setTimeout(done, left));
+}
+
 export async function makeWorld(t) {
   const root = layFiles();
   const programs = join(root, "programs");

@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { makeWorld } from "./world.mjs";
+import { inOneDay, makeWorld } from "./world.mjs";
 
 const DAY = new Date(Date.now() - 5 * 86400000).toISOString().slice(0, 10);
 const at = (time) => `${DAY}T${time}:00Z`;
@@ -86,6 +86,7 @@ test("an issue that opened again is two faults, and a watch that could not see i
 });
 
 test("the cost is that of the days of the bill, so a delivery of today is not in it", async (t) => {
+  await inOneDay();
   const world = await makeWorld(t);
   const now = new Date().toISOString();
   world.set({ ...month, deploys: [...month.deploys, { ...run(8, "success", "12:00", "12:10"), run_started_at: now, updated_at: now }], compare: { ...month.compare, "sha5...sha8": [] } });

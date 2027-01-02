@@ -19,9 +19,10 @@ async function make(name, page, step = 'await page.goto("./");', env = PASSWORD)
   return { ...result, isThere: existsSync(join(folder, "target/film", name)) };
 }
 
+// The moment is over some seconds before the last look of the film, and long enough for a slow machine to look at the page in it.
 test("a page that shows a secret later, or for a moment, makes no film", options, async () => {
   const show = (from, to) => `<h1>Here</h1><p id="p"></p><script>setTimeout(() => { p.textContent = "hidden-value-1"; }, ${from});${to ? `setTimeout(() => { p.textContent = ""; }, ${to});` : ""}</script>`;
-  const results = await Promise.all([make("late", show(1500)), make("moment", show(1500, 2100))]);
+  const results = await Promise.all([make("late", show(1500)), make("moment", show(1500, 3500))]);
   for (const { status, output, isThere } of results) {
     assert.equal(status, 1, output);
     assert.match(output, /shows a secret\. There is no film/);

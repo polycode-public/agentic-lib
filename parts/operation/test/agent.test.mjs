@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import yaml from "js-yaml";
-import { layFiles, makeWorld } from "./world.mjs";
+import { inOneDay, layFiles, makeWorld } from "./world.mjs";
 
 const laid = layFiles();
 after(() => rmSync(laid, { recursive: true, force: true }));
@@ -48,6 +48,7 @@ test("the stop reaches each run, also after one that GitHub does not cancel, and
 });
 
 test("each run takes its money before it starts, and no run passes the budget of the day", async (t) => {
+  await inOneDay();
   const world = await makeWorld(t);
   world.serve(503);
   await world.run("watch");
