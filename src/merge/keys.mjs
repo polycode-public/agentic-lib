@@ -36,6 +36,8 @@ export function parse(text, path) {
   return doc;
 }
 
+const docOf = (text, path) => (text === undefined ? {} : parse(text, path));
+
 function claimsIn(object, above) {
   return Object.entries(object).flatMap(([name, value]) => {
     const key = [...above, name];
@@ -141,6 +143,7 @@ export function textOf(doc, text = "\n") {
 }
 
 const has = (list, claim) => list.some((other) => isDeepStrictEqual(other, claim));
+const without = ({ adopted: _adopted, ...claim }) => claim;
 
 // What to do for a claim of the package: "keep" the value, "put" the kit's, or stop because the value is the consumer's
 // "own", or is one of the kit that the consumer "changed". `before` is the claim as it was laid. A value that the consumer had
@@ -175,39 +178,52 @@ function moveTable(doc, before, wanted) {
   return 1;
 }
 
+// Whether a list has a claim, or the same package at another version or in the other table.
+const isAmong = (list, claim) => has(list, claim) || list.some((other) => samePackage(other, claim));
+
+const thoseThatGo = ({ want, base, found }) =>
+  base.filter((claim) => !isAmong(want, claim) && !has(found, claim) && !want.some((other) => sameKey(other, claim)));
+
+// Writes the kit's value, and names the one that it replaces when that is not the one that was laid.
+function layValue(doc, claim, laid, result) {
+  if (stateOf(doc, claim) === "other" && valueAt(doc, claim) !== laid?.value) result.replaced.push(both(doc, claim));
+  put(doc, claim);
+  result.count++;
+}
+
+// The claims of `want` that the consumer had first, for the pin.
+const foundIn = (want, isFound, isGiven) =>
+  want.filter(isFound).map((claim) => (isGiven(claim) ? { ...claim, adopted: true } : claim));
+
 // Moves the text from the claims `base` to the claims `want`. `found` is the claims that the consumer had before the
 // kit came; they stay when the kit goes. `own` and `changed` name the values that stop the command, and with `adopt`
 // the kit's value wins over the consumer's own. `replaced` names it, and a version that was moved and is now too low.
-export function merge(text, { want, base = [], found = [], adopt = false, path }) {
-  const doc = text === undefined ? {} : parse(text, path);
+// A package of `found` that the consumer gave by --adopt has `adopted`: the kit moves it from then on, and it stays when the kit goes.
+export function merge(text, { want, base = [], found: before = [], adopt = false, path }) {
+  const found = before.map(without);
+  const doc = docOf(text, path);
   const result = { own: [], changed: [], replaced: [], count: 0 };
   // A package that the consumer had first is theirs also when the kit asks for a later version.
-  const isFound = (claim) =>
-    has(found, claim) || (isPackage(claim) && found.some((other) => samePackage(other, claim)));
-  result.found = want.filter(isFound);
-  const goes = base.filter(
-    (claim) =>
-      !has(want, claim) &&
-      !has(found, claim) &&
-      !want.some((other) => sameKey(other, claim) || samePackage(other, claim)),
-  );
-  for (const claim of goes.filter((one) => goesWith(doc, one))) {
+  const isFound = (claim) => isAmong(found, claim);
+  const given = before.filter(({ adopted }) => adopted);
+  const isGiven = (claim) => isAmong(given, claim);
+  for (const claim of thoseThatGo({ want, base, found }).filter((one) => goesWith(doc, one))) {
     take(doc, claim);
     result.count++;
   }
   for (const wanted of want) {
-    const before = isFound(wanted) ? undefined : laidAs(wanted, base, want);
-    result.count += moveTable(doc, before, wanted);
+    const isTheirs = isFound(wanted) && !isGiven(wanted);
+    const laid = isTheirs ? undefined : laidAs(wanted, base, want);
+    result.count += moveTable(doc, laid, wanted);
     const claim = placed(doc, wanted);
-    const verdict = verdictOn(doc, claim, before, adopt);
+    const verdict = verdictOn(doc, claim, laid, adopt);
     if (verdict === "put") {
-      if (stateOf(doc, claim) === "other" && valueAt(doc, claim) !== before?.value)
-        result.replaced.push(both(doc, claim));
-      put(doc, claim);
-      result.count++;
+      if (isTheirs && isPackage(wanted) && stateOf(doc, claim) === "other") given.push(wanted);
+      layValue(doc, claim, laid, result);
     } else if (verdict !== "keep") result[verdict].push(both(doc, claim));
-    else if (!before && !has(result.found, wanted) && !has(base, wanted)) result.found.push(wanted);
+    else if (!laid && !isFound(wanted) && !has(base, wanted)) found.push(wanted);
   }
+  result.found = foundIn(want, isFound, isGiven);
   const changed = result.count > 0 || text === undefined;
   result.text = changed ? textOf(doc, text) : text;
   result.empty = isEmpty(doc);

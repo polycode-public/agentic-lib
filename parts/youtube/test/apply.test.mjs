@@ -377,3 +377,54 @@ for (const [what, change, message] of [
     assert.equal(world.youtube.requests.length, 0);
   });
 }
+
+test("a second apply at the same time writes nothing, and one that broke off holds no later one", async () => {
+  const world = await newWorld();
+  const { youtube } = world;
+  let second;
+  youtube.before = ({ method, resource }) => {
+    if (method === "POST" && resource === "videos" && !second) second = world.run("apply");
+  };
+  const { fetch } = youtube;
+  // The first run waits in the middle of its upload until the second one has ended.
+  let waits = true;
+  youtube.fetch = async (...given) => {
+    if (String(given[0]).includes("/session/") && waits) {
+      waits = false;
+      await second;
+    }
+    return fetch(...given);
+  };
+  const first = await world.run("apply");
+  assert.equal(first.status, 0, first.out);
+  const { status, out } = await second;
+  assert.equal(status, 1, out);
+  assert.match(out, /Another bin\/youtube apply runs here/);
+  assert.equal(youtube.videos.size, 1);
+  assert.equal(world.read("target/youtube/apply.lock"), undefined);
+
+  // A process that is gone.
+  world.write("target/youtube/apply.lock", "4194999");
+  assert.equal((await world.run("apply")).status, 0);
+  assert.equal(world.read("target/youtube/apply.lock"), undefined);
+});
+
+test("a run that goes over midnight Pacific counts what it does on each day, and the next run has the rest", async () => {
+  const films = ["a", "b", "c"];
+  const world = await newWorld({ films, channel: { quota: { units: 1100 } } });
+  await world.run("apply");
+  world.later(24);
+  const before = world.youtube.before;
+  let writes = 0;
+  world.youtube.before = ({ method, resource }) => {
+    if (method === "POST" && resource === "captions" && (writes += 1) === 1) world.later(13);
+  };
+  const { status, out } = await world.run("apply");
+  assert.equal(status, 0, out);
+  world.youtube.before = before;
+  const { units } = world.json("target/youtube/units.json");
+  assert.ok(units > 450 && units < 1100, String(units));
+  assert.match((await world.run("plan")).out, /The channel is as the files say/);
+  assert.ok([...world.youtube.videos.values()].every(({ status: { privacyStatus } }) => privacyStatus === "unlisted"));
+  assert.equal(world.youtube.videos.size, 3);
+});

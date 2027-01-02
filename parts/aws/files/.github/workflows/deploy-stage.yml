@@ -54,11 +54,13 @@ jobs:
       - name: Test the templates of the stacks
         run: node --test test/kit/aws-stacks.test.mjs
       # The CDK refuses to deploy an app with no stack, as a repository has after `remove-examples`. No step below runs then. A
-      # stack whose file is gone stays in AWS, also with other stacks beside it: bin/aws-remove deletes.
+      # stack whose file is gone stays in AWS, also with other stacks beside it: bin/aws-remove deletes. The context is in cdk.json,
+      # which the command line of the CDK reads and an app does not, and it can turn a stack on.
       - name: Count the stacks of this stage
         id: stacks
         run: |
-          CDK_OUTDIR=target/stacks node infra/bin/app.mjs
+          context=$(jq -c '.context // {}' cdk.json)
+          CDK_CONTEXT_JSON="$context" CDK_OUTDIR=target/stacks node infra/bin/app.mjs
           count=$(jq '[(.artifacts // {})[] | select(.type == "aws:cloudformation:stack")] | length' target/stacks/manifest.json)
           echo "count=$count" >>"$GITHUB_OUTPUT"
           if [ "$count" = 0 ]; then echo "::notice::infra/stacks/ has no stack for the stage $DEPLOY_STAGE, so there is nothing to deploy."; fi

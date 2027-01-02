@@ -4,7 +4,7 @@
 // The program bin/youtube, which describes its use. `world` holds what is outside the program, so that a test can stand in.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -101,6 +101,34 @@ async function planned(world, { films: folder = join(world.root, "target/film"),
   return { channel, films, youtube, quota, steps, today: days[0] ?? [], never };
 }
 
+function isThere(pid) {
+  try {
+    return process.kill(pid, 0);
+  } catch (error) {
+    // The process of another user.
+    return error.code === "EPERM";
+  }
+}
+
+// Two runs at one time would each upload a film that has no address yet. So the second one stops before it reads the files. A run
+// that broke off leaves its lock, and its process is gone.
+async function alone(world, work) {
+  const file = join(world.root, "target/youtube/apply.lock");
+  mkdirSync(dirname(file), { recursive: true });
+  if (existsSync(file) && !isThere(Number(readFileSync(file, "utf8")) || undefined)) rmSync(file, { force: true });
+  try {
+    writeFileSync(file, String(process.pid), { flag: "wx" });
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    throw new Error(`Another bin/youtube apply runs here, so this one did nothing. When none runs, delete ${file}.`, { cause: error });
+  }
+  try {
+    return await work();
+  } finally {
+    rmSync(file, { force: true });
+  }
+}
+
 const namesIn = (steps) => [...new Set(steps.map(({ film, playlist }) => (playlist ? `playlist "${playlist.title}"` : film.name)))].join(", ");
 
 const COMMANDS = {
@@ -117,9 +145,11 @@ const COMMANDS = {
   },
 
   async apply(world, _, values) {
-    const plan = await planned(world, values);
-    const { steps, today, never } = plan;
-    await applySteps({ ...plan, steps: today, world });
+    const { steps, today, never } = await alone(world, async () => {
+      const plan = await planned(world, values);
+      await applySteps({ ...plan, steps: plan.today, world });
+      return plan;
+    });
     if (today.length > 0) world.print("Commit the changes in youtube/: the files hold the addresses.");
     const left = steps.filter((step) => !today.includes(step) && !never.includes(step));
     if (left.length > 0) world.print(`${left.length === 1 ? "1 step is" : `${left.length} steps are`} left, for ${namesIn(left)}. The next day starts at midnight Pacific time. Run the command again then: it goes on from here.`);

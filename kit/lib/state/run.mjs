@@ -10,6 +10,9 @@ const MOST_OUTPUT = 256 * 1024 * 1024;
 
 const shorten = (line) => (line.length > 200 ? `${line.slice(0, 199)}…` : line);
 
+// A text with no user and no token in its addresses. git leaves them out of its own messages, and a command line has them.
+export const withoutToken = (text) => text.replace(/(\w+:\/\/)[^/\s@]+@/g, "$1");
+
 // The line of an error output that says what went wrong, short enough for one line of a view.
 export function causeOf(stderr) {
   const lines = String(stderr)
@@ -17,7 +20,7 @@ export function causeOf(stderr) {
     .map((line) => line.trim())
     .filter(Boolean);
   const line = lines.find((text) => /^(fatal|error|gh|aws|ERROR|ssh)\b/.test(text)) ?? lines[0] ?? "it gave no reason";
-  return shorten(line.replace(/ \(https?:[^)]*\)/, ""));
+  return shorten(withoutToken(line).replace(/ \(https?:[^)]*\)/, ""));
 }
 
 // Returns run(command, args, { seconds, input, env, encoding }), which answers the standard output or throws the cause.

@@ -187,7 +187,9 @@ const restOf = (answers, asked = []) => async (_command, [verb, path, , jq]) => 
 };
 
 test("the merged pull requests and the jobs of a day come by REST, page by page, with the jobs that a rerun replaced", { skip: noJq }, async () => {
-  const pull = (merged, updated = merged) => ({ created_at: "2030-01-01T00:00:00Z", merged_at: merged && `${merged}T12:00:00Z`, updated_at: `${updated}T12:00:00Z` });
+  let number = 0;
+  const pull = (merged, updated = merged) => ({ number: (number += 1), created_at: "2030-01-01T00:00:00Z", merged_at: merged && `${merged}T12:00:00Z`, updated_at: `${updated}T12:00:00Z` });
+  const twice = pull("2030-01-05");
   const check = (name, conclusion) => ({ name, conclusion, started_at: "2030-01-05T10:00:00Z", completed_at: conclusion && "2030-01-05T10:10:00Z" });
   const list = "repos/o/r/pulls?state=closed&sort=updated&direction=desc";
   const suite = (id) => `repos/o/r/check-suites/${id}/check-runs?filter=all`;
@@ -195,9 +197,10 @@ test("the merged pull requests and the jobs of a day come by REST, page by page,
   const sources = makeSources(
     restOf(
       [
+        // An update while the pages are read moves the last one of a page to the next page, so it comes twice.
         // A pull request that was closed on the day was not merged, and a comment after the day moves an older one up.
-        [list, 1, [pull("2030-01-05", "2030-01-09"), ...Array(98).fill(pull("2030-01-06")), pull(null, "2030-01-05")]],
-        [list, 2, [pull("2030-01-05"), ...Array(99).fill(pull("2030-01-04"))]],
+        [list, 1, [pull("2030-01-05", "2030-01-09"), ...Array(97).fill(pull("2030-01-06")), pull(null, "2030-01-05"), twice]],
+        [list, 2, [twice, ...Array(99).fill(pull("2030-01-04"))]],
         [suite(7), 1, { total_count: 101, check_runs: [check("unit", "failure"), ...Array(99).fill(check("other", "skipped"))] }],
         [suite(7), 2, { total_count: 101, check_runs: [check("unit", "success")] }],
         [suite(8), 1, { total_count: 1, check_runs: [check("unit", null)] }],

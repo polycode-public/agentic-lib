@@ -46,13 +46,14 @@ export function makeSources(run) {
     },
 
     // The pull requests merged on a day. A merge is also an update, so the list ends at the first one that was last updated before
-    // the day. GitHub's search would ask for less, and it takes 30 questions a minute alone.
+    // the day. GitHub's search would ask for less, and it takes 30 questions a minute alone. An update while this reads moves the others
+    // down the list, so one can come on two pages.
     async merged(repository, day) {
-      const all = [];
+      const all = new Map();
       for (let page = 1; ; page++) {
         const pulls = await api(`repos/${repository.github}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`, PULL_FIELDS);
-        all.push(...pulls.filter(({ mergedAt }) => mergedAt?.startsWith(day)));
-        if (pulls.length < 100 || pulls.at(-1).updatedAt.slice(0, 10) < day) return all.map(({ createdAt, mergedAt }) => ({ createdAt, mergedAt }));
+        for (const { number, createdAt, mergedAt } of pulls) if (mergedAt?.startsWith(day)) all.set(number, { createdAt, mergedAt });
+        if (pulls.length < 100 || pulls.at(-1).updatedAt.slice(0, 10) < day) return [...all.values()];
       }
     },
 
@@ -85,6 +86,8 @@ export function makeSources(run) {
     worker(here, repository, github) {
       works.has(github) || works.set(github, openWork(run, { here, repository, github }));
       const work = works.get(github);
+      // The first one who reads it gets the cause. Until then a failure waits here, and does not end the program.
+      work.catch(() => {});
       return {
         createdAt: async () => Date.parse(await api(`repos/${github}`, ".created_at | tojson")),
 

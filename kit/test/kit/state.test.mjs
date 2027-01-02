@@ -57,6 +57,7 @@ function restAnswer(path) {
   if (path.includes("/pulls/4")) return { ...pull, mergeable_state: "clean" };
   if (path.includes("/pulls?")) return isGarden ? [pull] : [];
   if (path.includes("/issues?")) return isGarden ? issues : [];
+  if (/^repos\/org\/garden-cloud-\w+$/.test(path)) return { pushed_at: "2027-01-05T11:00:00Z" };
   if (path.includes("/actions/workflows")) return { workflows: [{ id: 1, name: "deploy" }] };
   if (path.includes("/actions/runs?")) return { workflow_runs: [{ id: 7, workflow_id: 1, name: "deploy of a change", head_branch: "main", head_sha: "abc", event: "push", status: isGarden ? "queued" : "completed", created_at: "2027-01-05T11:00:00Z" }] };
   throw new Error(`no answer for ${path}`);

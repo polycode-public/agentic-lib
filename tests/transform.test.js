@@ -42,7 +42,7 @@ case "$*" in
   *"/pulls?state=open&head=owner:agentic-lib/"*) cat "$WORLD/open" ;;
   *"/activity?ref=refs/heads/agentic-lib/"*"&per_page=1") cat "$WORLD/activity.json" ;;
   *"/git/commits/"*) commit=\${2##*/}; git -C "$WORLD/origin.git" rev-parse "$commit^" ;;
-  "api repos/${REPOSITORY}/actions/"*) path=\${2#*/actions/}; file="$WORLD/actions/$(echo "$path" | tr '/?&=' '____')"; [ -f "$file" ] || { echo "gh: HTTP 403" >&2; exit 1; }; cat "$file" ;;
+  "api repos/${REPOSITORY}/actions/"*) path=\${2#*/actions/}; file="$WORLD/actions/$(echo "$path" | tr '/?&=' '____')"; [ -f "$file" ] || { printf '{"message":"no","status":"403"}'; echo "gh: no (HTTP 403)" >&2; exit 1; }; cat "$file" ;;
   "pr create "*) exit "$(cat "$WORLD/create")" ;;
   *) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
 esac
@@ -548,6 +548,7 @@ describe.skipIf(NO_GNU_TAR)("the log of the failed job", () => {
     workflow_id: 1,
     event: "push",
     run_number: id,
+    head_branch: BRANCH,
     head_repository: { full_name: REPOSITORY },
     ...more,
   });
@@ -615,6 +616,8 @@ describe.skipIf(NO_GNU_TAR)("the log of the failed job", () => {
     ],
     ["a run whose next one is green", [run(4, "failure"), run(5, "success")]],
     ["a run of the engine", [run(4, "failure", { event: "workflow_dispatch" })]],
+    ["a run of another branch on the same commit", [run(4, "failure", { head_branch: "other" })]],
+    ["a run that goes on", [run(4, null)]],
     ["no run", []],
   ])("is not there for %s, and the run goes on", (_name, runs) => {
     failed({ runs });
@@ -629,6 +632,41 @@ describe.skipIf(NO_GNU_TAR)("the log of the failed job", () => {
     expect(code, out).toBe(0);
     expect(seen()).toBe(false);
     expect(said).toMatch(/::notice::claude gets no log of a failed job: the runs were not read\. .*actions: read/);
+  });
+
+  it("comes from the run of its own branch, also when a later one of another branch is green", () => {
+    failed({ runs: [run(4, "failure"), run(5, "success", { head_branch: "other" })] });
+    expect(transform("fix-ci", "7").code).toBe(0);
+    expect(seen()).toContain("not ok 1 - two");
+  });
+
+  it("has the step that failed before the steps that its failure cancelled", () => {
+    const cancelled = Array.from({ length: 6 }, (_, index) => ({
+      id: 30 + index,
+      name: `matrix ${index}`,
+      conclusion: "cancelled",
+      steps: [step("Tests", "cancelled", "10", "20")],
+    }));
+    failed({ list: [...cancelled, jobs[1]] });
+    expect(transform("fix-ci", "7").code).toBe(0);
+    expect(seen()).toMatch(/^=== unit \/ Tests/);
+    expect(seen().match(/^=== /gm)).toHaveLength(5);
+  });
+
+  it("says for which step the log was not read, as one that expired", () => {
+    failed({ list: [jobs[1], { ...jobs[1], id: 42, name: "old" }] });
+    rmSync(at("actions/jobs_42_logs"));
+    expect(transform("fix-ci", "7").code).toBe(0);
+    expect(seen()).toContain("=== old / Tests $(touch pwned)\nThe log was not read.\n");
+  });
+
+  it("is not there when GitHub gives none, and the run goes on and says so", () => {
+    failed();
+    rmSync(at("actions/jobs_41_logs"));
+    const { code, said } = transform("fix-ci", "7");
+    expect(code).toBe(0);
+    expect(seen()).toBe(false);
+    expect(said).toMatch(/::notice::claude gets no log of a failed job: GitHub gave none/);
   });
 
   it("also comes from a log with bytes that are no text", () => {

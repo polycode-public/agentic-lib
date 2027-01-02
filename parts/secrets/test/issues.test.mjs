@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Polycode Limited
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fakeGh, newWorld, table } from "./world.mjs";
@@ -89,4 +90,12 @@ test("an issue on the second page is found, and a pull request with the label is
   assert.ok(lines.includes(`would edit #101 ${TITLE}`), lines.join("\n"));
   assert.ok(!lines.some((line) => /create|#1 /.test(line)), lines.join("\n"));
   assert.deepEqual(gh.read().calls, [LIST, LIST.replace(/1$/, "2")]);
+});
+
+test("an issue that comes on two pages, because one was opened while they were read, is not closed as the second of its secret", (t) => {
+  const open = (number, title) => ({ number, title, body: null, state: "open", labels: ["secret-rotation"], comments: [] });
+  const others = Array.from({ length: 99 }, (_, index) => open(index + 2, "A note"));
+  const twice = open(1, TITLE);
+  const { run } = setUp(t, [...others, twice, twice]);
+  assert.equal(run("2026-05-01", "--dry-run"), `would edit #1 ${TITLE}\nwould comment #1 ${TITLE}`);
 });

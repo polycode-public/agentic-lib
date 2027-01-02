@@ -167,6 +167,21 @@ describe("a version of a package", () => {
     expect(readJson(repo, "package.json").devDependencies.one).toBe("^3.0.0");
   });
 
+  it("that the person gave by update --adopt is the kit's in a later update, and stays when the part goes", () => {
+    repo = newRepository();
+    write(repo, { "package.json": { devDependencies: { one: "2.5.0" } } });
+    for (const args of [["init"], ["add", "tools"]]) expect(at(lib, ...args).code).toBe(0);
+    expect(at(next, "update", "--adopt").code).toBe(0);
+    expectHeld(next);
+    const last = newPackage({ version: "9.2.0", parts: { tools: part(flow(), packages("^4.0.0")) } });
+    const { code, out } = at(last, "update");
+    expect(code, out).toBe(0);
+    expect(readJson(repo, "package.json").devDependencies.one).toBe("^4.0.0");
+    expectHeld(last);
+    expect(at(last, "remove", "tools").code).toBe(0);
+    expect(readJson(repo, "package.json").devDependencies).toEqual({ one: "^4.0.0" });
+  });
+
   it.each([
     ["2.9.0", "2.9.0"],
     ["file:../one", "file:../one"],
@@ -282,6 +297,42 @@ describe("an action of a laid workflow", () => {
     write(repo, { [FLOW]: filled(flow({ checkout: `${sha("e")} # v7.3.0` })) });
     expect(at(from, "update").code).toBe(0);
     expect(read(repo, FLOW)).toBe(wider(`${sha("e")} # v7.3.0`));
+  });
+
+  it("three times keeps the ref of each job, also when the package changes their order or takes one out", () => {
+    const kits = `${sha("a")} # v7`;
+    const jobOf = (job, ref) => `  ${job}:\n    steps:\n      - uses: actions/checkout@${ref}\n      - run: ${job}\n`;
+    const text = (jobs, refs = {}) => ["jobs:\n", ...jobs.map((job) => jobOf(job, refs[job] ?? kits))].join("");
+    const packageOf = (version, jobs) => newPackage({ version, parts: { tools: part(text(jobs), packages()) } });
+    const first = packageOf("9.1.0", ["one", "two", "three"]);
+    const refs = { two: `${sha("e")} # v6`, three: `${sha("f")} # v8` };
+    for (const names of ["three one two", "one three", "two new three"]) {
+      const jobs = names.split(" ");
+      repo = newRepository();
+      for (const args of [["init"], ["add", "tools"]]) expect(at(first, ...args).code).toBe(0);
+      write(repo, { [FLOW]: text(["one", "two", "three"], refs) });
+      const then = packageOf("9.2.0", jobs);
+      expect(at(then, "update").code).toBe(0);
+      expect(read(repo, FLOW)).toBe(text(jobs, refs));
+      expectHeld(then);
+    }
+  });
+
+  it("two times in one job keeps the ref of each step", () => {
+    const line = (ref, path) => `      - uses: actions/checkout@${ref}\n        with:\n          path: ${path}\n`;
+    const text = (...steps) => `jobs:\n  one:\n    steps:\n${steps.join("")}`;
+    const kits = `${sha("a")} # v7`;
+    const mine = `${sha("e")} # v8`;
+    const [first, then] = [
+      ["9.1.0", text(line(kits, "a"), line(kits, "b"))],
+      ["9.2.0", text(line(kits, "b"), line(kits, "a"), line(kits, "c"))],
+    ].map(([version, own]) => newPackage({ version, parts: { tools: part(own, packages()) } }));
+    repo = newRepository();
+    for (const args of [["init"], ["add", "tools"]]) expect(at(first, ...args).code).toBe(0);
+    write(repo, { [FLOW]: text(line(mine, "a"), line(kits, "b")) });
+    expect(at(then, "update").code).toBe(0);
+    expect(read(repo, FLOW)).toBe(text(line(kits, "b"), line(mine, "a"), line(kits, "c")));
+    expectHeld(then);
   });
 
   it("is not seen as moved with a pin that has no refs, when the new text has the same actions", () => {

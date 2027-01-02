@@ -10,7 +10,7 @@ const workflowIs = (name) => ({ path }) => path.split("@")[0] === `.github/workf
 
 export const RUN_FIELDS = "{total: .total_count, runs: [.workflow_runs[] | {path, head_branch, head_sha, conclusion, run_attempt, created_at, run_started_at, updated_at, suite: .check_suite_id}]}";
 export const JOB_FIELDS = "{total: .total_count, jobs: [.check_runs[] | {name, conclusion, startedAt: .started_at, completedAt: .completed_at}]}";
-export const PULL_FIELDS = "[.[] | {createdAt: .created_at, mergedAt: .merged_at, updatedAt: .updated_at}]";
+export const PULL_FIELDS = "[.[] | {number, createdAt: .created_at, mergedAt: .merged_at, updatedAt: .updated_at}]";
 
 export const pullsMerged = {
   name: "pullRequests",
