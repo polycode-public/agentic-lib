@@ -44,10 +44,11 @@ jobs:
           persist-credentials: false
           # bin/deploy change asks whether the last good version is newer than this one.
           fetch-depth: 0
+      # No cache in this file: a run that obeys a stranger's text can write one on main, and what is in it would run beside the role.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
-          cache: npm
+          package-manager-cache: false
       - run: npm ci
       - run: npm run build --if-present
       - name: Test the templates of the stacks
@@ -130,7 +131,7 @@ jobs:
         if: hashFiles('bin/deploy') != ''
         with:
           node-version-file: .nvmrc
-          cache: npm
+          package-manager-cache: false
       - name: Read the region from repositories.toml
         if: hashFiles('bin/deploy') != ''
         id: names

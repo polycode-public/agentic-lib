@@ -74,7 +74,9 @@ const SUBJECT = "token.actions.githubusercontent.com:sub";
 const REPOSITORY_ID = "token.actions.githubusercontent.com:repository_id";
 // The workflow file of the job. AWS has the key on the page above, and GitHub gives the claim for a job of a called workflow:
 // https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows
-// So another workflow of main cannot take the role. The ref after the @ can be each one, because the subject asks for main.
+// So another workflow of main cannot take the role. The subject is of the workflow that calls, and the ref after the @ is of the
+// file that is called. A call with ./ takes the file of the same commit. A workflow of main that names another ref of this
+// repository would take the role with the file of that ref: each `uses:` of these files has ./, and a review of main keeps it so.
 const WORKFLOW = "token.actions.githubusercontent.com:job_workflow_ref";
 const DEPLOYS = ["deploy-stage.yml", "deploy-branch-stage.yml"];
 

@@ -98,6 +98,8 @@ With the part `cloud-workers`, ask whether its workers read this repository's st
 
 An account of this repository alone can have a smaller execution role, by `cdk bootstrap --cloudformation-execution-policies <policy arns>`. Then each kind of resource that a stack uses must be in those policies. https://docs.aws.amazon.com/cdk/v2/guide/bootstrapping-customizing.html
 
+**After an update of the kit**, run `bin/aws-setup --dry-run` once more. A role keeps its old trust until `bin/aws-setup` runs again: each deploy goes on, and nothing says that other workflows of `main` can take the role too. With a browser alone, compare the trust of the role in the console with `infra/iam/trust-deploy.json`, as `AWS_ACCOUNT.md` says under "Another name for a workflow".
+
 Last, fill in `AWS_ACCOUNT.md`, commit it with `repositories.toml`, and go on with the skill `aws-stack` to deploy the example.
 
 A stage with an account of its own: `AWS_PROFILE=<profile> DEPLOY_STAGE=ci bin/aws-setup` takes `aws_account_ci` and writes the variable `AWS_DEPLOY_ROLE_ARN_CI`. The variable of prod stays as it is.

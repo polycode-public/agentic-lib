@@ -50,7 +50,13 @@ echo "account $ACCOUNT, region $REGION, subject $SUBJECT, repository $REPOSITORY
 NAMES=deploy
 [ "$WORKERS" = 0 ] || NAMES="deploy cloud-worker"
 for name in $NAMES; do
-  if own_role "$PROJECT-$name" "$SUBJECT"; then touch "$WORK/$name.present"; fi
+  if own_role "$PROJECT-$name" "$SUBJECT"; then
+    touch "$WORK/$name.present"
+    # A role goes on with its old trust until this program runs again, and no deploy says so.
+    if [ "$name" = deploy ] && ! jq -e '[.Role.AssumeRolePolicyDocument | .. | objects | keys[]] | index("token.actions.githubusercontent.com:job_workflow_ref") != null' <<<"$FOUND" >/dev/null; then
+      echo "role $PROJECT-deploy: each workflow of main can take it, because its trust is from an older version. This program corrects that"
+    fi
+  fi
 done
 
 need_open_bootstrap "$REGION"

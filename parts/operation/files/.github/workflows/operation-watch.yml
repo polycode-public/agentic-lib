@@ -41,6 +41,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       - name: Read the region and the kind of the probe
         id: facts
         run: |

@@ -86,6 +86,23 @@ describe.each(ALL)("%s", (path) => {
     }
   });
 
+  // A run on main that obeys the text of a stranger can write a cache of main, and unpacking a cache writes files and runs none of
+  // our checks. setup-node makes a cache by itself when package.json names npm as its package manager.
+  it("restores no cache in a job that can write, or that has a key", () => {
+    const found = Object.entries(workflow.jobs).flatMap(([name, job]) => {
+      const rights = Object.values(job.permissions ?? workflow.permissions ?? {});
+      const keys = JSON.stringify(job).match(/secrets\.(?!TEST_USER_)\w+/g) ?? [];
+      if (!rights.includes("write") && keys.length === 0) return [];
+      return (job.steps ?? [])
+        .filter(({ uses = "", with: given = {} }) => {
+          if (/^actions\/cache/.test(uses)) return true;
+          return uses.startsWith("actions/setup-node@") && (given.cache || given["package-manager-cache"] !== false);
+        })
+        .map(({ uses }) => `${name}: ${uses.split("@")[0]}`);
+    });
+    expect(found).toEqual([]);
+  });
+
   it("passes the check of the part security-checks", () => {
     const findings = workflowFindings(`.github/workflows/${path.split("/").at(-1)}`, text, {
       tagAllowed: ["polycode-public/agentic-lib"],

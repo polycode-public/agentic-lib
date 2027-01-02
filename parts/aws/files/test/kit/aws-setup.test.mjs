@@ -71,6 +71,15 @@ test("the setup trusts main of this repository alone, and gives the bootstrap's 
   assert.doesNotMatch(JSON.stringify(read().roles), /__[A-Z]+__/);
 });
 
+test("a deploy role of an older version is named, in a dry run too, and gets the trust of today", (t) => {
+  const { run, read } = world(t, { provider: true, bootstrap: true, roles: { "app-deploy": role(OWN) } });
+  const SAYS = /^role app-deploy: each workflow of main can take it, because its trust is from an older version/m;
+  assert.match(run("aws-setup", "--dry-run").text, SAYS);
+  assert.match(run("aws-setup").text, SAYS);
+  assert.deepEqual(read().roles["app-deploy"].trust.Statement[0].Condition.StringLike, WORKFLOWS);
+  assert.doesNotMatch(run("aws-setup", "--dry-run").text, SAYS);
+});
+
 test("the trust has the name of the repository as GitHub writes it, because IAM compares each letter", (t) => {
   const { run, read } = world(t, { fullName: "Owner/App" });
   assert.equal(run("aws-setup").status, 0);

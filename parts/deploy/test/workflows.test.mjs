@@ -124,6 +124,12 @@ const RULES = {
       if (Object.keys(on).join() !== "workflow_call") problems.push(`${file} has another trigger than a call, and then GitHub does not say what the claim holds`);
       if (!TRUSTED.includes(file)) problems.push(`the role does not trust ${file}`);
     }
+    // The trust takes each ref after the @, so a call by a ref would run a file that is not on main, with the role.
+    for (const file of Object.keys(all)) {
+      for (const [, called] of all[file].matchAll(/^\s*uses: (\S*\/(?:deploy-stage|deploy-branch-stage)\.yml\S*)/gm)) {
+        if (!/^\.\/\.github\/workflows\/[\w-]+\.yml$/.test(called)) problems.push(`${file} calls ${called}, and not the file of its own commit`);
+      }
+    }
     for (const file of TRUSTED) if (!all[file]) problems.push(`the role trusts ${file}, which is not there`);
     return problems;
   },
@@ -174,6 +180,7 @@ const FAULTS = [
   [8, "deploy-stage.yml", "    timeout-minutes: 55\n", ""],
   [8, "deploy-branch.yml", 'stage-of "$BRANCH"', "stage-of ${{ inputs.branch }}"],
   [9, "deploy-branch-stage.yml", "  workflow_call:\n", "  workflow_dispatch:\n  workflow_call:\n"],
+  [9, "deploy-branch.yml", "uses: ./.github/workflows/deploy-branch-stage.yml", "uses: owner/app/.github/workflows/deploy-branch-stage.yml@other"],
   [9, "deploy.yml", "jobs:\n", "# role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}\njobs:\n"],
   [8, "deploy-check.yml", "@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7", "@v7"],
 ];

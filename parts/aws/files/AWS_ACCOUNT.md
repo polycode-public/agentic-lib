@@ -22,7 +22,7 @@ Each name starts with `<project>`: the name of the folder, with `-` for each cha
 
 ## Roles
 
-Both trust GitHub's OIDC provider for `main` of this repository alone. `<project>-deploy` also asks for the workflow file of the job: `deploy-stage.yml` or `deploy-branch-stage.yml`. So no other workflow of `main` can take it. `bin/aws-setup` makes them from `infra/iam/`.
+Both trust GitHub's OIDC provider for `main` of this repository alone. `<project>-deploy` also asks for the workflow file of the job: `deploy-stage.yml` or `deploy-branch-stage.yml`. So no other workflow of `main` can take it, once `bin/aws-setup` ran with this trust: a role that is older lets each of them in. `bin/aws-setup` makes them from `infra/iam/`.
 
 | Role | May | Used by | Repository variable |
 |---|---|---|---|
