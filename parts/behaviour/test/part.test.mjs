@@ -4,7 +4,10 @@
 // The configuration, the example server and the split by time, with no browser.
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import settings from "../files/behaviour/settings.js";
@@ -66,6 +69,18 @@ test("the example server answers the form and escapes the name", async () => {
 test("the split gives parts of about equal time, and each file once", () => {
   const times = { a: 60, b: 30, c: 20, d: 10 };
   assert.deepEqual(partsByTime(["a", "b", "c", "d", "new"], times, 2), [["a", "c"], ["b", "d", "new"]]);
+});
+
+test("the split runs from a path with a symbolic link", () => {
+  const folder = mkdtempSync(join(tmpdir(), "behaviour-shard-"));
+  try {
+    symlinkSync(fileURLToPath(new URL("../files/scripts", import.meta.url)), join(folder, "link"));
+    const { status, stderr } = spawnSync(process.execPath, [join(folder, "link/behaviour-shard.mjs")], { encoding: "utf8" });
+    assert.equal(status, 1);
+    assert.match(stderr, /^Usage: behaviour-shard\.mjs/);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 test("the times come from the json report, with the retries", () => {

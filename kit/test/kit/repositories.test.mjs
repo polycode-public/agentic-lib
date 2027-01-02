@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -85,6 +85,14 @@ test("ccode adds the repositories that are there, and with --core those that say
   const added = (path, ...args) => program(path, "ccode", ...args).out.split("\n");
   assert.deepEqual(added(factory, "--model", "x"), ["claude", "--add-dir", app, "--add-dir", join(work, "many/site"), "--model", "x"]);
   assert.deepEqual(added(factory, "--core"), ["claude", "--add-dir", app]);
+  // The order of the keys means nothing, and a table with no folder gives its `core` to no other one.
+  const file = join(factory, "repositories.toml");
+  const before = readFileSync(file, "utf8");
+  for (const more of ['[site]\ncore = "yes"\nfolder = "site"\n', '[none]\ncore = "yes"\n\n[site]\nfolder = "site"\n']) {
+    writeFileSync(file, `[supervisor]\ncore = "yes"\nfolder = "factory"\n\n${more}\n[app]\nfolder = "app"\ngithub = "org/app"\ncore = "yes"\n`);
+    assert.deepEqual(added(factory, "--core"), ["claude", ...(more.startsWith("[site]") ? ["--add-dir", join(work, "many/site")] : []), "--add-dir", app]);
+  }
+  writeFileSync(file, before);
   // A folder beside a clone can have the name that the clone's table gives, and it is another checkout.
   mkdirSync(join(work, "one/alone"), { recursive: true });
   assert.deepEqual(added(alone), ["claude"]);

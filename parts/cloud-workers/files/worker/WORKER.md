@@ -172,6 +172,7 @@ line in `/tmp/relay-msg.txt`, then run in one Bash call from the repository root
 cn=<codename>
 git fetch -q origin collab:refs/remotes/origin/collab
 { read -r url; read -r namespace; } < <(git show origin/collab:.collab/relay)
+[ -n "$namespace" ] || namespace=$(echo '{{folder}}' | sed -E 's/[^A-Za-z0-9]+/-/g; s/^-//; s/^([^A-Za-z])/r-\1/; s/^(.{40}).*/\1/; s/-$//')-collab
 git show origin/collab:.collab/worker/coordinator.pub > /tmp/relay-coordinator.pub
 age -a -R /tmp/relay-coordinator.pub -o /tmp/relay-body.age /tmp/relay-msg.txt
 seq=$(date +%s%3N); ts=$(date +%s)
@@ -186,6 +187,10 @@ jq -n --arg from "$cn" --argjson seq "$seq" --argjson ts "$ts" --rawfile sig /tm
   `delivered` 0 means the coordinator was not connected; it gets the message when it connects.
 - `401` means the signature or the clock failed: check `date -u` and that `.collab/<codename>.pub`
   on `collab` is `~/.ssh/aws-handoff.pub`. `409` means the seq was not newer; send again.
+- `.collab/relay` holds the address, then the namespace of the signatures. A file of an earlier kit holds the address alone, and
+  then the command takes the default of the relay: the folder of the coordinator's repository with a hyphen for each character that
+  is no letter and no digit, and `-collab`. When the coordinator's `repositories.toml` has the key `relay_namespace`, the
+  default is not right, and the answer is `401`: the coordinator registers the worker again.
 - A failed send does not change the task's status. Say in the reply that the relay send failed.
 - The message is ciphertext that only the coordinator's key opens, and the signature is made with
   your private key, which never leaves the VM.

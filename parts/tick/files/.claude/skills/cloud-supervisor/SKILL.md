@@ -29,7 +29,7 @@ and offer to write it there. In a public repository the operator can keep the en
 
 | Key | What it is | With no key |
 |---|---|---|
-| `cloud_environment` | The `env_` id of the claude.ai/code environment that both tasks run in. The page of its settings asks for `/environments/env_...`, and a task that `RemoteTrigger` `list` shows has it too | Ask |
+| `cloud_environment` | The `env_` id of the claude.ai/code environment that both tasks run in. The page of its settings asks for `/environments/env_...`, and a task that `RemoteTrigger` `list` shows has it too | The id in `.claude/skills/new-cloud-session/environment.txt`, which the part `cloud-workers` keeps. With no such file, ask |
 | `cloud_tick_model`, `cloud_worker_model` | The two models | `claude-haiku-5-5` and `claude-sonnet-5-6` |
 | `cloud_minute` | The minute of the hourly run of the tick, `"0"` to `"59"` | `17` |
 | `board_page` | The address of the board page, when the repository has the part `board-page` | Step 3 uses GitHub's form. With the part, ask |

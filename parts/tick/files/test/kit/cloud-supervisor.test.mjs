@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -169,7 +169,21 @@ test("the program prints the calls, the stop and the form, and says what is wron
       assert.equal(status, 1);
       assert.match(stderr, wrong);
     }
+
+    // The path of a person can have a symbolic link, such as /var on macOS.
+    symlinkSync(folder, `${folder}-link`);
+    const linked = spawnSync(process.execPath, [join(`${folder}-link`, ".claude/skills/cloud-supervisor/calls.mjs"), "stop"], { encoding: "utf8" });
+    assert.deepEqual([linked.status, linked.stdout], [0, "[]\n"]);
+
+    // The id that the part cloud-workers keeps is enough, and the key wins over it.
+    mkdirSync(join(folder, ".claude/skills/new-cloud-session"));
+    writeFileSync(join(folder, ".claude/skills/new-cloud-session/environment.txt"), "# The id\nenv_kept\n");
+    const environment = () => jobOf(JSON.parse(run("supervisor").stdout)[0]).environment_id;
+    assert.equal(environment(), "env_kept");
+    writeFileSync(join(folder, "repositories.toml"), '[supervisor]\nfolder = "factory"\ngithub = "org/factory"\ncloud_environment = "env_key"\n');
+    assert.equal(environment(), "env_key");
   } finally {
+    rmSync(`${folder}-link`, { force: true });
     rmSync(folder, { recursive: true, force: true });
   }
 });

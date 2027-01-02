@@ -12,15 +12,15 @@
 //                                                               command that starts the set
 //
 // <product> is a short name of repositories.toml. In a repository that is its own supervisor it is `supervisor`. An option
-// wins over its key in the table [supervisor]: cloud_environment, cloud_tick_model, cloud_worker_model and cloud_minute.
+// wins over its key in the table [supervisor]: cloud_environment, cloud_tick_model, cloud_worker_model and cloud_minute. With
+// no cloud_environment, the id is that of the part cloud-workers, when it keeps one in new-cloud-session/environment.txt.
 //
 // made.json holds the ids of the cloud tasks and the events that each one has, because the API lists no events
 // and a second copy of an event starts a second session.
 
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { formAddress, makeId, textOf } from "../../../lib/board/send.mjs";
 import { HERE, isAlone, readRepositories } from "../../../lib/repositories.mjs";
@@ -38,10 +38,17 @@ const SETTINGS = {
   minute: { key: "cloud_minute", option: "minute", other: "17", fits: (value) => /^([0-9]|[1-5][0-9])$/.test(value), is: "a minute from 0 to 59" },
 };
 
-export function settingsOf(supervisor, options = {}) {
+// The id that `new-cloud-session.sh environment <env_ id>` keeps. lib/pools.sh reads the key and the file in the same order.
+export function keptEnvironment(here = HERE) {
+  const file = join(here, ".claude/skills/new-cloud-session/environment.txt");
+  if (!existsSync(file)) return undefined;
+  return readFileSync(file, "utf8").split("\n").map((line) => line.trim()).find((line) => line && !line.startsWith("#"))?.split(/\s/)[0];
+}
+
+export function settingsOf(supervisor, options = {}, environment = undefined) {
   return Object.fromEntries(
     Object.entries(SETTINGS).map(([name, { key, option, other, fits, is }]) => {
-      const value = options[option] ?? supervisor[key] ?? other;
+      const value = options[option] ?? supervisor[key] ?? (name === "environment" ? environment : other);
       if (value === undefined) throw new Error(`nothing gives ${is}: write ${key} in the table [supervisor] of repositories.toml, or give --${option}`);
       if (!fits(value)) throw new Error(`${value} is not ${is} (${key}, or --${option})`);
       return [name, value];
@@ -152,10 +159,11 @@ function main() {
     return startForm(set, repositories.supervisor);
   }
   const made = JSON.parse(readFileSync(MADE, "utf8"));
-  return JSON.stringify(what === "stop" ? stopCalls(made) : setUpCalls(what, { made, repositories, settings: settingsOf(repositories.supervisor, values) }), null, 2);
+  return JSON.stringify(what === "stop" ? stopCalls(made) : setUpCalls(what, { made, repositories, settings: settingsOf(repositories.supervisor, values, keptEnvironment()) }), null, 2);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Node gives the module its real path, and keeps a symbolic link in argv.
+if (existsSync(process.argv[1] ?? "") && import.meta.filename === realpathSync(process.argv[1])) {
   try {
     console.log(main());
   } catch (error) {

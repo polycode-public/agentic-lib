@@ -7,7 +7,7 @@
 // templates of the folder in the world with a copy of each function beside the file, so that a test can serve what is live.
 
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -180,7 +180,7 @@ function answer(program, words, world) {
   return { call, ...(calls[call]?.() ?? absent(`the test world does not know: ${call}`)) };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url) && process.env.AWS_WORLD) {
+if (existsSync(process.argv[1] ?? "") && import.meta.filename === realpathSync(process.argv[1]) && process.env.AWS_WORLD) {
   const [program, ...words] = process.argv.slice(2);
   const world = JSON.parse(readFileSync(process.env.AWS_WORLD, "utf8"));
   const { call, out, error, write = false } = answer(program, words, world);

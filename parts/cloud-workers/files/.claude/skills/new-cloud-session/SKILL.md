@@ -31,7 +31,7 @@ product's checkout; `PRODUCT_CHECKOUT=<folder>` names another checkout for one c
 | `kit <codename>` | Makes `.collab/worker/` on `collab` equal to `worker/` of this repository. |
 | `watch <codename> [--interval <s>]` | Polls `refs/heads/claude/*` every 120 s and prints one line per new tip. |
 | `creds <codename>` | Gives the worker one-hour read-only AWS credentials that only it can read. |
-| `environment <env_ id>` | Keeps the id of the cloud environment in `environment.txt`. |
+| `environment <env_ id>` | Keeps the id of the cloud environment in `environment.txt`. With the key `cloud_environment` in `repositories.toml` it writes nothing. |
 
 `environment` belongs to no pool and takes no `--repo`. `creds` needs the part `aws` of the kit. The part `relay` adds the commands
 `relay-*`, and its skill `relay` lists them. Each command says so when its part is not here.
@@ -92,7 +92,7 @@ After a change, the operator pastes it into the environment's **Setup script** b
 The script installs Node, Java and uv only when a file of a checkout needs them. claude.ai keeps the disk of the first session for later
 ones, so a worker of another kind of product can lack a tool. Its start check finds that, and it runs the script again.
 
-`environment.txt` in this folder holds the environment's `env_` id, and the script passes it with `--settings`. `environment <env_ id>` writes it. With no such file the
+The key `cloud_environment` of `[supervisor]` in `repositories.toml` holds the environment's `env_` id. With no key it is in `environment.txt` in this folder, which `environment <env_ id>` writes. The script passes it with `--settings`. With neither, the
 CLI uses the operator's own `/remote-env` pick, which can be the environment of another estate. To find the id of a new environment, open
 its settings on claude.ai/code: the page's request for `/environments/env_...` holds it. A `/remote-env` pick also shows it in
 `~/.claude/settings.json`, but it changes the default of every other estate.

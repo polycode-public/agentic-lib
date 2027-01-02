@@ -3,7 +3,7 @@
 
 // Reads the parts of the state side by side, and joins them with the last file.
 
-import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { questionsOf, readBoard, readPlans, readWaveSets } from "./board.mjs";
 import { fetchOrigin, readCheckout } from "./checkout.mjs";
@@ -64,7 +64,7 @@ export async function readState({ run, here, repositories, pools, parts = PARTS,
 
   const board = await reading(() => readBoard(here), now);
   const rows = board.value?.rows ?? [];
-  const state = { board, plans: await reading(() => readPlans(here, rows), now), waveSets: await reading(() => readWaveSets(here), now), events: await reading(() => readEvents(here, Boolean(repositories.supervisor.relay_namespace)), now) };
+  const state = { board, plans: await reading(() => readPlans(here, rows), now), waveSets: await reading(() => readWaveSets(here), now), events: await reading(() => readEvents(here, existsSync(join(here, "bin/relay"))), now) };
 
   const reads = [];
   reads.push(

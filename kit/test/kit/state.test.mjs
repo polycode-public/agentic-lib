@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -245,6 +245,20 @@ test("what the page needs to send", async () => {
 test("the messages of the relay are unknown without their folder, and none in a repository with no relay", () => {
   assert.throws(() => readEvents(work, true), /no events folder/);
   assert.deepEqual(readEvents(work, false), []);
+});
+
+test("a repository has the relay when it has the program, also with no key relay_namespace", async () => {
+  const events = join(here, "events");
+  renameSync(events, `${events}-away`);
+  try {
+    assert.deepEqual((await read()).events.value, []);
+    mkdirSync(join(here, "bin"), { recursive: true });
+    writeFileSync(join(here, "bin/relay"), "");
+    assert.match((await read()).events.unknown.cause, /no events folder/);
+  } finally {
+    rmSync(join(here, "bin/relay"), { force: true });
+    renameSync(`${events}-away`, events);
+  }
 });
 
 test("a read of the board alone needs no network, and keeps the other parts with their own times", async () => {

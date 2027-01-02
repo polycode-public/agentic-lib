@@ -347,7 +347,13 @@ claude_app_page() {
 
 # Keeps the id of the claude.ai/code environment in the file that lib/pools.sh reads.
 cmd_environment() {
+  local key
   [ $# = 1 ] && [[ $1 =~ ^env_[A-Za-z0-9]+$ ]] || usage
+  if key=$(repository_value supervisor cloud_environment 2>/dev/null); then
+    [ "$key" = "$1" ] || die "repositories.toml has cloud_environment = \"$key\", and it comes before the file. Change it there"
+    echo "repositories.toml has this id already, so no file is needed"
+    return
+  fi
   printf '# The id of the claude.ai/code environment of the workers. Its script and variables are in worker/environment-setup.sh.\n%s\n' "$1" >"$POOLS_DIR/environment.txt"
   echo "wrote $POOLS_DIR/environment.txt; commit it"
 }
@@ -425,13 +431,13 @@ cmd_start() {
   push_kit "$cn"
   prepare_clone "$cn"
 
-  env_id=$(environment_id) || die "correct environment.txt"
+  env_id=$(environment_id) || die "correct the id of the environment"
   if [ -n "$env_id" ]; then
-    env_note="$env_id (from environment.txt, passed with --settings)"
+    env_note="$env_id (passed with --settings)"
   else
     env_note=$(jq -r '.remote.defaultEnvironmentId // empty' "$HOME/.claude/settings.json" 2>/dev/null || true)
     env_note=${env_note:+$env_note (the /remote-env pick in ~/.claude/settings.json)}
-    env_note=${env_note:-the CLI fallback, the Anthropic-hosted Default environment (no environment.txt, no /remote-env pick)}
+    env_note=${env_note:-the CLI fallback, the Anthropic-hosted Default environment (no cloud_environment, no environment.txt, no /remote-env pick)}
   fi
   prompt=$(worker_prompt "$cn")
   session=$(session_name "$REPO_KIND" "$cn")
