@@ -74,9 +74,12 @@ jobs:
         run: |
           echo "::error::DEPLOY_FILM is on, and the part film is not in this repository"
           exit 1
+      # No cache in this job: a run that obeys a stranger's text can write one on main, and what is in it would run beside the
+      # password of the test user.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       # A deploy that put up the holding page leaves no record. The next step says so.
       - name: Get the record of the deploy
         continue-on-error: true

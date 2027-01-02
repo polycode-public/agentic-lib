@@ -38,22 +38,20 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # No cache in this job: a run that obeys a stranger's text can write one on main, and what is in it would run beside the
+      # password of the test user.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
+          package-manager-cache: false
       - name: Install
         run: npm ci
-      - name: Read the version of Playwright and the switch for passwords
+      - name: Read the switch for passwords
         id: facts
         env:
           TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
         run: |
-          echo "playwright=$(node -p 'require("@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
           node -e 'import("./behaviour/settings.js").then(({ default: settings }) => console.log(`secrets=${Boolean(settings.usesPassword || process.env.TEST_USER_PASSWORD)}`))' >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.facts.outputs.playwright }}
       - name: Install the browser and the libraries that it needs
         run: npx playwright install --with-deps chromium
       - name: Run the behaviour tests

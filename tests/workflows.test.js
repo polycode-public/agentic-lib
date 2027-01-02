@@ -113,11 +113,14 @@ describe.each(ALL)("%s", (path) => {
 
   // A run on main that obeys the text of a stranger can write a cache of main, and unpacking a cache writes files and runs none of
   // our checks. setup-node makes a cache by itself when package.json names npm as its package manager.
-  it("restores no cache in a job that can write, or that has a key", () => {
+  it("restores no cache in a job that can write, or that has a secret of any name", () => {
+    const expressions = (part) => [...JSON.stringify(part ?? {}).matchAll(/\$\{\{(.*?)\}\}/g)].map(([, text]) => text);
+    // `steps.<id>.outputs.secrets` is no secret, and `secrets['A']` and `toJSON(secrets)` are.
+    const hasSecret = (part) => expressions(part).some((text) => /(?<![\w.-])secrets\b/.test(text));
     const found = Object.entries(workflow.jobs).flatMap(([name, job]) => {
-      const rights = Object.values(job.permissions ?? workflow.permissions ?? {});
-      const keys = JSON.stringify(job).match(/secrets\.(?!TEST_USER_)\w+/g) ?? [];
-      if (!rights.includes("write") && keys.length === 0) return [];
+      const rights = job.permissions ?? workflow.permissions ?? {};
+      const canWrite = rights === "write-all" || Object.values(rights).includes("write");
+      if (!canWrite && !hasSecret(job) && !hasSecret(workflow.env)) return [];
       return (job.steps ?? [])
         .filter(({ uses = "", with: given = {} }) => {
           if (/^actions\/cache/.test(uses)) return true;
