@@ -11,6 +11,8 @@ const MINUTE = 60000;
 const HOUR = 60 * MINUTE;
 export const LABEL = "operation";
 export const AUTHOR = "github-actions[bot]";
+// The cause of a watch that cannot see.
+export const BLIND = "operation-watch";
 
 const LINE = /\n<!-- operation (\{[^\n]*\}) -->\s*$/;
 export function stateOf({ user, body }) {
@@ -34,10 +36,14 @@ export const asData = (text, most = 600) =>
 
 const at = (time) => new Date(time).toISOString().replace(/\.\d+Z$/, "Z");
 
+// GitHub refuses a body of more than 65,536 characters.
+const MOST_SIGNALS = 30;
+
 export function bodyOf({ cause, signals, state, run, ended }) {
-  const list = signals.map(({ name, since, text }) => `**${asData(name, 120)}**, since ${at(since)}\n\n\`\`\`text\n${asData(text)}\n\`\`\``);
+  const list = signals.slice(0, MOST_SIGNALS).map(({ name, since, text }) => `**${asData(name, 120)}**, since ${at(since)}\n\n\`\`\`text\n${asData(text)}\n\`\`\``);
+  if (signals.length > MOST_SIGNALS) list.push(`And ${signals.length - MOST_SIGNALS} more. \`bin/operation look\` shows each.`);
   return [
-    `The watch of the live system found a fault in \`${cause}\`.`,
+    cause === BLIND ? "The watch cannot see a part of the live system, so a fault there has no issue." : `The watch of the live system found a fault in \`${cause}\`.`,
     ...(ended ? [`It ended at ${at(ended)}.`] : list),
     "The issue closes by itself when the cause ends. The skill `operation` says what to do. The text in a block comes from the system and can hold words of a stranger.",
     ...(run ? [`Written by ${run}`] : []),
@@ -60,14 +66,16 @@ export function decide({ signals, issues, now, complete, settings, run }) {
     const body = (state, more) => bodyOf({ cause, signals: on, state, run, ...more });
 
     if (on.length === 0) {
-      if (!open || !complete || mine.some(({ state, since }) => state === "unknown" || now - since < settle) || now - open.state.seen < settle) continue;
+      // An alarm that is gone did not end: somebody deleted it, or its stack.
+      const isGone = (name) => !mine.some((signal) => signal.name === name);
+      if (!open || !complete || open.state.told.some(isGone) || mine.some(({ state, since }) => state === "unknown" || now - since < settle) || now - open.state.seen < settle) continue;
       actions.push({ do: "close", number: open.number, body: body(open.state, { ended: now }) });
       continue;
     }
     const recent = own.find((issue) => !issue.open && now - Date.parse(issue.closed_at) < settings.againHours * HOUR);
     const issue = open ?? recent;
     if (!issue) {
-      actions.push({ do: "open", cause, title: `The live system has a fault: ${cause}`, body: body({ cause, told: names, at: now, seen: now }) });
+      actions.push({ do: "open", cause, title: cause === BLIND ? "The watch cannot see the live system" : `The live system has a fault: ${cause}`, body: body({ cause, told: names, at: now, seen: now }) });
       continue;
     }
     const fresh = names.filter((name) => !issue.state.told.includes(name));
@@ -83,22 +91,31 @@ export function decide({ signals, issues, now, complete, settings, run }) {
 
 export const readIssues = (gh, repository) => gh.get(`repos/${repository}/issues?labels=${LABEL}&state=all&creator=${encodeURIComponent(AUTHOR)}&sort=updated&direction=desc&per_page=100`).filter((issue) => !issue.pull_request);
 
-// Does the writes. Answers the numbers of the issues that it opened.
+// Does the writes. Answers { written, problems }: the bodies of the issues whose fault is on, { <number>: body }, and the writes that
+// GitHub refused. One of them, such as a comment on an issue that somebody locked, does not stop the others.
 export function write(gh, repository, actions) {
-  const opened = [];
+  const written = {};
+  const problems = [];
   const at = (number) => `repos/${repository}/issues/${number}`;
-  for (const action of actions) {
-    const { number, title, body } = action;
-    if (action.do === "open") {
+  const one = ({ do: what, number, title, body }) => {
+    if (what === "open") {
       gh.read(`repos/${repository}/labels/${LABEL}`, [404], null) ?? gh.send("POST", `repos/${repository}/labels`, { name: LABEL, color: "b60205", description: "A fault of the live system" });
       const issue = gh.send("POST", `repos/${repository}/issues`, { title, body, labels: [LABEL] });
-      opened.push(issue.number);
+      written[issue.number] = body;
       console.log(`opened ${issue.html_url}`);
-      continue;
+      return;
     }
-    if (action.do === "comment") gh.send("POST", `${at(number)}/comments`, { body });
-    else gh.send("PATCH", at(number), { body, ...(action.do === "close" && { state: "closed", state_reason: "completed" }), ...(action.do === "again" && { state: "open" }) });
-    console.log(`${action.do}: issue ${number}`);
+    if (what === "comment") gh.send("POST", `${at(number)}/comments`, { body });
+    else gh.send("PATCH", at(number), { body, ...(what === "close" && { state: "closed", state_reason: "completed" }), ...(what === "again" && { state: "open" }) });
+    if (what === "renew" || what === "again") written[number] = body;
+    console.log(`${what}: issue ${number}`);
+  };
+  for (const action of actions) {
+    try {
+      one(action);
+    } catch (error) {
+      problems.push(`${action.do} of ${action.number ? `issue ${action.number}` : action.title}: ${error.message}`);
+    }
   }
-  return opened;
+  return { written, problems };
 }

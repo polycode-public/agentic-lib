@@ -42,7 +42,7 @@ export async function makeWorld(t) {
   set({
     alarms: [alarm("errors", "OK"), alarm("throttles", "OK")],
     stacks: [{ name: CAUSE, region: "eu-west-2", Outputs: [{ OutputKey: "Url", OutputValue: `http://127.0.0.1:${server.address().port}` }] }],
-    issues: [], comments: [], writes: [], watches: [], deploys: [], jobs: {}, compare: {}, pulls: [], costs: [],
+    issues: [], comments: [], writes: [], watches: [{ id: 1, status: "completed", conclusion: "success", updated_at: new Date().toISOString() }], deploys: [], jobs: {}, compare: {}, pulls: [], costs: [],
   });
   t.after(() => {
     server.close();

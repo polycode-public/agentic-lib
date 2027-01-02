@@ -16,16 +16,16 @@ const texts = ["operation-watch.yml", "operation-agent.yml"].map((name) => readF
 const read = ([watch, agent]) => {
   const called = yaml.load(agent);
   const { jobs, ...rest } = yaml.load(watch);
-  return { ...rest, jobs: { ...jobs, ...called.jobs }, called: called.on };
+  return { ...rest, jobs: { ...jobs, ...called.jobs }, called: called.on, queue: called.concurrency.queue };
 };
 const say = (...pairs) => pairs.filter(([right]) => !right).map(([, problem]) => problem);
 const ofJob = ({ jobs }, test) => Object.entries(jobs).filter(([, job]) => test(JSON.stringify(job))).map(([name]) => name);
 
 const RULES = {
   "the schedule and a person start it, and no issue or comment does": ({ on, called }) => say([JSON.stringify(Object.keys(called)) === '["workflow_call"]', "the agent has a trigger of its own"], [JSON.stringify(Object.keys(on).sort()) === '["schedule","workflow_dispatch"]', "another trigger"], [/^\d+-\d+\/5 \* \* \* \*$/.test(on.schedule[0].cron), "the delay is longer"]),
-  "two watches never run at the same time": ({ concurrency }) => say([concurrency.group === "operation-watch" && concurrency["cancel-in-progress"] === false, "they can"]),
+  "two watches never run at the same time, and none waits for the agent": ({ concurrency, jobs, queue }) => say([jobs.watch.concurrency?.group === "operation-watch" && jobs.watch.concurrency["cancel-in-progress"] === false, "they can"], [concurrency === undefined, "the whole run holds the group"], [queue === "max", "a run of the agent that is paid can be dropped"]),
   "the agent is off until the variable says on, in each of its steps": ({ jobs }) =>
-    say(...[jobs.agent, jobs.triage, jobs.propose, jobs.watch.steps.at(-1)].map((one, index) => [one.if?.includes("vars.OPERATION_AGENT == 'on'"), `place ${index} runs by itself`])),
+    say(...[jobs.agent, jobs.triage, jobs.propose, jobs.watch.steps.find(({ id }) => id === "take")].map((one, index) => [one.if?.includes("vars.OPERATION_AGENT == 'on'"), `place ${index} runs by itself`])),
   "the job with the key writes nothing to GitHub and has no AWS": (workflow) => {
     const withKey = ofJob(workflow, (job) => job.includes("secrets.ANTHROPIC_API_KEY"));
     const { permissions, steps } = workflow.jobs.triage;
@@ -33,7 +33,7 @@ const RULES = {
   },
   "the model has file tools alone, a limit in dollars, and a version that is fixed": ({ jobs }) => {
     const all = jobs.triage.steps.map(({ run = "" }) => run).join("\n");
-    return say([all.includes("claude -p --restricted"), "it reaches the machine"], [/--tools "Read,Grep,Glob,Edit,Write"/.test(all), "it has more tools"], [all.includes('--max-budget-usd "$run"') && all.includes('--max-turns "$turns"'), "no limit"], [/claude-code@\d+\.\d+\.\d+$/m.test(all), "any version"]);
+    return say([all.includes("claude -p --restricted"), "it reaches the machine"], [/--tools "Read,Grep,Glob,Edit,Write"/.test(all), "it has more tools"], [all.includes('--strict-mcp-config') && all.includes('--disallowedTools "mcp__*" --'), "it has the tools of a server"], [all.includes('--max-budget-usd "$run"') && all.includes('--max-turns "$turns"'), "no limit"], [/claude-code@\d+\.\d+\.\d+$/m.test(all), "any version"]);
   },
   "no job deploys, and the one that writes code has no model": (workflow) => say([ofJob(workflow, (job) => job.includes('"contents":"write"') && !job.includes('"uses":"./')).join() === "propose", "another job writes code"], [ofJob(workflow, (job) => /bin\/deploy|cdk/.test(job)).length === 0, "a job deploys"]),
   "no value of an issue stands in a script": ({ jobs }) => Object.values(jobs).flatMap(({ steps = [] }) => steps).filter(({ run = "" }) => run.includes("${{")).map(({ name }) => name),
@@ -43,17 +43,20 @@ for (const [name, rule] of Object.entries(RULES)) test(name, () => assert.deepEq
 const FAULTS = [
   [0, "  workflow_dispatch:\n", "  workflow_dispatch:\n  issue_comment:\n"],
   [0, "3-58/5 * * * *", "0 * * * *"],
-  [1, "group: operation-watch\n  cancel-in-progress: false", "group: operation-watch\n  cancel-in-progress: true"],
+  [1, "group: operation-watch\n      cancel-in-progress: false", "group: operation-watch\n      cancel-in-progress: true"],
+  [1, "permissions:\n  contents: read\n\njobs:\n  watch:", "permissions:\n  contents: read\n\nconcurrency: operation-watch\n\njobs:\n  watch:"],
+  [1, "  queue: max\n", ""],
   [0, "  workflow_call:\n", "  issues:\n  workflow_call:\n"],
   [2, "!cancelled() && vars.OPERATION_AGENT == 'on' && needs.watch.outputs.issue", "!cancelled() && needs.watch.outputs.issue"],
   [2, "    if: vars.OPERATION_AGENT == 'on'\n", ""],
   [2, "!cancelled() && vars.OPERATION_AGENT == 'on' }}", "!cancelled() }}"],
-  [3, "      contents: read\n      issues: read\n", "      contents: read\n      issues: write\n"],
+  [3, "    timeout-minutes: 15\n    permissions:\n      contents: read\n", "    timeout-minutes: 15\n    permissions:\n      contents: read\n      issues: write\n"],
   [4, "claude -p --restricted", "claude -p"],
   [4, 'Glob,Edit,Write"', 'Glob,Edit,Write,Bash"'],
+  [4, ' --disallowedTools "mcp__*"', ""],
   [4, ' --max-budget-usd "$run"', ""],
-  [5, "      contents: read\n      issues: read\n", "      contents: write\n      issues: read\n"],
-  [6, 'run: bin/operation prompt "$ISSUE"', "run: bin/operation prompt ${{ inputs.issue }}"],
+  [5, "    timeout-minutes: 15\n    permissions:\n      contents: read\n", "    timeout-minutes: 15\n    permissions:\n      contents: write\n"],
+  [6, 'run: bin/operation propose "$ISSUE"', "run: bin/operation propose ${{ inputs.issue }}"],
 ];
 for (const [index, from, to] of FAULTS) {
   const [name, rule] = Object.entries(RULES)[index];

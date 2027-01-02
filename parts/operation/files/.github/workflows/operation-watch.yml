@@ -18,16 +18,16 @@ on:
 permissions:
   contents: read
 
-# Two watches at the same time would open two issues.
-concurrency:
-  group: operation-watch
-  cancel-in-progress: false
-
 jobs:
   watch:
     if: vars.AWS_OPERATION_ROLE_ARN != '' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # Two watches at the same time would open two issues. The group is of this job and not of the workflow, so that the next watch does
+    # not wait for the agent.
+    concurrency:
+      group: operation-watch
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
@@ -72,6 +72,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bin/operation take
+      # The agent reads what this watch wrote, and not the issue, which other people can change. The name has the attempt, so a job of the
+      # agent that runs again finds nothing: its money was taken one time.
+      - name: Keep the prompt for the agent
+        if: ${{ !cancelled() && steps.take.outputs.issue != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: prompt-${{ github.run_attempt }}
+          path: target/operation/prompt.md
+          retention-days: 1
+          if-no-files-found: error
 
   # The agent is a workflow of its own, because its secret is an option, and only a called workflow can say that.
   agent:

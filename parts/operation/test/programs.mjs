@@ -24,7 +24,12 @@ const answer = (value) => {
 if (program === "aws") {
   const region = option("--region");
   const call = `${words[0]} ${words[1]}`;
-  if (world.awsDown) end("An error occurred (AccessDenied)", 254);
+  if (world.awsDown || world.downRegions?.includes(region)) end(typeof world.awsDown === "string" ? world.awsDown : "An error occurred (AccessDenied)", 254);
+  if (world.refusals > 0) {
+    world.refusals--;
+    writeFileSync(process.env.WORLD, JSON.stringify(world));
+    end("An error occurred (Throttling)", 254);
+  }
   const calls = {
     "cloudwatch describe-alarms": () => ({ MetricAlarms: world.alarms.filter((alarm) => alarm.region === region && alarm.AlarmName.startsWith(option("--alarm-name-prefix"))) }),
     "cloudformation describe-stacks": () => {
@@ -49,6 +54,8 @@ if (program === "aws") {
   const page = (list) => list.slice((Number(query.get("page") ?? 1) - 1) * 100, Number(query.get("page") ?? 1) * 100);
   const [, number] = path.match(/^issues\/(\d+)/) ?? [];
   const issue = world.issues.find((one) => one.number === Number(number));
+  if (method !== "GET" && issue?.locked) end("gh: Unable to create comment because issue is locked. (HTTP 403)");
+  if (body?.body?.length > 65536) end("gh: Validation Failed (HTTP 422)");
   const routes = [
     [/^GET labels\/operation$/, () => (world.label ? {} : missing())],
     [/^POST labels$/, () => ((world.label = true), {})],
@@ -59,6 +66,7 @@ if (program === "aws") {
       return made;
     }],
     [/^GET issues\/comments$/, () => page(world.comments.filter(({ created_at: at }) => at >= new Date(query.get("since")).toISOString()))],
+    [/^GET issues\/\d+\/events$/, () => world.events?.[number] ?? (issue.closed_at ? [{ event: "closed", created_at: issue.closed_at }] : [])],
     [/^GET issues\/\d+$/, () => issue ?? missing()],
     [/^PATCH issues\/\d+$/, () => Object.assign(issue, body, body.state && { closed_at: body.state === "closed" ? now : null })],
     [/^GET issues\/\d+\/comments$/, () => world.comments.filter((one) => one.issue === Number(number))],
@@ -66,11 +74,12 @@ if (program === "aws") {
     [/^GET actions\/secrets\/ANTHROPIC_API_KEY$/, () => (world.secret ? {} : missing())],
     [/^GET actions\/variables\/OPERATION_AGENT$/, () => (world.agent ? { value: world.agent } : missing())],
     [/^(POST|PATCH) actions\/variables(\/OPERATION_AGENT)?$/, () => ((world.agent = body.value), {})],
-    [/^GET actions\/workflows\/operation-watch.yml\/runs$/, () => ({ workflow_runs: world.watches.filter(({ status }) => status === query.get("status")) })],
-    [/^POST actions\/runs\/\d+\/cancel$/, () => ({})],
-    [/^GET actions\/workflows\/deploy.yml\/runs$/, () => ({ workflow_runs: page(world.deploys) })],
-    [/^GET actions\/runs\/\d+\/jobs$/, () => ({ jobs: world.jobs[path.split("/")[2]] })],
-    [/^GET compare\/.+$/, () => ({ commits: world.compare[path.replace("compare/", "")] })],
+    [/^GET actions\/workflows\/operation-watch.yml\/runs$/, () => ({ workflow_runs: world.watches.filter(({ status, conclusion }) => [status, conclusion].includes(query.get("status"))) })],
+    [/^POST actions\/runs\/\d+\/cancel$/, () => (world.ended === Number(path.split("/")[2]) ? end("gh: Cannot cancel a workflow run that is completed. (HTTP 409)") : {})],
+    [/^GET actions\/workflows\/deploy.yml\/runs$/, () => ({ total_count: world.deploysCount ?? world.deploys.length, workflow_runs: page(world.deploys) })],
+    [/^GET actions\/runs\/\d+\/attempts\/\d+$/, () => world.attempts[path.split("/")[2]][path.split("/")[4] - 1]],
+    [/^GET actions\/runs\/\d+\/attempts\/\d+\/jobs$/, () => ({ jobs: world.jobs[path.split("/")[2]] })],
+    [/^GET compare\/.+$/, () => ({ total_commits: world.compare[path.replace("compare/", "")].length, commits: page(world.compare[path.replace("compare/", "")]) })],
     [/^POST pulls$/, () => (world.noPulls ? end("gh: GitHub Actions is not permitted to create or approve pull requests (HTTP 403)") : world.pulls.push(body) && { html_url: "https://github.test/pull/9" })],
   ];
   const route = routes.find(([shape]) => shape.test(`${method} ${path}`));

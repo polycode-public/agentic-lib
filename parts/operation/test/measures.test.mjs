@@ -38,6 +38,31 @@ test("each measure says its figure and what it read", async (t) => {
   assert.match(lines["cost of each delivery"], /^1\.00 USD, the bill of the whole account of 2\.00 for 2 deliveries/);
 });
 
+test("a list that GitHub cuts is read whole, or not at all", async (t) => {
+  const world = await makeWorld(t);
+  const commits = [...Array(100).fill(commit("09:40")), ...Array(110).fill(commit("11:40"))];
+  world.set({ ...month, compare: { "sha1...sha5": commits } });
+  // 150 minutes for 100 commits, and 30 for 110.
+  assert.equal(linesOf((await world.run("measures")).text)["from commit to live"], "30 minutes, the middle one of 211 commits in 2 deploys");
+  world.set({ deploysCount: 1200 });
+  assert.match(linesOf((await world.run("measures")).text)["deploys that failed or went back"], /^not read: GitHub gives 5 of 1200/);
+});
+
+test("a version that the stage ci stopped is no failed deploy", async (t) => {
+  const world = await makeWorld(t);
+  world.set({ ...month, jobs: { ...month.jobs, 4: [{ name: "ci / deploy", conclusion: "failure", completed_at: at("11:10") }, { name: "deploy", conclusion: "skipped", completed_at: at("11:10") }] } });
+  const lines = linesOf((await world.run("measures")).text);
+  assert.equal(lines["deploys that failed or went back"], "33%, 1 of 3 deploys, of which 1 went back by themselves");
+});
+
+test("a deploy that failed counts also when somebody ran it again and it ended well", async (t) => {
+  const world = await makeWorld(t);
+  world.set({ deploys: [{ ...run(7, "success", "10:00", "10:10"), run_attempt: 2 }], attempts: { 7: [{ ...run(7, "failure", "09:00", "09:10"), run_attempt: 1 }] }, jobs: { 7: [{ name: "deploy / deploy", conclusion: "failure", completed_at: at("09:10") }] } });
+  const lines = linesOf((await world.run("measures")).text);
+  assert.equal(lines["deploys that failed or went back"], "50%, 1 of 2 deploys, of which 0 went back by themselves");
+  assert.match(lines["time to restore"], /^60 minutes/);
+});
+
 test("a fault that went on to the next good deploy, and an issue of the watch, count in the time to restore", async (t) => {
   const world = await makeWorld(t);
   world.serve(503);
@@ -46,6 +71,25 @@ test("a fault that went on to the next good deploy, and an issue of the watch, c
   world.set({ ...month, deploys: month.deploys.filter(({ id }) => id !== 2), issues: [{ ...issue, state: "closed", created_at: at("14:00"), closed_at: at("14:10") }, { ...issue, number: 2, created_at: at("15:00") }] });
   // 60 minutes from run 4 to run 5, and 10 of the issue.
   assert.equal(linesOf((await world.run("measures")).text)["time to restore"], "35 minutes, the middle one of 2 faults (red deploys and issues of the watch), and 1 not restored yet");
+});
+
+test("an issue that opened again is two faults, and a watch that could not see is none", async (t) => {
+  const world = await makeWorld(t);
+  world.serve(503);
+  world.set({ downRegions: ["us-east-1"] });
+  await world.run("watch");
+  const event = (name, time) => ({ event: name, created_at: at(time) });
+  const issues = world.read().issues.map((one) => ({ ...one, state: "closed", created_at: at("10:00"), closed_at: at("20:20") }));
+  const fault = issues.findIndex(({ title }) => title.includes("fault")) + 1;
+  world.set({ downRegions: [], issues, events: { [fault]: [event("labeled", "10:00"), event("closed", "10:20"), event("reopened", "20:00"), event("closed", "20:20")] } });
+  assert.match(linesOf((await world.run("measures")).text)["time to restore"], /^20 minutes, the middle one of 2 faults/);
+});
+
+test("the cost is that of the days of the bill, so a delivery of today is not in it", async (t) => {
+  const world = await makeWorld(t);
+  const now = new Date().toISOString();
+  world.set({ ...month, deploys: [...month.deploys, { ...run(8, "success", "12:00", "12:10"), run_started_at: now, updated_at: now }], compare: { ...month.compare, "sha5...sha8": [] } });
+  assert.match(linesOf((await world.run("measures")).text)["cost of each delivery"], /^1\.00 USD, .* of 2\.00 for 2 deliveries/);
 });
 
 test("a thing that was not read has its reason, and never a zero", async (t) => {

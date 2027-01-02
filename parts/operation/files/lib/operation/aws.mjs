@@ -22,17 +22,23 @@ export function makeAws({ region, profile }) {
 export const regionsOf = ({ region }) => [...new Set([region, "us-east-1"])];
 
 // The alarms of this repository, each as a signal: { cause, name, state, since, text }. Another project can have a name that starts
-// in the same way, so the end of the description decides.
-export function readAlarms(aws, names) {
+// in the same way, so the end of the description decides. A region that was not read is a problem, and the others still count.
+export async function readAlarms(aws, names, again = (read) => read()) {
   const end = new RegExp(`\\[cause ([\\w-]+) of ${names.repository.replace(/[.]/g, "\\.")}\\]$`);
-  return regionsOf(names).flatMap((region) => {
-    const { MetricAlarms = [], CompositeAlarms = [] } = aws(["cloudwatch", "describe-alarms", "--alarm-types", "MetricAlarm", "CompositeAlarm", "--alarm-name-prefix", `${names.prefix}-`], region);
-    return [...MetricAlarms, ...CompositeAlarms].flatMap(({ AlarmName, AlarmDescription = "", StateValue, StateUpdatedTimestamp, StateReason = "" }) => {
-      const cause = AlarmDescription.match(end)?.[1];
-      if (!cause) return [];
-      return [{ cause, name: AlarmName, state: { ALARM: "on", OK: "off" }[StateValue] ?? "unknown", since: Date.parse(StateUpdatedTimestamp), text: `${AlarmDescription.replace(end, "").trim()} ${StateReason}` }];
-    });
-  });
+  const problems = [];
+  const signals = [];
+  for (const region of regionsOf(names)) {
+    try {
+      const { MetricAlarms = [], CompositeAlarms = [] } = await again(() => aws(["cloudwatch", "describe-alarms", "--alarm-types", "MetricAlarm", "CompositeAlarm", "--alarm-name-prefix", `${names.prefix}-`], region));
+      for (const { AlarmName, AlarmDescription = "", StateValue, StateUpdatedTimestamp, StateReason = "" } of [...MetricAlarms, ...CompositeAlarms]) {
+        const cause = AlarmDescription.match(end)?.[1];
+        if (cause) signals.push({ cause, name: AlarmName, state: { ALARM: "on", OK: "off" }[StateValue] ?? "unknown", since: Date.parse(StateUpdatedTimestamp), text: `${AlarmDescription.replace(end, "").trim()} ${StateReason}` });
+      }
+    } catch (error) {
+      problems.push(error.message);
+    }
+  }
+  return { signals, problems };
 }
 
 // The address of the live system, from the output that deploy/settings.mjs names.

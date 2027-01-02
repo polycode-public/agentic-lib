@@ -23,6 +23,8 @@ permissions:
 concurrency:
   group: operation-agent
   cancel-in-progress: false
+  # The money of each waiting run is taken, so none is dropped for a later one.
+  queue: max
 
 jobs:
   # The model works here. This job can write nothing to GitHub and has no sign-in to AWS.
@@ -32,7 +34,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      issues: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -42,11 +43,15 @@ jobs:
           node-version-file: .nvmrc
       - name: Install Claude Code
         run: npm install --global @anthropic-ai/claude-code@2.1.358
-      - name: Write the prompt
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ISSUE: ${{ inputs.issue }}
-        run: bin/operation prompt "$ISSUE"
+      - name: Get the prompt that the watch of this attempt wrote
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: prompt-${{ github.run_attempt }}
+          path: target/operation
+      # The model can change each file of its folder, and so the programs and the git configuration there. What runs after it, beside
+      # the key, runs from this copy, which its tools cannot reach.
+      - name: Keep a copy of the repository for the steps after the model
+        run: cp -a . "$RUNNER_TEMP/clean"
       - name: Read the issue and the code
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -56,20 +61,21 @@ jobs:
           setting() { node --input-type=module -e 'import settings from "./operation/settings.mjs"; console.log(settings.agent[process.argv[1]])' "$1"; }
           model=$(setting model) run=$(setting run) turns=$(setting turns)
           # --restricted takes away each tool that runs a command or asks the network, and keeps the file tools in this folder.
-          claude -p --restricted --strict-mcp-config --tools "Read,Grep,Glob,Edit,Write" --permission-mode acceptEdits \
+          # A server of MCP that comes with Claude Code can load all the same, and --tools says nothing of its tools, so they are denied.
+          claude -p --restricted --strict-mcp-config --tools "Read,Grep,Glob,Edit,Write" --disallowedTools "mcp__*" --permission-mode acceptEdits \
             --model "$model" --max-budget-usd "$run" --max-turns "$turns" --no-session-persistence --output-format json \
-            <target/operation/prompt.md >target/operation/result.json || echo "the agent ended early"
+            <target/operation/prompt.md >"$RUNNER_TEMP/clean/target/operation/result.json" || echo "the agent ended early"
       - name: Collect the answer
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ISSUE: ${{ inputs.issue }}
-        run: bin/operation collect "$ISSUE"
+        run: '"$RUNNER_TEMP/clean/bin/operation" collect "$ISSUE" --tree "$GITHUB_WORKSPACE"'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: triage
           path: |
-            target/operation/answer.md
-            target/operation/change.patch
+            ${{ runner.temp }}/clean/target/operation/answer.md
+            ${{ runner.temp }}/clean/target/operation/change.patch
           retention-days: 7
           if-no-files-found: error
 
