@@ -173,7 +173,7 @@ test("each run gives the one step that comes next, until nothing is open", () =>
   const step = (answers, more) => onboard(answers, more).step;
   assert.match(step({}), /^Put the repository on GitHub/);
   assert.match(step(there, { facts: { github: "owner/app", folder: "app" } }), /^Ask the person for two facts/);
-  assert.match(step(there, { packages: {} }), /npm install --save-dev aws-cdk@2/);
+  assert.match(step(there, { packages: {} }), /`npm install`, then bring package\.json and package-lock\.json to main/);
   const access = step(there);
   assert.match(access, /its \*\*Audiences\*\* must have sts\.amazonaws\.com/);
   assert.match(access, /review\?templateURL=https%3A%2F%2Fbucket\.s3/);

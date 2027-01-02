@@ -105,7 +105,7 @@ export function readAccess({ gh, get, own: fileHere, facts, project, catalogue, 
     const which = parts.has("site") ? `\`${SITE_REGION}\`. The site's stack is there in each case, and its files are served from each place of CloudFront, so one region needs one stack. Take another region only when data must stay there: that takes a second stack` : "the region nearest to the people who use the system, such as eu-west-2";
     add(isReady ? MET : OPEN, "aws", "aws_account and aws_region in repositories.toml", `Ask the person for two facts, and write them in the table [supervisor] of repositories.toml: \`aws_account\`, the 12 digits at the top right of https://console.aws.amazon.com/, and \`aws_region\`: ${which}. With no account, the skill aws-account says how to get one.`);
     const missing = CDK.filter((name) => !packages[`node_modules/${name}`]);
-    add(missing.length ? OPEN : MET, "aws", "the packages of the CDK in package-lock.json", "This step is the session's own: `npm install --save-dev aws-cdk@2 aws-cdk-lib@2 constructs@10`, then bring package.json and package-lock.json to main.");
+    add(missing.length ? OPEN : MET, "aws", "the packages of the CDK in package-lock.json", "This step is the session's own: `npm install`, then bring package.json and package-lock.json to main.");
     readMain();
 
     const runs = gh(`repos/${github}/actions/workflows/deploy.yml/runs?branch=main&per_page=1`);

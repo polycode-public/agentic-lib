@@ -61,10 +61,10 @@ aws_region = "<such as eu-west-2>"
 aws_sso_session = "<the session name>"
 ```
 
-Then install the CDK, and commit `package.json` and `package-lock.json`. The deploy installs what the lock file has.
+Then install the packages that `package.json` names, which are those of the CDK too, and commit `package.json` and `package-lock.json`. The deploy installs what the lock file has.
 
 ```bash
-bin/in supervisor npm install --save-dev aws-cdk@2 aws-cdk-lib@2 constructs@10
+bin/in supervisor npm install
 bin/cdk synth --quiet
 ```
 

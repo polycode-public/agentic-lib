@@ -45,7 +45,7 @@ aws_ready() {
   [ "$caller" = "$ACCOUNT" ] || die "the profile $AWS_PROFILE is account $caller, and repositories.toml names $ACCOUNT"
 }
 
-need_cdk() { [ -x "$CDK_CLI" ] || die "the CDK is not installed here. Run: npm install --save-dev aws-cdk@2 aws-cdk-lib@2 constructs@10"; }
+need_cdk() { [ -x "$CDK_CLI" ] || die "the CDK is not installed here. Run: npm install"; }
 
 # One write. It is always printed first, in a form that a shell reads: a dry run prints "dry-run:" and runs nothing. The
 # text of a policy file is printed with it.
