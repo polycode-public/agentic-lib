@@ -41,7 +41,8 @@ const asked = new URLSearchParams([query, ...fields].filter(Boolean).join("&"));
 if (method !== "GET") appendFileSync(file + ".log", JSON.stringify({ method, path, input }) + "\\n");
 const branch = asked.get("branch");
 const key = [method === "GET" ? "" : method + " ", path, branch ? "?branch=" + branch : ""].join("");
-const answer = table.rest[key];
+// An answer for one query alone comes before that of its path.
+const answer = table.rest[path + "?" + asked] ?? table.rest[key];
 if (answer === undefined) fail(404, "Not Found");
 if (answer.http) fail(answer.http, answer.text ?? "no");
 if (method !== "GET" && table.after) writeFileSync(file, JSON.stringify({ ...table, rest: { ...table.rest, ...table.after } }));
@@ -51,13 +52,14 @@ else { const { status, stdout, stderr } = spawnSync("jq", ["-rc", jq], { input: 
 `;
 
 export const HEAD = "a".repeat(40);
-export const RUN = { id: 1, workflow_id: 11, name: "the run of one change", event: "pull_request", status: "completed", conclusion: "success", head_sha: HEAD };
+export const RUN = { id: 1, workflow_id: 11, name: "the run of one change", event: "pull_request", status: "completed", conclusion: "success", head_sha: HEAD, head_branch: "claude/a" };
 
 // A pull request with every gate at pass.
 export const ready = () => ({
   "pulls?state=open": [],
   "pulls": [{ number: 7, draft: false, head: { ref: "claude/a", sha: HEAD } }],
   "pulls/7": { number: 7, state: "open", merged: false, draft: false, mergeable: true, mergeable_state: "clean", html_url: "https://example.com/7", base: { ref: "main" }, head: { ref: "claude/a", sha: HEAD, repo: { full_name: "org/app" } } },
+  "pulls/7/commits": [{ sha: HEAD }],
   "pulls/7/reviews": [],
   "pulls/7/comments": [],
   "git/ref/heads/claude/a": { object: { sha: HEAD } },
@@ -65,8 +67,11 @@ export const ready = () => ({
   "actions/runs?branch=main": { workflow_runs: [] },
   "actions/runs?branch=claude/a": { workflow_runs: [RUN] },
   "actions/workflows": { workflows: [{ id: 11, name: "test" }] },
+  "commits/main": { sha: "c".repeat(40), commit: { committer: { date: "2027-01-01T00:00:00Z" } } },
+  "branches/main": { protection: { enabled: false, required_status_checks: { enforcement_level: "off", contexts: [], checks: [] } } },
   "rules/branches/main": [],
   [`commits/${HEAD}/check-runs`]: { check_runs: [] },
+  [`commits/${HEAD}/status`]: { statuses: [] },
 });
 
 export function makeGhWorld({ own = "" } = {}) {

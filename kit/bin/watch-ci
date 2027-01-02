@@ -8,18 +8,26 @@
 set -uo pipefail
 STATE_DIR="${1:-target/watch-ci}"
 mkdir -p "$STATE_DIR"
-SEEN="$STATE_DIR/seen"          # one "<runid> <conclusion>" per line already reported
+SEEN="$STATE_DIR/seen"          # one "<runid>.<attempt> <conclusion>" per line already reported. A run that is started again keeps its id
 READY="$STATE_DIR/ready"        # one "<pr> <headsha>" per line already reported
 NOTGATING="$STATE_DIR/notgating"  # one "<branch>:<databaseIds>" per line already reported
-touch "$SEEN" "$READY" "$NOTGATING"
+WAITING="$STATE_DIR/waiting"    # one "<runid>.<attempt> waiting" per line already reported
+NORUN="$STATE_DIR/norun"        # the branches of this cycle whose head has no run
+touch "$SEEN" "$READY" "$NOTGATING" "$WAITING"
 
 SLEEP_SECONDS="${WATCH_CI_SLEEP:-75}"
-RED_CONCLUSIONS='.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "action_required" or .conclusion == "startup_failure"'
+RED_CONCLUSIONS='.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "action_required" or .conclusion == "startup_failure" or .conclusion == "stale"'
 
 # Open pull requests as "<number> <headRef> <headSha> <isDraft>" lines, read over REST. Exits
 # non-zero when the read fails, so a failed listing is never taken for "no open pull requests".
 list_prs() {
-  gh api "repos/{owner}/{repo}/pulls?state=open&per_page=50" --jq '.[] | "\(.number) \(.head.ref) \(.head.sha) \(.draft)"' 2>/dev/null
+  page=1
+  while true; do
+    list=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100&page=$page" --jq '.[] | "\(.number) \(.head.ref) \(.head.sha) \(.draft)"' 2>/dev/null) || return 1
+    [ -n "$list" ] && echo "$list"
+    [ "$(echo "$list" | wc -l)" -lt 100 ] && return 0
+    page=$((page + 1))
+  done
 }
 
 scope() { # stdin: pull request lines -> branches in scope
@@ -30,19 +38,21 @@ workflow_names() { # -> json object of workflow id to its name. A run carries th
   gh api "repos/{owner}/{repo}/actions/workflows?per_page=100" --jq '[.workflows[] | {key: (.id | tostring), value: .name}] | from_entries' 2>/dev/null
 }
 
-raw_runs() { # branch -> json array of all runs, read over REST, which a cloud session has too
-  gh api -X GET "repos/{owner}/{repo}/actions/runs" -f branch="$1" -F per_page=60 2>/dev/null \
-    | jq -c --argjson names "$names" '[.workflow_runs[] | {workflowName: ($names[.workflow_id | tostring] // .name), status, conclusion, databaseId: .id, headSha: .head_sha, event}]' 2>/dev/null
+raw_runs() { # branch, event or none -> json array of the newest runs, read over REST, which a cloud session has too
+  gh api -X GET "repos/{owner}/{repo}/actions/runs" -f branch="$1" ${2:+-f event="$2"} -F per_page=100 2>/dev/null \
+    | jq -c --argjson names "$names" '[.workflow_runs[] | {workflowName: ($names[.workflow_id | tostring] // .name), workflowId: .workflow_id, status, conclusion, databaseId: .id, attempt: "\(.id).\(.run_attempt // 1)", headSha: .head_sha, event}]' 2>/dev/null
 }
 
 latest_runs() { # branch -> json array of latest run per workflow and event (push or pull_request only)
   # Grouped by event too: a skipped pull_request run must not hide a failed push run of the
-  # same workflow. Exits non-zero when gh fails, so a failed read is never taken for "no runs".
-  raw_runs "$1" | jq -ec '[.[] | select(.event == "push" or .event == "pull_request")] | group_by([.workflowName, .event]) | map(max_by(.databaseId))' 2>/dev/null
+  # same workflow. Each event has a read of its own, because schedules and dispatches on main can fill a page.
+  # Exits non-zero when gh fails, so a failed read is never taken for "no runs".
+  pushes=$(raw_runs "$1" push) && pulls=$(raw_runs "$1" pull_request) && [ -n "$pushes" ] && [ -n "$pulls" ] || return 1
+  echo "$pushes$pulls" | jq -sec 'add | map(select(.event == "push" or .event == "pull_request")) | unique_by(.databaseId) | group_by([.workflowId, .event]) | map(max_by(.databaseId))' 2>/dev/null
 }
 
 non_gating_runs() { # branch -> json array of latest runs that are not push or pull_request
-  raw_runs "$1" | jq -c '[.[] | select(.event != "push" and .event != "pull_request")] | group_by(.workflowName) | map(max_by(.databaseId))' 2>/dev/null
+  raw_runs "$1" | jq -c '[.[] | select(.event != "push" and .event != "pull_request")] | group_by(.workflowId) | map(max_by(.databaseId))' 2>/dev/null
 }
 
 cycle=0
@@ -61,28 +71,38 @@ while true; do
   # With no names, a line has the name of the run.
   names=$(workflow_names) && [ -n "$names" ] || names='{}'
   for branch in $(echo "$prs" | scope); do
-    runs=$(latest_runs "$branch") || { failed=1; continue; }
+    runs=$(latest_runs "$branch") || { failed=1; echo "RUNS FAILED $branch: its runs were not read this cycle"; continue; }
     n=$(echo "$runs" | jq 'length')
     total=$((total + n))
     running=$((running + $(echo "$runs" | jq '[.[] | select(.status != "completed")] | length')))
-    echo "$runs" | jq -r '.[] | select(.status == "completed" and ('"$RED_CONCLUSIONS"')) | "\(.databaseId) \(.conclusion) \(.workflowName)"' \
-    | while read -r id concl wf; do
+    echo "$runs" | jq -r '.[] | select(.status == "completed" and ('"$RED_CONCLUSIONS"')) | "\(.attempt) \(.databaseId) \(.conclusion) \(.workflowName)"' \
+    | while read -r attempt id concl wf; do
         [ -z "$id" ] && continue
 
-        if ! grep -q "^$id " "$SEEN"; then
-          echo "$id $concl" >> "$SEEN"
+        if ! grep -q "^$attempt " "$SEEN"; then
+          echo "$attempt $concl" >> "$SEEN"
           [ "$cycle" -gt 1 ] && echo "RED $branch $wf run $id ($concl)"
         fi
       done
     red=$((red + $(echo "$runs" | jq '[.[] | select(.status == "completed" and ('"$RED_CONCLUSIONS"'))] | length')))
 
+    # A run that waits for the approval of a person goes on for up to 30 days, and the watch with it.
+    echo "$runs" | jq -r '.[] | select(.status == "waiting") | "\(.attempt) \(.databaseId) \(.workflowName)"' \
+    | while read -r attempt id wf; do
+        [ -z "$id" ] && continue
+        if ! grep -q "^$attempt waiting" "$WAITING"; then
+          echo "$attempt waiting" >> "$WAITING"
+          echo "WAITING $branch $wf run $id: a person must approve it"
+        fi
+      done
+
     # A latest run that was cancelled has no later run of its workflow and event, so nothing
     # superseded it: the workflow did not run.
-    echo "$runs" | jq -r '.[] | select(.status == "completed" and .conclusion == "cancelled") | "\(.databaseId) \(.workflowName)"' \
-    | while read -r id wf; do
+    echo "$runs" | jq -r '.[] | select(.status == "completed" and .conclusion == "cancelled") | "\(.attempt) \(.databaseId) \(.workflowName)"' \
+    | while read -r attempt id wf; do
         [ -z "$id" ] && continue
-        if ! grep -q "^$id cancelled" "$SEEN"; then
-          echo "$id cancelled" >> "$SEEN"
+        if ! grep -q "^$attempt cancelled" "$SEEN"; then
+          echo "$attempt cancelled" >> "$SEEN"
           [ "$cycle" -gt 1 ] && echo "CANCELLED $branch $wf run $id"
         fi
       done
@@ -108,11 +128,14 @@ while true; do
     empty=0
   fi
   # merge-readiness, once per PR per head sha
+  : > "$NORUN"
   echo "$prs" | while read -r num br sha draft; do
-      [ "$draft" = "true" ] && continue
       [ -z "$num" ] && continue
       runs=$(latest_runs "$br")
       [ -z "$runs" ] && continue
+      # The runs of an earlier head say nothing of this one, and the tally names it.
+      [ "$(echo "$runs" | jq '[.[] | select(.headSha == "'"$sha"'")] | length')" -eq 0 ] && echo "$br" >> "$NORUN"
+      [ "$draft" = "true" ] && continue
       # All latest runs must be on the PR's current head commit
       total=$(echo "$runs" | jq 'length')
       on_head=$(echo "$runs" | jq '[.[] | select(.headSha == "'"$sha"'")] | length')
@@ -132,7 +155,8 @@ while true; do
   elif [ "$running" -eq 0 ]; then
     quiet=$((quiet + 1))
     if [ "$quiet" -ge 2 ]; then
-      echo "TALLY: all terminal, $total latest runs, $red red, $cancelled cancelled"
+      norun=$(sort -u "$NORUN" | paste -sd " " -)
+      echo "TALLY: all terminal, $total latest runs, $red red, $cancelled cancelled${norun:+, no run on the head of: $norun}"
       exit 0
     fi
   else

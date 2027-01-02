@@ -44,7 +44,7 @@ async function readPull() {
     "repository": () => (archived === "yes" ? stop(`${name} is archived, and GitHub holds it read-only`) : pass(github)),
     "own merge gate": () => ownGate(repository),
     "branch tip": () => tipGate(run, github, { branch, from: repo?.full_name, head }),
-    ...pullGates(run, github, { number, head }),
+    ...pullGates(run, github, { number, head, branch }),
   });
   return { head, gates, answer: answerOf(gates) };
 }

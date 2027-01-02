@@ -173,7 +173,11 @@ request that follows a task of another repository waits until that task is live.
 `deploy` workflow, two merges in quick succession start two deploys of the same environment. The
 concurrency group drops one, and the second PR's code reaches nothing.
 
-The gate `main is quiet` waits while anything runs on `main`, so that no deploy is in flight.
+The gate `main is quiet` waits while anything runs on `main`, so that no deploy is in flight. For two minutes after `main` moved it
+also waits for the first run of the new commit.
+
+The gate `other pull requests` stops a pull request that holds commits of another open one, because its merge would bring those to
+`main` with none of their gates read. Merge the one that it names first. When that one was given up, a person closes it.
 
 In a repository with a `deploy` workflow, a merge starts a deploy. A second deploy during a stack change
 leaves infrastructure part-applied. A release or an engine run can also commit to `main`: read `main` again

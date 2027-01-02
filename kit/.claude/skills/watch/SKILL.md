@@ -27,11 +27,11 @@ exits on the condition is lighter: one notification, no filter to get wrong.
 **main, plus the head branch of every open pull request**, re-read each cycle:
 
 ```bash
-{ echo main; gh api "repos/<owner/name>/pulls?state=open&per_page=50" --jq '.[].head.ref'; } | sort -u
+{ echo main; gh api "repos/<owner/name>/pulls?state=open&per_page=100" --jq '.[].head.ref'; } | sort -u
 ```
 
 A PR merging or opening changes the scope, and picking that up is this skill's job. The script
-reads the list over REST. When that read fails it prints `PR LIST FAILED` each cycle, keeps the
+reads each page of the list over REST. When that read fails it prints `PR LIST FAILED` each cycle, keeps the
 watch alive and never prints a tally, so a failed read never looks like a scope of main alone.
 
 ## The monitor's brief
@@ -47,20 +47,25 @@ The script polls
 every 75 seconds, seeds silently on its first pass (one `SEEDED` line with the counts), emits one
 `RED <branch> <workflow> run <id> (<conclusion>)` per newly failed latest run, one
 `MERGEABLE #<n> <branch> (<sha>)` per PR per head once its latest runs are all terminal and none
-failed, one `CANCELLED <branch> <workflow> run <id>` per latest run that ended `cancelled`, and exits 0 with one
-`TALLY: all terminal, <n> latest runs, <r> red, <c> cancelled` line when nothing in scope is still running. It gives up with
+failed, one `CANCELLED <branch> <workflow> run <id>` per latest run that ended `cancelled`, one
+`WAITING <branch> <workflow> run <id>` per run that waits for the approval of a person, and exits 0 with one
+`TALLY: all terminal, <n> latest runs, <r> red, <c> cancelled` line when nothing in scope is still running. When the newest commit of a pull request has no run, the tally ends with
+`, no run on the head of: <branches>`: its counts are then of an earlier commit, and no green. A push can be too new, or a `paths:` filter left
+it out. It gives up with
 `NO DATA` after three empty cycles. Re-arm it after each push, because a new head means new runs.
 
 What it covers, so the brief need not be rewritten per session:
 
-- **Every terminal state**: `failure`, `timed_out`, `action_required` and `startup_failure` are
+- **Every terminal state**: `failure`, `timed_out`, `action_required`, `startup_failure` and `stale` (GitHub gave it up) are
   red; `success`, `skipped` and `neutral` are not. A `cancelled` latest run is its own event and its
   own count, because no later run of that workflow and event replaced it: the workflow did not run.
   A cancelled run that a later run replaced is not a latest run and stays quiet.
 - **Low volume**: reds once each, readiness once per head, one tally.
 - **State from the API**: REST by `gh api` with `jq`, never a log grep. So it works in a cloud session too.
 - **Empty result sets counted**, not read as green.
-- **A failed `gh` call skips the cycle** instead of ending the loop.
+- **A failed `gh` call skips the cycle** instead of ending the loop. Each cycle then has the line `RUNS FAILED <branch>`. When it comes
+  again and again, read the cause with one `gh api` call: a sign-in that ended or the limit of the API does not go away by itself.
+- **A run that waits for a person keeps the watch alive.** Give the operator the address of the run when `WAITING` comes.
 - **Probe merge-readiness every cycle, from push and pull_request events only.** A watch that only reports reds leaves a PR sitting green
   for however long nobody looks. Each poll, for every open PR that is not a draft, take the **latest
   run of each distinct workflow on its branch from push or pull_request events** and call the PR ready when **none of those latest
@@ -74,7 +79,7 @@ What it covers, so the brief need not be rewritten per session:
   Only push and pull_request events gate the merge readiness check. Workflow dispatch runs, scheduled runs, and other non-gating events
   do not affect merge readiness, preventing hand-dispatched workflows from blocking ready PRs.
 
-  Incomplete is `queued` or `in_progress`. Failed is `failure`, `timed_out` or `action_required`.
+  Incomplete is `queued` or `in_progress`. Failed is `failure`, `timed_out`, `action_required`, `startup_failure` or `stale`.
   A latest run that is `cancelled` also holds the PR back: nothing replaced it. Anything else —
   `success`, `skipped` or `neutral` — does not hold the PR back, because a workflow can
   legitimately skip under a `paths:` filter. A cancelled run that a later run replaced is not a

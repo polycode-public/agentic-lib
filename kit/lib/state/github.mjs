@@ -38,7 +38,7 @@ const get = async (run, path) => JSON.parse(await run("gh", ["api", path], { sec
 
 // Each item of a list of GitHub's REST API. It asks for each page by its number, because a proxy can leave out the header
 // that `gh api --paginate` follows, and the list would then end early with no error.
-async function getAll(run, path) {
+export async function getAll(run, path) {
   const items = [];
   for (let page = 1; ; page++) {
     const more = await get(run, `${path}${path.includes("?") ? "&" : "?"}per_page=${PAGE}&page=${page}`);

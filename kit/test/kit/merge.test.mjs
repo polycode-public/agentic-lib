@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { answerOf, mergeableGate, requiredGate, reviewGate, runGate, threadGate } from "../../lib/state/merge.mjs";
+import { answerOf, mergeableGate, neededOf, orderGate, requiredGate, reviewGate, runGate, threadGate } from "../../lib/state/merge.mjs";
 import { HEAD, RUN as PASSED, makeGhWorld, ready } from "./gh-world.mjs";
 
 const world = makeGhWorld();
@@ -20,7 +20,7 @@ test("a pull request with every gate at pass says so, and names each gate", () =
   const { status, stdout } = world.run("merge", "gates", "7");
   assert.equal(status, 0);
   assert.equal(stdout.split("\n")[0], "pass");
-  assert.deepEqual([...stdout.matchAll(/^ {2}pass +([a-z ]+):/gm)].map(([, gate]) => gate), ["repository", "own merge gate", "branch tip", "head and merge", "reviews", "threads", "runs", "required checks", "main is quiet"]);
+  assert.deepEqual([...stdout.matchAll(/^ {2}pass +([a-z ]+):/gm)].map(([, gate]) => gate), ["repository", "own merge gate", "branch tip", "head and merge", "reviews", "threads", "runs", "required checks", "other pull requests", "main is quiet"]);
 });
 
 // One seeded fault for each gate: the answers that differ, and the line that gates prints.
@@ -34,8 +34,12 @@ const FAULTS = {
   "a request for changes": [{ "pulls/7/reviews": [{ state: "CHANGES_REQUESTED", user: { login: "olive" } }] }, /^stop\n[\s\S]*stop +reviews: olive asked for changes/],
   "an open review thread": [{ ...comment, ...thread(false) }, /^stop\n[\s\S]*stop +threads: 1 review threads are not resolved: a\.txt/],
   "a red run": [{ "actions/runs": { workflow_runs: [{ ...PASSED, conclusion: "failure" }] } }, /^stop\n[\s\S]*stop +runs: .* ended with failure/],
+  "a red run, with a green one of another branch at the same commit": [{ "actions/runs": { workflow_runs: [{ ...PASSED, conclusion: "failure" }, { ...PASSED, id: 2, head_branch: "claude/b" }] } }, /^stop\n[\s\S]*stop +runs: .* ended with failure/],
+  "a green run of another branch at the same commit alone": [{ "actions/runs": { workflow_runs: [{ ...PASSED, head_branch: "claude/b" }] } }, /^wait\n[\s\S]*wait +runs: the head has no run yet/],
   "no run": [{ "actions/runs": { workflow_runs: [] } }, /^wait\n[\s\S]*wait +runs: the head has no run yet/],
   "a required check that did not run": [{ "rules/branches/main": [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "test" }] } }] }, /^wait\n[\s\S]*wait +required checks: main needs test/],
+  "a deploy on main that is older than a page of runs": [{ "actions/runs?branch=main": { workflow_runs: Array.from({ length: 30 }, (_, index) => ({ ...PASSED, id: 100 + index })) }, "actions/runs?branch=main&status=in_progress&per_page=30": { workflow_runs: [{ ...PASSED, name: "deploy", status: "in_progress", conclusion: null }] } }, /^wait\n[\s\S]*wait +main is quiet: on main: deploy$/m],
+  "a check that a branch protection needs, and that did not run": [{ "branches/main": { protection: { enabled: true, required_status_checks: { enforcement_level: "non_admins", contexts: ["test"], checks: [{ context: "test", app_id: null }] } } } }, /^wait\n[\s\S]*wait +required checks: main needs test/],
   "a run on main": [{ "actions/runs?branch=main": { workflow_runs: [{ ...PASSED, status: "in_progress", conclusion: null }] } }, /^wait\n[\s\S]*wait +main is quiet: on main/],
 };
 for (const [name, [answers, line]] of Object.entries(FAULTS)) {
@@ -51,8 +55,67 @@ for (const [name, [answers, line]] of Object.entries(FAULTS)) {
   });
 }
 
+test("a required check that a tool reports as a commit status is read, and both must pass when both are there", () => {
+  const rule = { "rules/branches/main": [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "ci/build" }] } }] };
+  const answer = (states, checks = []) => {
+    world.set({ ...rule, [`commits/${HEAD}/status`]: { statuses: states.map((state) => ({ context: "ci/build", state })) }, [`commits/${HEAD}/check-runs`]: { check_runs: checks } });
+    return world.run("merge", "gates", "7").stdout.split("\n")[0];
+  };
+  const check = { id: 1, name: "ci/build", status: "completed", conclusion: "success" };
+  assert.deepEqual([answer(["success"]), answer(["pending"]), answer(["failure"]), answer(["error"]), answer([])], ["pass", "wait", "stop", "stop", "wait"]);
+  assert.deepEqual([answer(["success"], [check]), answer(["failure"], [check]), answer([], [check])], ["pass", "stop", "pass"]);
+});
+
+test("two deleted accounts are two reviewers", () => {
+  // GitHub gives no user for the review of a deleted account.
+  const review = (id, state) => ({ id, state, user: null });
+  assert.equal(reviewGate([review(1, "CHANGES_REQUESTED"), review(2, "APPROVED")]).state, "stop");
+  assert.equal(reviewGate([review(1, "DISMISSED"), review(2, "APPROVED")]).state, "pass");
+});
+
+test("a pull request that holds commits of another open one waits for that one", () => {
+  const LOWER = "d".repeat(40);
+  const open = (number, sha) => ({ number, draft: false, head: { ref: `claude/${number}`, sha } });
+  const commits = (...shas) => shas.map((sha) => ({ sha }));
+  const answer = (rest) => {
+    world.set(rest);
+    return world.run("merge", "gates", "7").stdout;
+  };
+  const upper = { "pulls": [open(7, HEAD), open(5, LOWER)], "pulls/5/commits": commits(LOWER), "pulls/7/commits": commits(LOWER, HEAD) };
+  assert.match(answer(upper), /^stop\n[\s\S]*stop +other pull requests: it holds commits of #5, which is open/);
+  // The lower one of the two passes, and so does one that shares nothing.
+  assert.match(answer({ "pulls": [open(7, HEAD), open(9, LOWER)], "pulls/9/commits": commits(HEAD, LOWER) }), /^pass\n/);
+  assert.match(answer({ "pulls": [open(7, HEAD), open(5, LOWER)], "pulls/5/commits": commits(LOWER) }), /^pass\n/);
+  // Each page counts, and a list that GitHub cuts is not read.
+  const page = (number, count) => Array.from({ length: count }, (_, index) => open(number + index, "e".repeat(40)));
+  const pages = { "pulls?state=open&per_page=100&page=1": page(100, 100), "pulls?state=open&per_page=100&page=2": [open(5, LOWER)], ...Object.fromEntries(page(100, 100).map(({ number }) => [`pulls/${number}/commits`, []])) };
+  assert.match(answer({ ...upper, ...pages }), /stop +other pull requests: it holds commits of #5/);
+  assert.match(answer({ ...upper, "pulls/5/commits": { http: 403 } }), /^question\n[\s\S]*question other pull requests: it was not read/);
+  const long = (from) => Array.from({ length: from === 3 ? 50 : 100 }, (_, index) => ({ sha: `${from}-${index}` }));
+  assert.match(answer({ ...upper, ...Object.fromEntries([1, 2, 3].map((number) => [`pulls/5/commits?per_page=100&page=${number}`, long(number)])) }), /question other pull requests: it was not read: GitHub does not give each commit of #5/);
+});
+
+test("when two pull requests each have more than the other, the older one goes first", () => {
+  const one = { number: 5, head: "b", commits: ["a", "b"] };
+  const two = { number: 7, head: "c", commits: ["a", "c"] };
+  assert.deepEqual([orderGate(one, [two]).state, orderGate(two, [one]).state], ["pass", "stop"]);
+  const same = { ...one, number: 8 };
+  assert.deepEqual([orderGate(one, [same]).state, orderGate(same, [one]).state], ["pass", "stop"]);
+});
+
+test("main is not quiet before the runs of its newest commit are there", () => {
+  const main = (seconds) => ({ "commits/main": { sha: "c".repeat(40), commit: { committer: { date: new Date(Date.now() - seconds * 1000).toISOString() } } } });
+  world.set(main(5));
+  assert.match(world.run("merge", "gates", "7").stdout, /^wait\n[\s\S]*wait +main is quiet: main moved \d+ seconds ago, and its runs are not there yet/);
+  world.set({ ...main(5), "actions/runs?branch=main": { workflow_runs: [{ ...PASSED, event: "push", head_branch: "main" }] } });
+  assert.equal(world.run("merge", "gates", "7").status, 0);
+  // A commit of text alone can start no run.
+  world.set(main(200));
+  assert.equal(world.run("merge", "gates", "7").status, 0);
+});
+
 test("each gate that GitHub did not answer is a question, and merges nothing", () => {
-  for (const [path, gate] of [["pulls/7/reviews", "reviews"], ["pulls/7/comments", "threads"], ["actions/runs", "runs"], ["rules/branches/main", "required checks"], ["actions/runs?branch=main", "main is quiet"], ["git/ref/heads/claude/a", "branch tip"]]) {
+  for (const [path, gate] of [["pulls/7/reviews", "reviews"], ["pulls/7/comments", "threads"], ["actions/runs", "runs"], ["rules/branches/main", "required checks"], ["branches/main", "required checks"], ["actions/runs?branch=main", "main is quiet"], ["git/ref/heads/claude/a", "branch tip"]]) {
     world.set({ [path]: { http: 502 } });
     const { status, text } = world.run("merge", "merge", "7");
     assert.equal(status, 3, path);
@@ -140,10 +203,15 @@ test("each rule says pass for the one state that proves it", () => {
   const pull = { draft: false, mergeable: true, mergeable_state: "clean" };
   states(mergeableGate, [[pull, "pass"], [{ ...pull, draft: true }, "stop"], [{ ...pull, mergeable: false }, "stop"], [{ ...pull, mergeable: null }, "wait"], [{ ...pull, mergeable_state: "behind" }, "stop"], [{ ...pull, mergeable_state: "blocked" }, "wait"], [{ ...pull, mergeable_state: "unstable" }, "wait"]]);
   const again = { ...PASSED, id: 2 };
-  states(runGate, [[[], "wait"], [[PASSED], "pass"], [[{ ...PASSED, event: "workflow_dispatch" }], "wait"], [[PASSED, { ...again, status: "in_progress", conclusion: null }], "wait"], [[{ ...PASSED, conclusion: "cancelled" }, again], "pass"], [[again, { ...PASSED, conclusion: "failure" }], "pass"], [[PASSED, { ...again, conclusion: "cancelled" }], "stop"], [[{ ...PASSED, conclusion: "skipped" }], "stop"]]);
+  states((runs) => runGate(runs, "claude/a"), [[[], "wait"], [[PASSED], "pass"], [[{ ...PASSED, event: "workflow_dispatch" }], "wait"], [[PASSED, { ...again, status: "in_progress", conclusion: null }], "wait"], [[{ ...PASSED, conclusion: "cancelled" }, again], "pass"], [[again, { ...PASSED, conclusion: "failure" }], "pass"], [[PASSED, { ...again, conclusion: "cancelled" }], "stop"], [[{ ...PASSED, conclusion: "skipped" }], "stop"]]);
   const rules = [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "test" }] } }];
   const check = (conclusion, id = 1) => ({ id, name: "test", status: "completed", conclusion });
-  states((checks) => requiredGate(rules, checks), [[[], "wait"], [[check("success")], "pass"], [[check("skipped")], "pass"], [[check("failure")], "stop"], [[check("failure"), check("success", 2)], "pass"], [[check("success"), check("failure", 2)], "stop"]]);
+  states((checks) => requiredGate(neededOf(rules, {}), checks), [[[], "wait"], [[check("success")], "pass"], [[check("skipped")], "pass"], [[check("failure")], "stop"], [[check("failure"), check("success", 2)], "pass"], [[check("success"), check("failure", 2)], "stop"]]);
+  // A check can have the name that main needs, and come from another app than the one that main names.
+  const app = (id) => [{ ...check("success"), app: { id } }];
+  const named = [neededOf([{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "test", integration_id: 15368 }] } }], {}), neededOf([], { protection: { required_status_checks: { contexts: ["test"], checks: [{ context: "test", app_id: 15368 }] } } })];
+  for (const needed of named) states((checks) => requiredGate(needed, checks), [[app(15368), "pass"], [app(9), "wait"]]);
+  states((checks) => requiredGate(neededOf([], { protection: { required_status_checks: { contexts: ["test"], checks: [{ context: "test", app_id: -1 }] } } }), checks), [[app(9), "pass"]]);
   assert.equal(requiredGate([], []).state, "pass");
   assert.deepEqual([["pass", "wait", "question", "stop"], ["pass", "wait", "question"], ["pass", "wait"], ["pass"]].map((list) => answerOf(list.map((state) => ({ state })))), ["stop", "question", "wait", "pass"]);
 });

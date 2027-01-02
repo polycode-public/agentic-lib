@@ -59,5 +59,5 @@ test("a gate that GitHub did not answer is a question, and so are a repository w
   };
   const gates = await readSetGates(down, { ...input, repository: { name: "garden", github: "org/garden", own_merge_gate: "yes" }, cloudSet: { set: "heron", briefs: [{ repository: "garden" }, { repository: "shop" }] } });
   const state = Object.fromEntries(gates.map((gate) => [gate.gate, gate.state]));
-  assert.deepEqual(state, { "approval": "pass", "one product": "question", "own merge gate": "question", "landed": "pass", "head and merge": "question", "reviews": "question", "threads": "question", "runs": "question", "required checks": "question", "main is quiet": "question" });
+  assert.deepEqual(state, { "approval": "pass", "one product": "question", "own merge gate": "question", "landed": "pass", "head and merge": "question", "reviews": "question", "threads": "question", "runs": "question", "required checks": "question", "other pull requests": "question", "main is quiet": "question" });
 });

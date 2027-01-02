@@ -32,6 +32,6 @@ export function readSetGates(run, { cloudSet, repository, number, head, lanes, s
       if (open.length) return stop(open.map(({ task, state }) => `${task} is ${state}`).join(", "));
       return strange ? question(`${strange} commits of the branch are no landing, so somebody else works on it`) : pass("each commit is a landing at the tip of its lane");
     },
-    ...pullGates(run, github, { number, head }),
+    ...pullGates(run, github, { number, head, branch: cloudSet.branch }),
   });
 }
