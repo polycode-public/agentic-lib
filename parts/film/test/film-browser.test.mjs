@@ -66,11 +66,13 @@ test("the commit and the time stand in the picture from the first frame to the l
   for (const { status, output } of made) assert.equal(status, 0, output);
   assert.equal(record(folder, "still", "stamped").servedAt, "2027-01-31T09:15:20.000Z");
   assert.equal(record(folder, "still", "stamped").commit, commit);
-  // The page stands still, so the two films differ by the stamp alone.
+  // The page stands still. At the end the two films differ by the stamp alone. In the first frame the headline still comes up, and two
+  // films can have it at two stages, so there the corner of the stamp counts.
   const grey = (out, at) => spawnSync("ffmpeg", ["-v", "error", ...at, "-i", join(folder, out, "still/still.mp4"), "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "-"]).stdout;
   for (const at of [[], ["-sseof", "-0.2"]]) {
     const [plain, stamped] = [grey("plain", at), grey("stamped", at)];
-    const places = [...plain].flatMap((value, index) => (Math.abs(value - stamped[index]) > 60 ? [index] : []));
+    const isHeadline = (index) => at.length === 0 && index < 70 * 640;
+    const places = [...plain].flatMap((value, index) => (Math.abs(value - stamped[index]) > 60 && !isHeadline(index) ? [index] : []));
     assert.ok(places.length > 1500, `${places.length} points differ`);
     const [left, top] = [Math.min(...places.map((index) => index % 640)), Math.floor(places[0] / 640)];
     assert.ok(left > 300 && top > 420, `they are in one corner, from ${left}, ${top}`);
