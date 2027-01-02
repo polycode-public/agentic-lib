@@ -17,7 +17,7 @@ import { encode } from "./encode.mjs";
 import { Overlay } from "./overlay.mjs";
 import { AFTER_STEP, BEFORE_STEP, END, readingTime, wait } from "./pace.mjs";
 import { stepsOfFilm } from "./script.mjs";
-import { refuseOnPage, Secrets, SecretShown } from "./secrets.mjs";
+import { refuseOnPage, Secrets, SecretShown, watchPage } from "./secrets.mjs";
 import { speak } from "./voice.mjs";
 
 // The clock of the film. It starts when the first page is there, so that no film starts with an empty window.
@@ -80,7 +80,7 @@ export async function record({ name, film: script, settings, address, commit, se
   const steps = stepsOfFilm(script);
   const target = join(out, name);
   clear(target, name);
-  const secrets = new Secrets(settings.secrets, env);
+  const secrets = new Secrets([...(settings.secrets ?? []), ...(env.FILM_SECRETS ?? "").split(" ").filter(Boolean)], env);
   const work = mkdtempSync(join(tmpdir(), "film-"));
   const folder = join(work, "film");
   const pictures = join(work, "pictures");
@@ -88,6 +88,7 @@ export async function record({ name, film: script, settings, address, commit, se
   let browser;
   let page;
   let restore = () => {};
+  let watch;
   try {
     const sounds = voice ? speak(steps.map(({ caption }) => caption), settings.voice, work) : [];
     const { viewport, scale, fps } = settings;
@@ -114,10 +115,12 @@ export async function record({ name, film: script, settings, address, commit, se
         await wait(BEFORE_STEP);
       },
     });
+    watch = watchPage(page, secrets);
     await capture.start(size);
     const done = await film({ page, steps, sounds, capture, overlay, secrets, clock, folder });
     const durationMs = (Math.ceil((clock.now() * fps) / 1000) * 1000) / fps;
     const taken = await capture.stop();
+    await watch.end();
 
     const video = `${name}.mp4`;
     const clips = sounds.map(({ file }, index) => ({ file, start: done[index].start }));
@@ -157,6 +160,7 @@ export async function record({ name, film: script, settings, address, commit, se
     if (!(error instanceof SecretShown) && page) await pictureOfFailure(page, secrets, join(out, `${name}-failed.png`));
     throw new Error(secrets.hide(error.message));
   } finally {
+    watch?.stop();
     restore();
     await browser?.close();
     rmSync(work, { recursive: true, force: true });

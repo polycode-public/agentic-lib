@@ -75,6 +75,7 @@ const RULES = {
     if (!steps[keep].if.includes("vars.DEPLOY_FILM == 'on'")) problems.push("the record is on by itself");
     const { on, jobs } = read("deploy-film.yml", all);
     if (JSON.stringify(on.workflow_run) !== '{"workflows":["deploy"],"types":["completed"]}') problems.push("the trigger");
+    if (!jobs.film.if.includes("startsWith(github.event.workflow_run.path, '.github/workflows/deploy.yml')")) problems.push("another workflow with the name deploy starts it");
     for (const needed of ["conclusion == 'success'", "head_repository.full_name == github.repository", "head_branch == 'main'", "event == 'push'"]) if (!jobs.film.if.includes(`github.event.workflow_run.${needed}`)) problems.push(`the film does not ask for ${needed}`);
     if (jobs.publish.if !== "${{ !cancelled() && needs.film.outputs.films != '' }}") problems.push("the comment does not come after a film that failed");
     if (/continue-on-error/.test(JSON.stringify(jobs.film.steps.filter(({ run }) => run)))) problems.push("a film that failed is green");
@@ -149,6 +150,7 @@ const FAULTS = [
   [5, "deploy-stage.yml", "vars.DEPLOY_FILM == 'on' && ", ""],
   [5, "deploy-stage.yml", "        run: bin/deploy good --stage", "        run: bin/film-proof make; bin/deploy good --stage"],
   [5, "deploy-film.yml", "github.event.workflow_run.conclusion == 'success' && ", ""],
+  [5, "deploy-film.yml", "startsWith(github.event.workflow_run.path, '.github/workflows/deploy.yml') &&", ""],
   [5, "deploy-film.yml", "github.event.workflow_run.head_repository.full_name == github.repository &&", ""],
   [5, "deploy-film.yml", "${{ !cancelled() && needs.film.outputs.films != '' }}", "needs.film.outputs.films != ''"],
   [5, "deploy-film.yml", "        run: bin/film-proof make", "        continue-on-error: true\n        run: bin/film-proof make"],

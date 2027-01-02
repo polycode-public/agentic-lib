@@ -105,7 +105,7 @@ Each HTTP API answers 503 with the page until the variable is `off` and the work
    - No page of the film shows a name, an address, a mail, an order or a number of a real person: also in a list, a menu, a count or a message.
    - No page shows what is not public yet, or an address that only the team knows.
    - The data that the journey writes on the live system does no harm, and the next deploy can write it again.
-   - The page shows no key, token or link that opens something. The film hides what a step types in a field for a password, and finds the values of `secrets` in `films/settings.js`. It knows no other secret.
+   - The page shows no key, token or link that opens something. The film hides what a step types in a field for a password, and finds the values of `secrets` in `films/settings.js`. A deploy also makes no film of a page that shows `TEST_USER_NAME` or `TEST_USER_PASSWORD`, so a page that greets the test user by that name cannot be in the film. It knows no other secret.
 3. Say that the page can change later, and that nobody looks then. When that is too much, leave it off, or film a journey that shows no data of people.
 4. After the yes: `gh variable set DEPLOY_FILM -R {{github}} --body on`.
 

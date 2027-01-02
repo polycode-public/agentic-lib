@@ -45,12 +45,14 @@ concurrency:
 
 jobs:
   film:
-    # A workflow of a fork can have the name "deploy" and a branch "main". It is no deploy of this repository.
+    # A workflow of a fork can have the name "deploy" and a branch "main". It is no deploy of this repository. GitHub finds the
+    # workflow by its name, and another file of this repository can have that name too.
     if: >-
       vars.DEPLOY_FILM == 'on' && github.ref == 'refs/heads/main' &&
       (github.event_name != 'workflow_run' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.path, '.github/workflows/deploy.yml') &&
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -88,6 +90,7 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run || github.event.workflow_run.id }}
         run: bin/film-proof plan target/deployed/good.json
       # The steps of a film agree with the pages of the version that serves.
       - name: Take the version that serves

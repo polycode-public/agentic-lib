@@ -6,6 +6,8 @@
 import { execFileSync } from "node:child_process";
 
 const RELEASE = "films";
+/** The name of the workflows on GitHub. */
+export const BOT = "github-actions[bot]";
 
 export function git(root) {
   const run = (...words) => execFileSync("git", ["-C", root, ...words], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 2 ** 26 });
@@ -61,16 +63,28 @@ export class GitHub {
     }
   }
 
-  /** The deploys of main, the last one that started first. A run that a person started again can be an old one. */
-  deploys = () => this.#api("actions/workflows/deploy.yml/runs?branch=main&per_page=50").workflow_runs.sort((one, two) => Date.parse(two.run_started_at) - Date.parse(one.run_started_at));
+  /**
+   * The deploys of main, the last one that started first. A run that a person started again can be an old one. The list of GitHub also
+   * has the runs of a pull request whose branch is the main of a fork.
+   */
+  deploys = () => this.#api("actions/workflows/deploy.yml/runs?branch=main&per_page=50").workflow_runs.filter(({ head_repository: from, event }) => from?.full_name === this.#repository && !event.startsWith("pull_request")).sort((one, two) => Date.parse(two.run_started_at) - Date.parse(one.run_started_at));
+
+  /** Whether a run is one of main of this repository, for this version. A person gives the id of a run by hand, and a pull request of a fork can have an artifact with any name. */
+  isOfMain(run, version) {
+    const { head_repository: from, head_branch: branch, head_sha: commit, event } = this.#api(`actions/runs/${run}`);
+    return from?.full_name === this.#repository && branch === "main" && commit === version && !event.startsWith("pull_request");
+  }
 
   /** The release of the films. It is a pre-release, so the newest version of the repository stays "Latest". */
   release(version) {
+    let found;
     try {
-      return this.#api(`releases/tags/${RELEASE}`);
+      found = this.#api(`releases/tags/${RELEASE}`);
     } catch (error) {
       if (!error.isAbsent) throw error;
     }
+    if (found && found.author?.login !== BOT) throw new Error(`The release "${RELEASE}" is not one of this workflow. Give it another tag, and start deploy-film again.`);
+    if (found) return found;
     const body = "The films that prove the deploys, one for each journey whose pages a deploy changed. The name of a file has the commit that the live address served. This is no version of the software.";
     return this.#api("releases", { method: "POST", body: { tag_name: RELEASE, target_commitish: version, name: "Films of the deploys", body, prerelease: true, make_latest: "false" } });
   }
@@ -78,12 +92,12 @@ export class GitHub {
   remove = (asset) => this.#api(`releases/assets/${asset.id}`, { method: "DELETE" });
   upload = (files) => this.#gh(["release", "upload", RELEASE, ...files, "--clobber", "--repo", this.#repository]);
 
-  /** The merged pull requests of a commit. */
-  pulls = (commit) => this.#all(`commits/${commit}/pulls`).filter(({ merged_at: merged }) => merged).map(({ number }) => number);
+  /** The pull requests that brought a commit to main. */
+  pulls = (commit) => this.#all(`commits/${commit}/pulls`).filter(({ merged_at: merged, base }) => merged && base.ref === "main").map(({ number }) => number);
 
   /** Writes the one comment that starts with the mark. A comment of a person with that mark is not it. */
   comment(pull, mark, text) {
-    const own = this.#all(`issues/${pull}/comments`).find(({ user, body }) => user.login === "github-actions[bot]" && body.startsWith(mark));
+    const own = this.#all(`issues/${pull}/comments`).find(({ user, body }) => user.login === BOT && body.startsWith(mark));
     const body = { body: `${mark}\n${text}` };
     if (own) this.#api(`issues/comments/${own.id}`, { method: "PATCH", body });
     else this.#api(`issues/${pull}/comments`, { method: "POST", body });

@@ -6,6 +6,9 @@
 // The address is asked first: version.txt beside it holds the commit, when the system has that file. Without it, the deploys of
 // GitHub answer, because deploy.yml alone changes what is live: the newest one that succeeded serves, also after a way back.
 // While one runs, nobody knows, so this waits for its end.
+//
+// `after` names the newest deploy that had started. Two answers with one commit and another `after` have a deploy between them, which
+// can have gone live and back.
 
 const PAUSE = Number(process.env.FILM_PAUSE ?? 15000);
 const TRIES = 160;
@@ -30,7 +33,8 @@ export async function servedBy({ address, github }) {
     if (!runs.some(({ status }) => status === "in_progress")) {
       const good = runs.find(({ conclusion }) => conclusion === "success");
       if (!good) throw new Error("No deploy of main succeeded, so nobody knows what the live address serves.");
-      return { commit: good.head_sha, at: (await ask(address)).at };
+      const last = runs.find(({ status }) => status === "completed");
+      return { commit: good.head_sha, at: (await ask(address)).at, after: `${last.id}/${last.run_attempt}` };
     }
     if (tries === TRIES) throw new Error("A deploy is still at work, so nobody knows what the live address serves.");
     await wait(PAUSE);

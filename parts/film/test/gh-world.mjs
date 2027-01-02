@@ -29,7 +29,7 @@ if (words[0] === "release" && words[1] === "upload") {
   for (const path of files) {
     const name = basename(path);
     world.assets = world.assets.filter((asset) => asset.name !== name);
-    world.assets.push({ id: (world.next += 1), name, created_at: new Date().toISOString(), browser_download_url: `https://github.example/${name}`, size: readFileSync(path).length });
+    world.assets.push({ id: (world.next += 1), name, uploader: { login: "github-actions[bot]" }, created_at: new Date().toISOString(), browser_download_url: `https://github.example/${name}`, size: readFileSync(path).length });
   }
   save();
 } else {
@@ -42,16 +42,18 @@ if (words[0] === "release" && words[1] === "upload") {
   const [, comment] = /^issues\/comments\/(\d+)$/.exec(path) ?? [];
   const [, asset] = /^releases\/assets\/(\d+)$/.exec(path) ?? [];
   const [, commit] = /^commits\/(\w+)\/pulls$/.exec(path) ?? [];
-  if (path === "actions/workflows/deploy.yml/runs") {
+  const [, run] = /^actions\/runs\/(\d+)$/.exec(path) ?? [];
+  if (run) world.sources?.[run] ? answer(world.sources[run]) : absent();
+  else if (path === "actions/workflows/deploy.yml/runs") {
     // Each question takes one answer, and the last one stays.
     answer({ workflow_runs: world.runs.length > 1 ? world.runs.shift() : world.runs[0] });
   } else if (path === "releases/tags/films") world.release ? answer(world.release) : absent();
-  else if (path === "releases" && method === "POST") answer((world.release = { id: 1, ...body }));
+  else if (path === "releases" && method === "POST") answer((world.release = { id: 1, author: { login: "github-actions[bot]" }, ...body }));
   else if (path === "releases/1/assets") answer(page(world.assets));
   else if (asset && method === "DELETE") {
     world.assets = world.assets.filter(({ id }) => id !== Number(asset));
     save();
-  } else if (commit) answer(page(world.pulls[commit] ?? []));
+  } else if (commit) answer(page((world.pulls[commit] ?? []).map((pull) => ({ base: { ref: "main" }, ...pull }))));
   else if (number && method === "GET") answer(page(world.comments.filter(({ pull }) => pull === Number(number))));
   else if (number) {
     world.comments.push({ id: (world.next += 1), pull: Number(number), user: { login: "github-actions[bot]" }, ...body });

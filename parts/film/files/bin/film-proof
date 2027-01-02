@@ -5,7 +5,7 @@
 // The film as the proof of a deploy. The workflow deploy-film.yml of the part deploy runs these, one after the other.
 //
 //   bin/film-proof plan <good.json>  which films show a page that the deploy changed, by `shows` of films/settings.js, and which
-//                                    commit the live address serves now
+//                                    commit the live address serves now. RUN is the id of the run that wrote good.json
 //   bin/film-proof make              makes each film of the plan on the live address, in target/film-proof
 //   bin/film-proof publish           puts the films on the GitHub release "films", and one comment with the links on each pull
 //                                    request of the deploy. FILMS, VERSION, BEFORE and RUN_URL are its input

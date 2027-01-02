@@ -43,6 +43,8 @@ const COMMANDS = {
     rmSync(WORK, { recursive: true, force: true });
     if (!existsSync(file)) return say("This deploy left no record, because the holding page serves, or DEPLOY_FILM was not on. There is no film.");
     const { version, before, address } = checked(read(file));
+    const { RUN = "" } = process.env;
+    if (!/^\d+$/.test(RUN) || !github().isOfMain(RUN, version)) throw new Error(`The run ${RUN} is no deploy of main of this repository, or its record names another version. There is no film.`);
     const { default: settings } = await import(pathToFileURL(join(ROOT, "films/settings.js")).href);
     const { films, notes } = planOf({ names: names(), shows: settings.shows, changed: git(ROOT).changed(before, version) });
     for (const note of notes) say(note);
@@ -60,7 +62,10 @@ const COMMANDS = {
   async make() {
     const { films, address, commit } = read(PLAN);
     // The steps are code of this repository, and they need no right on GitHub.
-    const { GH_TOKEN: _token, ...env } = process.env;
+    const { GH_TOKEN: _token, ...given } = process.env;
+    // Nobody looks before the film is public. So each value that the workflow has as a secret of GitHub stays out of it, the name of
+    // the test user too, which can be a mail address. The settings of the repository are for the films that a person looks at.
+    const env = { ...given, FILM_SECRETS: "TEST_USER_NAME TEST_USER_PASSWORD" };
     const results = [];
     for (const name of films) {
       rmSync(join(WORK, name), { recursive: true, force: true });
@@ -68,7 +73,7 @@ const COMMANDS = {
       const made = now.commit === commit && spawnSync(join(ROOT, "bin/film"), ["make", name, "--base-url", address, "--commit", commit, "--served-at", now.at, "--out", WORK], { cwd: ROOT, env, stdio: "inherit" }).status === 0;
       // A film that another version came into says a commit that it does not show.
       const after = await servedBy({ address, github: github() });
-      const isOne = now.commit === commit && after.commit === commit;
+      const isOne = now.commit === commit && after.commit === commit && after.after === now.after;
       if (!isOne) say(`${name}: another version went live while the film was made. Start the workflow deploy-film again.`);
       if (!isOne) rmSync(join(WORK, name), { recursive: true, force: true });
       results.push({ name, isMade: made && isOne });
