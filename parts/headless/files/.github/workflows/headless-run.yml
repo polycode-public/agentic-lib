@@ -1,0 +1,265 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026-2027 Polycode Limited
+
+# One run of a skill, whose money headless.yml took. Nothing else starts it. The model works in a job that can write nothing to GitHub,
+# and two jobs with no model write its cost and its work.
+
+name: headless-run
+
+on:
+  workflow_call:
+    inputs:
+      line:
+        description: "The line of the run in the ledger"
+        type: string
+        required: true
+      lane:
+        description: "key, or bedrock"
+        type: string
+        required: true
+      model:
+        type: string
+        required: true
+      stop:
+        description: "The US dollars at which claude stops"
+        type: string
+        required: true
+      turns:
+        type: string
+        required: true
+      issue:
+        description: "The number of the issue whose label started the run"
+        type: string
+        default: ""
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: headless-run
+  cancel-in-progress: false
+  # The money of each waiting run is taken, so none is dropped for a later one.
+  queue: max
+
+jobs:
+  # The lane of the API key. It cannot ask for a role.
+  key:
+    if: inputs.lane == 'key' && vars.HEADLESS == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code@2.1.358
+      - name: Get the prompt of this attempt
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: prompt-${{ github.run_attempt }}
+          path: target/headless
+      # The model can change each file of its folder, and so the programs there. What runs after it, beside the key, runs from this copy,
+      # which its tools cannot reach.
+      - name: Keep a copy of the repository for the steps after the model
+        run: cp -a . "$RUNNER_TEMP/clean"
+      - name: Read the region
+        if: inputs.lane == 'bedrock'
+        id: facts
+        run: echo "region=$(node infra/bin/names.mjs region)" >>"$GITHUB_OUTPUT"
+      - name: Take the role that calls the model
+        if: inputs.lane == 'bedrock'
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
+        with:
+          role-to-assume: ${{ vars.AWS_HEADLESS_ROLE_ARN }}
+          role-session-name: headless-${{ github.run_id }}
+          aws-region: ${{ steps.facts.outputs.region }}
+      - name: Run the skill
+        env:
+          ANTHROPIC_API_KEY: ${{ inputs.lane == 'key' && secrets.ANTHROPIC_API_KEY || '' }}
+          CLAUDE_CODE_USE_BEDROCK: ${{ inputs.lane == 'bedrock' && '1' || '' }}
+          MODEL: ${{ inputs.model }}
+          STOP: ${{ inputs.stop }}
+          TURNS: ${{ inputs.turns }}
+          # Each sub-agent and each small task has the same model, which is the one that the role can call.
+          CLAUDE_CODE_SUBAGENT_MODEL: ${{ inputs.model }}
+          CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1"
+          ANTHROPIC_DEFAULT_HAIKU_MODEL: ${{ inputs.model }}
+          # A sub-agent in the background is stopped ten minutes after the last turn, and its work is lost. So each one is in the foreground.
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
+          CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1"
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+          CLAUDE_CODE_MAX_OUTPUT_TOKENS: "16000"
+        run: |
+          set -euo pipefail
+          # --restricted would load no skill. So the tools are the files of this folder and the sub-agents, and no hook of the repository runs,
+          # because a hook can load a file that the model changed. Claude Code itself refuses a write to .claude and .git, and a read
+          # outside the folder.
+          env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL \
+            timeout --kill-after=60s 30m \
+            claude -p --settings '{"disableAllHooks":true}' --strict-mcp-config --tools "Read,Grep,Glob,Edit,Write,Skill,Agent" --disallowedTools "mcp__*" \
+            --permission-mode acceptEdits --permission-prompts none --append-system-prompt-file "$RUNNER_TEMP/clean/target/headless/system.md" \
+            --model "$MODEL" --max-budget-usd "$STOP" --max-turns "$TURNS" --no-session-persistence --output-format json \
+            <"$RUNNER_TEMP/clean/target/headless/prompt.md" >"$RUNNER_TEMP/clean/target/headless/result.json" || echo "claude ended early"
+      - name: Collect the cost and the work
+        env:
+          ANTHROPIC_API_KEY: ${{ inputs.lane == 'key' && secrets.ANTHROPIC_API_KEY || '' }}
+        run: '"$RUNNER_TEMP/clean/bin/headless" collect --tree "$GITHUB_WORKSPACE"'
+      # Also after a refusal of the answer, because the cost is there. The name has the run of the ledger, so no run gets the end of another.
+      - name: Keep the cost and the work
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: work-${{ fromJSON(inputs.line).run }}
+          path: |
+            ${{ runner.temp }}/clean/target/headless/end.json
+            ${{ runner.temp }}/clean/target/headless/answer.md
+            ${{ runner.temp }}/clean/target/headless/change.patch
+          retention-days: 7
+          if-no-files-found: error
+
+  # The lane of Amazon Bedrock: the steps of the job `key`, letter for letter, with the right to ask for the role. They stand in full,
+  # because the check of the part security-checks reads no alias.
+  bedrock:
+    if: inputs.lane == 'bedrock' && vars.HEADLESS == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code@2.1.358
+      - name: Get the prompt of this attempt
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: prompt-${{ github.run_attempt }}
+          path: target/headless
+      # The model can change each file of its folder, and so the programs there. What runs after it, beside the key, runs from this copy,
+      # which its tools cannot reach.
+      - name: Keep a copy of the repository for the steps after the model
+        run: cp -a . "$RUNNER_TEMP/clean"
+      - name: Read the region
+        if: inputs.lane == 'bedrock'
+        id: facts
+        run: echo "region=$(node infra/bin/names.mjs region)" >>"$GITHUB_OUTPUT"
+      - name: Take the role that calls the model
+        if: inputs.lane == 'bedrock'
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
+        with:
+          role-to-assume: ${{ vars.AWS_HEADLESS_ROLE_ARN }}
+          role-session-name: headless-${{ github.run_id }}
+          aws-region: ${{ steps.facts.outputs.region }}
+      - name: Run the skill
+        env:
+          ANTHROPIC_API_KEY: ${{ inputs.lane == 'key' && secrets.ANTHROPIC_API_KEY || '' }}
+          CLAUDE_CODE_USE_BEDROCK: ${{ inputs.lane == 'bedrock' && '1' || '' }}
+          MODEL: ${{ inputs.model }}
+          STOP: ${{ inputs.stop }}
+          TURNS: ${{ inputs.turns }}
+          # Each sub-agent and each small task has the same model, which is the one that the role can call.
+          CLAUDE_CODE_SUBAGENT_MODEL: ${{ inputs.model }}
+          CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1"
+          ANTHROPIC_DEFAULT_HAIKU_MODEL: ${{ inputs.model }}
+          # A sub-agent in the background is stopped ten minutes after the last turn, and its work is lost. So each one is in the foreground.
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
+          CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1"
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+          CLAUDE_CODE_MAX_OUTPUT_TOKENS: "16000"
+        run: |
+          set -euo pipefail
+          # --restricted would load no skill. So the tools are the files of this folder and the sub-agents, and no hook of the repository runs,
+          # because a hook can load a file that the model changed. Claude Code itself refuses a write to .claude and .git, and a read
+          # outside the folder.
+          env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL \
+            timeout --kill-after=60s 30m \
+            claude -p --settings '{"disableAllHooks":true}' --strict-mcp-config --tools "Read,Grep,Glob,Edit,Write,Skill,Agent" --disallowedTools "mcp__*" \
+            --permission-mode acceptEdits --permission-prompts none --append-system-prompt-file "$RUNNER_TEMP/clean/target/headless/system.md" \
+            --model "$MODEL" --max-budget-usd "$STOP" --max-turns "$TURNS" --no-session-persistence --output-format json \
+            <"$RUNNER_TEMP/clean/target/headless/prompt.md" >"$RUNNER_TEMP/clean/target/headless/result.json" || echo "claude ended early"
+      - name: Collect the cost and the work
+        env:
+          ANTHROPIC_API_KEY: ${{ inputs.lane == 'key' && secrets.ANTHROPIC_API_KEY || '' }}
+        run: '"$RUNNER_TEMP/clean/bin/headless" collect --tree "$GITHUB_WORKSPACE"'
+      # Also after a refusal of the answer, because the cost is there. The name has the run of the ledger, so no run gets the end of another.
+      - name: Keep the cost and the work
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: work-${{ fromJSON(inputs.line).run }}
+          path: |
+            ${{ runner.temp }}/clean/target/headless/end.json
+            ${{ runner.temp }}/clean/target/headless/answer.md
+            ${{ runner.temp }}/clean/target/headless/change.patch
+          retention-days: 7
+          if-no-files-found: error
+
+  # No model works here. It runs after a cancel too. When it does not run, the line goes on to count as the whole cap.
+  close:
+    needs: [key, bedrock]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Get the cost, when there is one
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: work-${{ fromJSON(inputs.line).run }}
+          path: target/headless
+      - name: Write the cost in the ledger
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINE: ${{ inputs.line }}
+        run: bin/headless close
+
+  # No model works here. It puts the change in a draft pull request.
+  propose:
+    needs: [key, bedrock]
+    if: ${{ !cancelled() && vars.HEADLESS == 'on' && (needs.key.result == 'success' || needs.bedrock.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: work-${{ fromJSON(inputs.line).run }}
+          path: target/headless
+      - name: Propose the change
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINE: ${{ inputs.line }}
+          ISSUE: ${{ inputs.issue }}
+        run: bin/headless propose

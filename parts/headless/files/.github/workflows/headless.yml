@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026-2027 Polycode Limited
+
+# Runs one skill with nobody there, such as /refine, and holds its cost by a cap for a run, a day and a month.
+#
+# Nothing starts until a person has set the three caps and the switch: bin/headless on. Then an admin of the repository starts a run,
+# by hand or by the label `headless:<skill>` on an issue. The schedule starts one a day when the variable HEADLESS_DAILY names a
+# skill. An issue, a comment or a pull request starts nothing, and no text of one comes into the prompt.
+
+name: headless
+
+on:
+  workflow_dispatch:
+    inputs:
+      skill:
+        description: "A skill of headless/settings.mjs, with no slash"
+        type: string
+        required: true
+      words:
+        description: "What comes after the name of the skill. The model reads it"
+        type: string
+        default: ""
+  issues:
+    types: [labeled]
+  schedule:
+    # Away from the full hour, when GitHub has the most work and is late.
+    - cron: "23 4 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  # It asks who started the run and takes its money. No model works here.
+  take:
+    if: >-
+      github.ref == 'refs/heads/main' && (
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'issues' && startsWith(github.event.label.name, 'headless:')) ||
+        (github.event_name == 'schedule' && vars.HEADLESS == 'on' && vars.HEADLESS_DAILY != '' && vars.HEADLESS_DAILY != 'off')
+      )
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      # The ledger is a branch of this repository.
+      contents: write
+      pull-requests: read
+    outputs:
+      line: ${{ steps.take.outputs.line }}
+      lane: ${{ steps.take.outputs.lane }}
+      model: ${{ steps.take.outputs.model }}
+      stop: ${{ steps.take.outputs.stop }}
+      turns: ${{ steps.take.outputs.turns }}
+      issue: ${{ steps.take.outputs.issue }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Take the money of one run
+        id: take
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          # Who started this attempt: a run that somebody runs again is a start of theirs.
+          ACTOR: ${{ github.triggering_actor }}
+          LABEL: ${{ github.event.label.name }}
+          ISSUE: ${{ github.event.issue.number }}
+          SKILL: ${{ inputs.skill }}
+          WORDS: ${{ inputs.words }}
+          HEADLESS: ${{ vars.HEADLESS }}
+          HEADLESS_USD_RUN: ${{ vars.HEADLESS_USD_RUN }}
+          HEADLESS_USD_DAY: ${{ vars.HEADLESS_USD_DAY }}
+          HEADLESS_USD_MONTH: ${{ vars.HEADLESS_USD_MONTH }}
+          HEADLESS_SHARES: ${{ vars.HEADLESS_SHARES }}
+          HEADLESS_DAILY: ${{ vars.HEADLESS_DAILY }}
+          HEADLESS_LEDGER: ${{ vars.HEADLESS_LEDGER }}
+          AWS_HEADLESS_ROLE_ARN: ${{ vars.AWS_HEADLESS_ROLE_ARN }}
+        run: bin/headless take
+      # The name has the attempt, so a job of the model that runs again alone finds nothing: its money was taken one time.
+      - name: Keep the prompt for the run
+        if: steps.take.outputs.line != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: prompt-${{ github.run_attempt }}
+          path: target/headless
+          retention-days: 1
+          if-no-files-found: error
+
+  # A file of its own, because the role of Amazon Bedrock trusts that file at main and no other.
+  run:
+    needs: take
+    if: needs.take.outputs.line != '' && vars.HEADLESS == 'on'
+    permissions:
+      contents: write
+      id-token: write
+      issues: write
+      pull-requests: write
+    uses: ./.github/workflows/headless-run.yml
+    with:
+      line: ${{ needs.take.outputs.line }}
+      lane: ${{ needs.take.outputs.lane }}
+      model: ${{ needs.take.outputs.model }}
+      stop: ${{ needs.take.outputs.stop }}
+      turns: ${{ needs.take.outputs.turns }}
+      issue: ${{ needs.take.outputs.issue }}
+    # The key is an option, and only the called file can say that. It names no other secret.
+    secrets: inherit

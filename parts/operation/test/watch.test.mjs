@@ -13,7 +13,8 @@ import { alarm, CAUSE, layFiles, makeWorld } from "./world.mjs";
 const laid = layFiles();
 after(() => rmSync(laid, { recursive: true, force: true }));
 const load = (path) => import(pathToFileURL(join(laid, path)).href);
-const { asData, decide, stateOf } = await load("lib/operation/issues.mjs");
+const { decide, stateOf } = await load("lib/operation/issues.mjs");
+const { asData } = await load("lib/agent/answer.mjs");
 const { App, Stack } = await load("node_modules/aws-cdk-lib/index.js").then(({ default: cdk, ...named }) => cdk ?? named);
 const { Construct } = await load("node_modules/constructs/lib/index.js").then(({ default: cdk, ...named }) => cdk ?? named);
 

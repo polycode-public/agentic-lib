@@ -14,7 +14,9 @@ import { inOneDay, layFiles, makeWorld } from "./world.mjs";
 
 const laid = layFiles();
 after(() => rmSync(laid, { recursive: true, force: true }));
-const { checkBudget, problemsOf, promptOf, spentOn } = await import(pathToFileURL(join(laid, "lib/operation/agent.mjs")).href);
+const load = (path) => import(pathToFileURL(join(laid, path)).href);
+const { capsOf, promptOf, spentOn } = await load("lib/operation/agent.mjs");
+const { problemsOf } = await load("lib/agent/patch.mjs");
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -33,7 +35,7 @@ test("the agent goes on with a budget and a key alone, and one command stops it 
   assert.equal(world.read().agent, "off");
   assert.deepEqual(off.writes.slice(-2), ["POST actions/runs/5/cancel", "POST actions/runs/6/cancel"]);
 
-  for (const agent of [{}, { day: 6, run: 1, margin: 0 }, { day: 6, run: 0, margin: 1 }, { day: 1, run: 1, margin: 1 }, { day: "6", run: 1, margin: 1 }, { day: Infinity, run: 1, margin: 1 }]) assert.throws(() => checkBudget(agent), /operation\/settings\.mjs/, JSON.stringify(agent));
+  for (const agent of [{}, { day: 6, run: 1, margin: 0 }, { day: 6, run: 0, margin: 1 }, { day: 1, run: 1, margin: 1 }, { day: "6", run: 1, margin: 1 }, { day: Infinity, run: 1, margin: 1 }]) assert.throws(() => capsOf(agent), /operation\/settings\.mjs/, JSON.stringify(agent));
 });
 
 test("the stop reaches each run, also after one that GitHub does not cancel, and the one that waits", async (t) => {

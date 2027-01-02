@@ -69,6 +69,7 @@ The kit is what each repository gets. A part is one capability more. [`parts/REA
 | `estate`          | The checkouts of several repositories stay current                                                                       |
 | `film`            | A film of a journey from its behaviour test, or a film cut from a recording of a screen                                  |
 | `github-settings` | The settings of the GitHub repository in one file, with a plan and an apply                                              |
+| `headless`        | A skill runs with nobody there, and a cap for a run, a day and a month holds its cost                                    |
 | `npm`             | A package on npm from a tag, with provenance and no token, installed and run before and after the publication            |
 | `operation`       | One issue for one cause, which closes when the cause ends, and the measures of delivery                                  |
 | `relay`           | A signed, encrypted channel that wakes the coordinator when a cloud worker reports                                       |

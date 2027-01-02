@@ -23,7 +23,8 @@ export function makeWorld({ facts = "", ...given } = {}) {
   const root = mkdtempSync(join(tmpdir(), "aws-world-"));
   const programs = join(root, "programs");
   const repository = join(root, "app");
-  for (const part of ["bin", "lib", "infra"]) cpSync(join(HERE, part), join(repository, part), { recursive: true });
+  // The part headless has settings that its setup reads.
+  for (const part of ["bin", "lib", "infra", "headless"].filter((name) => existsSync(join(HERE, name)))) cpSync(join(HERE, part), join(repository, part), { recursive: true });
   writeFileSync(join(repository, "repositories.toml"), `[supervisor]\nfolder = "app"\ngithub = "owner/app"\naws_account = "${ACCOUNT}"\naws_profile = "sandbox"\naws_region = "eu-west-2"\n${facts}`);
   mkdirSync(join(repository, "node_modules/.bin"), { recursive: true });
   mkdirSync(programs);
