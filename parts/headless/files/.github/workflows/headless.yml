@@ -77,6 +77,7 @@ jobs:
           HEADLESS_SHARES: ${{ vars.HEADLESS_SHARES }}
           HEADLESS_DAILY: ${{ vars.HEADLESS_DAILY }}
           HEADLESS_LEDGER: ${{ vars.HEADLESS_LEDGER }}
+          HEADLESS_FOR: ${{ vars.HEADLESS_FOR }}
           AWS_HEADLESS_ROLE_ARN: ${{ vars.AWS_HEADLESS_ROLE_ARN }}
         run: bin/headless take
       # The name has the attempt, so a job of the model that runs again alone finds nothing: its money was taken one time.

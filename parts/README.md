@@ -135,6 +135,19 @@ The settings of the GitHub repository in one file, with a plan and an apply, and
 - **Steps of a person:** say yes to the list that `apply` prints; set the value of each secret and variable that the plan reports as absent.
 - **Proof:** `bin/github-settings apply` writes the settings, and a second run of it changes nothing.
 
+## headless
+
+A skill runs in GitHub Actions with nobody there, and a cap for each run, each day and each month holds its cost.
+
+- **Suits an intent with:** a repository whose board must stay ready between the sessions; several repositories that go on by themselves and share one limit of a month.
+- **Adds the parts:** `github-settings`.
+- **Skills:** `/headless`.
+- **Accounts:** an account of the Claude Console, or an AWS account with Amazon Bedrock and the part aws.
+- **Secrets:** `ANTHROPIC_API_KEY`: the model. With the role of Amazon Bedrock there is no secret.
+- **Cost:** What the person sets, in US dollars: no run starts that can pass the cap of the month. The caps on offer are provisional: 1 for a run, 5 for a day, 50 for a month. The cost is the estimate of Claude Code, and the bill can differ.
+- **Steps of a person:** make the key in a workspace of its own with a limit of spend, or run bin/headless-setup for Amazon Bedrock and set a budget in AWS; set can_approve_pull_request_reviews to true in .github/github-settings.jsonc, so that a run can open its draft pull request; choose the three caps and switch it on: bin/headless on; read each draft pull request, and answer its questions.
+- **Proof:** `bin/headless look` shows a line for a run with what it cost, and a run that would pass a cap does not start.
+
 ## npm
 
 A package on npm from a tag, by GitHub OIDC with provenance and no token, proved before and after the publication.

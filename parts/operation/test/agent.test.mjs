@@ -145,6 +145,8 @@ test("an answer with a repair becomes a comment and a draft pull request", async
   assert.equal(status, 0, text);
   const { comments, pulls } = world.read();
   assert.deepEqual([pulls.length, pulls[0].draft, pulls[0].base, pulls[0].head], [1, true, "main", "claude/operation-1"]);
+  // A person reads first what it is for and that nobody has read it, and then the words of the model.
+  assert.match(pulls[0].body, /^For #1\. An agent proposes this change, and nobody has read it yet\. [^`]*to start them\.\n\n```text\n/);
   assert.match(comments[0].body, /The function @\u200bteam throws/);
   assert.match(comments[0].body, /github\.test\/pull\/9/);
   assert.deepEqual(world.git("--git-dir=remote", "diff", "--name-only", "main..claude/operation-1".replace("main", world.git("rev-parse", "main").trim())).trim().split("\n"), [file, "infra/functions/hello/new.mjs"]);

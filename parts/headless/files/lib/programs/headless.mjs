@@ -10,8 +10,8 @@ import settings from "../../headless/settings.mjs";
 import { dollars } from "../agent/budget.mjs";
 import { setVariable, stopRuns } from "../agent/switch.mjs";
 import { makeGh } from "../github-settings/gh.mjs";
-import { ACCEPTED, CAPS, DAILY, ON, readCaps, ROLE, SECRET, SHARES, SWITCH } from "../headless/caps.mjs";
-import { BRANCH, checkHands, lastByHand, makeLedger, readMonth, spentOf } from "../headless/ledger.mjs";
+import { ACCEPTED, CAPS, checkFor, DAILY, FOR, forOf, ON, readCaps, ROLE, SECRET, SHARES, SWITCH } from "../headless/caps.mjs";
+import { BRANCH, checkHands, DELETED, lastByHand, makeLedger, pushOf, readMonth, spentOf } from "../headless/ledger.mjs";
 import { close, collect, propose, take } from "../headless/run.mjs";
 import { HERE, readRepositories } from "../repositories.mjs";
 
@@ -27,11 +27,16 @@ const give = (file, text) => file && appendFileSync(file, text);
 
 // The variables by name. A run has them in its environment. The organisation's come first, because one of the repository replaces it.
 function readVariables() {
-  if (env.GITHUB_ACTIONS === "true") return Object.fromEntries([SWITCH, ...Object.values(CAPS), SHARES, DAILY, ACCEPTED, ROLE].map((name) => [name, env[name] ?? ""]));
-  const lists = ["organization-variables", "variables"].map((kind) => gh.read(`repos/${repository}/actions/${kind}?per_page=30`, [404], { variables: [] }).variables);
-  return Object.fromEntries(lists.flat().map(({ name, value }) => [name, value]));
+  if (env.GITHUB_ACTIONS === "true") return Object.fromEntries([SWITCH, ...Object.values(CAPS), SHARES, DAILY, ACCEPTED, FOR, ROLE].map((name) => [name, env[name] ?? ""]));
+  // GitHub gives 30 at a time and no more.
+  const all = (kind, page = 1) => {
+    const { variables } = gh.read(`repos/${repository}/actions/${kind}?per_page=30&page=${page}`, [404], { variables: [] });
+    return variables.length < 30 ? variables : [...variables, ...all(kind, page + 1)];
+  };
+  return Object.fromEntries(["organization-variables", "variables"].flatMap((kind) => all(kind)).map(({ name, value }) => [name, value]));
 }
 
+const ownerOf = () => gh.get(`repos/${repository}`).owner.id;
 const isMaySkill = (name) => settings.skills.includes(name);
 
 function look() {
@@ -52,10 +57,12 @@ function look() {
   }
   console.log(`caps       ${caps.run} USD a run, ${caps.day} a day, ${caps.month} a month`);
   for (const period of ["day", "month"]) console.log(`${period.padEnd(10)} ${spent[period]} USD taken, ${Math.max(0, dollars(caps[period] - spent[period]))} left`);
-  try {
-    checkHands(gh, repository, variables[ACCEPTED]);
-  } catch (error) {
-    console.log(`ledger     ${error.message}`);
+  for (const [name, check] of [["ledger", () => checkHands(gh, repository, variables[ACCEPTED])], ["owner", () => variables[SWITCH] === "on" && checkFor(ownerOf(), variables)]]) {
+    try {
+      check();
+    } catch (error) {
+      console.log(`${name.padEnd(10)} ${error.message}`);
+    }
   }
 }
 
@@ -70,9 +77,10 @@ function on(given) {
   for (const name of some) set(CAPS[name], given[name]);
   const made = makeLedger(gh, repository);
   if (made) {
-    set(ACCEPTED, made);
+    set(ACCEPTED, pushOf(gh, repository, made));
     console.log(`made the branch ${BRANCH}. This month starts at 0`);
   }
+  set(FOR, forOf(ownerOf(), variables));
   set(SWITCH, "on");
   console.log(`headless runs are on: ${caps.run} USD a run, ${caps.day} a day, ${caps.month} a month. Nothing starts by itself until bin/headless daily <skill>. bin/headless off stops all`);
 }
@@ -93,7 +101,8 @@ function daily(word) {
 function accept() {
   const last = lastByHand(gh, repository);
   if (!last) throw new Error("nobody changed the ledger by hand");
-  set(ACCEPTED, last.after);
+  if (last.type === DELETED) throw new Error(`${last.login} deleted the ledger, so there is nothing to accept. bin/headless on makes a new one`);
+  set(ACCEPTED, last.id);
   console.log(`accepted the ledger as ${last.login} left it, at ${last.after}`);
 }
 
@@ -105,7 +114,7 @@ const commands = {
   accept,
   take() {
     const event = { name: env.EVENT, actor: env.ACTOR, label: env.LABEL, issue: env.ISSUE, skill: env.SKILL, words: env.WORDS, run: env.GITHUB_RUN_ID, attempt: env.GITHUB_RUN_ATTEMPT };
-    const values = take({ gh, repository, root: HERE, settings, variables: readVariables(), event, now });
+    const values = take({ gh, repository, owner: env.GITHUB_REPOSITORY_OWNER_ID, root: HERE, settings, variables: readVariables(), event, now });
     for (const [name, value] of Object.entries(values ?? {})) give(env.GITHUB_OUTPUT, `${name}=${value}\n`);
     if (values) console.log(`the run has ${values.stop} USD`);
   },

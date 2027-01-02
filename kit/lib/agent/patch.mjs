@@ -22,6 +22,8 @@ export function problemsOf(patch, { most = MOST_LINES, closed = CLOSED } = {}) {
     return both.slice(1).some((name) => isClosed(name, closed) || name.split("/").includes("..")) ? [`a change of ${both[2]}`] : [];
   });
   if (/^(?:(?:new file|deleted file|old|new) mode|index [0-9a-f]+\.\.[0-9a-f]+) (120000|160000)$/m.test(patch)) problems.push("a link");
+  // git writes no content of such a file, so the patch cannot be applied.
+  if (/^Binary files .* differ$/m.test(patch)) problems.push("a file that is no text");
   const lines = patch.split("\n").filter((line) => /^[+-](?![+-]{2})/.test(line)).length;
   if (lines > most) problems.push(`${lines} lines, and ${most} is the most`);
   return [...new Set(problems)];
@@ -42,8 +44,8 @@ function stagedProblems(root, closed) {
 const BOT = ["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"];
 
 // Applies the patch, pushes it as `branch` and opens the draft. Gives { notes, url }: what to say of it, with no `url` when there is no
-// pull request. `limits` is what problemsOf() takes, for a part that closes more files.
-export function proposeDraft(gh, { repository, root, file, patch, branch, message, title, body, limits = {} }) {
+// pull request. `about` is the first sentence of its text, and the answer of the model comes after the warning. `limits` is what problemsOf() takes, for a part that closes more files.
+export function proposeDraft(gh, { repository, root, file, patch, branch, message, title, about, answer, limits = {} }) {
   if (!patch) return { notes: [] };
   const problems = problemsOf(patch, limits);
   if (problems.length === 0) {
@@ -55,7 +57,7 @@ export function proposeDraft(gh, { repository, root, file, patch, branch, messag
   git(root, ...BOT, "commit", "--quiet", "--message", message);
   git(root, "push", "origin", branch);
   try {
-    const pull = gh.send("POST", `repos/${repository}/pulls`, { draft: true, title, head: branch, base: "main", body: `${body}. An agent proposes this change, and nobody has read it yet. GitHub starts no check for a pull request of a workflow: close it and open it again to start them.` });
+    const pull = gh.send("POST", `repos/${repository}/pulls`, { draft: true, title, head: branch, base: "main", body: `${about}. An agent proposes this change, and nobody has read it yet. GitHub starts no check for a pull request of a workflow: close it and open it again to start them.\n\n${answer}` });
     return { notes: [`It proposes a change: ${pull.html_url}`], url: pull.html_url };
   } catch (error) {
     return { notes: [`Its change is on the branch \`${branch}\`. GitHub did not open the pull request: ${asData(error.message, 200)}`] };

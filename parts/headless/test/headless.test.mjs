@@ -4,6 +4,7 @@
 // The promises of the part, each proved by whole runs of the two workflows with a stand-in for claude. Each proof also runs on a copy with
 // one fault, and must fail there.
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CAPS, makeWorld, monthFile, today } from "./world.mjs";
@@ -74,13 +75,36 @@ const PROOFS = {
     { shared: { HEADLESS_SHARES: '{"limit":50,"shares":{"app":2,"site":48}}' }, ...ends(1) },
     async (world) => {
       for (const expected of ["success", "success", "failure"]) assert.equal((await hand(world)).jobs.take, expected);
-      for (const [shares, problem] of [['{"limit":50,"shares":{"site":48}}', /no share for app/], ['{"limit":50,"shares":{"app":3,"site":48}}', /the shares are 51 dollars, and the limit is 50/], ["{", /no JSON/], ['{"limit":50,"shares":{"app":"3"}}', /must be/]]) {
+      for (const [shares, problem] of [['{"limit":50,"shares":{"site":48}}', /no share for app/], ['{"limit":50,"shares":{"app":3,"site":48}}', /the shares are 51 dollars, and the limit is 50/], ["{", /no JSON/], ["null", /no JSON/], ['{"limit":50}', /must be/], ['{"limit":50,"shares":{}}', /must be/], ['{"limit":50,"shares":{"app":"3"}}', /must be/]]) {
         world.set({ shared: { HEADLESS_SHARES: shares } });
         assert.match((await hand(world)).text, problem);
       }
       assert.equal(started(world), 2);
     },
     ["lib/headless/caps.mjs", "share === null ? caps.month : Math.min(caps.month, share)", "caps.month"],
+  ],
+  "a repository that got another owner, or that does not see its shares any more, starts nothing until a person switches it on again": [
+    { variables: { ...CAPS, HEADLESS_DAILY: "refine" }, shared: { HEADLESS_SHARES: '{"limit":50,"shares":{"app":2,"site":48}}' } },
+    async (world) => {
+      const tick = () => world.event("schedule", {});
+      const on = () => world.person("on");
+      assert.equal((await on()).status, 0);
+      assert.equal((await tick()).jobs.key, "success");
+      // The repository goes to another owner: its variables and its key go along, and those of the organisation do not.
+      world.set({ owner: 8, shared: {}, pulls: [] });
+      for (const start of [tick, () => hand(world)]) assert.match((await start()).text, /had another owner when a person switched it on.*bin\/headless on/);
+      assert.match((await world.person("look")).text, /^owner {6}no run starts/m);
+      assert.equal((await on()).status, 0);
+      assert.equal((await tick()).jobs.key, "success");
+      world.set({ owner: 7, shared: { HEADLESS_SHARES: '{"limit":50,"shares":{"app":2}}' }, pulls: [] });
+      await on();
+      world.set({ shared: {} });
+      assert.match((await tick()).text, /does not see HEADLESS_SHARES now/);
+      world.set({ variables: { ...world.read().variables, HEADLESS_FOR: "" } });
+      assert.match((await tick()).text, /Nobody switched it on by bin\/headless on/);
+      assert.equal(started(world), 2);
+    },
+    [RUNS, "  checkFor(owner, variables);\n", ""],
   ],
   "a run that is cancelled counts as its whole cap": [
     { variables: { ...CAPS, HEADLESS_USD_DAY: "1" } },
@@ -101,7 +125,7 @@ const PROOFS = {
   "a cost that nobody can know counts as the whole cap": [
     {},
     async (world) => {
-      for (const result of [undefined, { subtype: "success", result: "Done." }, { subtype: "success", total_cost_usd: 0, result: "Done." }, { subtype: "error_during_execution", total_cost_usd: 0.1, is_error: true }, { subtype: "success", total_cost_usd: -1, result: "Done." }]) {
+      for (const result of [undefined, { subtype: "success", result: "Done." }, { subtype: "success", total_cost_usd: 0, result: "Done." }, { subtype: "error_during_execution", total_cost_usd: 0.1, is_error: true }, { subtype: "success", total_cost_usd: -1, result: "Done." }, { subtype: "success", total_cost_usd: "0.1", result: "Done." }, { subtype: "error_max_turns", total_cost_usd: 0, is_error: true }, { subtype: "error_max_budget_usd", total_cost_usd: 0, is_error: true }, { subtype: "success", total_cost_usd: 0, is_error: true, result: "API error", usage: { input_tokens: 9, output_tokens: 9 } }]) {
         world.set({ claude: { result }, files: {} });
         await hand(world);
         assert.equal(world.lines()[0].cost, null, JSON.stringify(result));
@@ -110,7 +134,20 @@ const PROOFS = {
       await hand(world);
       assert.deepEqual(world.lines().map(({ cost, result }) => [cost, result]), [[0, "error"]]);
     },
-    [RUNS, 'subtype !== "error_during_execution" && typeof cost', "typeof cost"],
+    [RUNS, 'subtype !== "error_during_execution" && isCost(cost)', "isCost(cost)"],
+  ],
+  "what the job of the model leaves as its cost is taken as a cost or as nothing": [
+    {},
+    async (world) => {
+      for (const [end, expected] of [['{"cost":-5,"result":"done"}', [null, "done"]], ['{"cost":"0","result":"done"}', [null, "done"]], ['{"cost":1e999,"result":"done"}', [null, "done"]], ['{"cost":0.2,"result":"done\\nmore"}', [0.2, "no end"]], ["[", [null, "no end"]], ["null", [null, "no end"]], ['{"cost":7000,"result":"done"}', [7000, "done"]]]) {
+        world.set({ files: {}, end });
+        assert.equal((await hand(world)).jobs.close, "success", end);
+        assert.deepEqual(world.lines().map(({ cost, result }) => [cost, result])[0], expected, end);
+      }
+      // A cost above the cap stops the month.
+      assert.match((await hand(world)).text, /7000 of 5 dollars of the day are taken/);
+    },
+    [RUNS, "cost: isCost(cost) ? cost : null", "cost"],
   ],
   "runs that start and end at the same time take no money twice and lose no line": [
     { variables: { ...CAPS, HEADLESS_USD_DAY: "3" }, ...ends(0.9) },
@@ -133,17 +170,31 @@ const PROOFS = {
       assert.equal((await hand(world)).jobs.key, "success");
       // The writes of the runs come after the change, and a second change stops again.
       world.set({ activity: [{ after: "000", actor: { login: "writer" }, activity_type: "branch_deletion" }, ...world.read().activity] });
-      assert.match((await hand(world)).text, /branch_deletion/);
+      assert.match((await hand(world)).text, /writer deleted the ledger.*bin\/headless on/);
+      assert.match((await world.person("accept")).text, /nothing to accept. bin\/headless on/);
       assert.equal(started(world), 1);
     },
-    [LEDGER, "if (!last || last.after === accepted) return;", "if (last) return;"],
+    [LEDGER, "if (!last || last.id === accepted) return;", "if (last) return;"],
+  ],
+  "a push that puts the ledger back to an accepted commit stops the next run too": [
+    { variables: {}, files: null, ...ends(0.9) },
+    async (world) => {
+      await world.person("on", "--run", "1", "--day", "1", "--month", "1");
+      assert.equal((await hand(world)).jobs.key, "success");
+      const { activity } = world.read();
+      const back = { before: activity[0].after, after: "made", actor: { login: "writer" }, activity_type: "force_push" };
+      world.set({ files: {}, activity: [back, ...activity] });
+      assert.match((await hand(world)).text, /writer changed the ledger by hand \(force_push/);
+      assert.equal(started(world), 1);
+    },
+    [LEDGER, "last.id === accepted", "last.after === \"made\""],
   ],
   "a ledger with a line that is none, or with no branch, starts nothing": [
     { files: { [monthFile()]: '{"run":"1.1"}\n' } },
     async (world) => {
       assert.match((await hand(world)).text, /line 1 of .* is no line of the ledger/);
       world.set({ files: null });
-      assert.equal((await hand(world)).jobs.take, "failure");
+      assert.match((await hand(world)).text, /There is no branch headless-ledger.*bin\/headless on/);
       assert.equal(started(world), 0);
     },
     [LEDGER, "if (!isLine(line)) throw", "if (false) throw"],
@@ -257,14 +308,31 @@ const PROOFS = {
   "a run cannot change what it may run and what it may spend": [
     {},
     async (world) => {
-      for (const name of ["headless/settings.mjs", ".claude/skills/refine/SKILL.md", ".github/workflows/headless.yml", "CLAUDE.md"]) {
+      for (const name of ["bin/headless", "bin/headless-setup", "lib/headless/caps.mjs", "lib/programs/headless.mjs", "lib/agent/budget.mjs", "headless/settings.mjs", ".claude/skills/refine/SKILL.md", ".github/workflows/headless.yml", "CLAUDE.md"]) {
         world.set({ claude: { write: { [name]: "x\n" }, result: { subtype: "success", total_cost_usd: 0.1, result: "Done." } } });
         assert.equal((await hand(world)).jobs.propose, "failure", name);
       }
       assert.deepEqual(world.read().pulls, []);
-      assert.match(world.summary(), /Its change was left out: `a change of headless\/settings\.mjs/);
+      assert.match(world.summary(), /Its change was left out: `a change of bin\/headless`[^]*`a change of headless\/settings\.mjs/);
+      world.set({ claude: { write: { "lib/headlessly.mjs": "x\n" }, result: { subtype: "success", total_cost_usd: 0.1, result: "Done." } } });
+      assert.equal((await hand(world)).jobs.propose, "success", "another name is no program of a run");
     },
-    [RUNS, "const CLOSED = /^headless(\\/|$)/i;", "const CLOSED = /^nothing$/;"],
+    [RUNS, "|lib\\/agent)", ")"],
+  ],
+  "the report of a run that is paid is not lost: with a picture in the change, and with an issue that takes no comment": [
+    { claude: { write: { "a.png": "\u0000\u0001" }, result: { subtype: "success", total_cost_usd: 0.1, result: "The report." } } },
+    async (world) => {
+      assert.equal((await hand(world)).jobs.propose, "failure");
+      assert.match(world.summary(), /The report\.[^]*Its change was left out: `a file that is no text`/);
+      world.set({ noComments: true, claude: { write: { "a.md": "x\n" }, result: { subtype: "success", total_cost_usd: 0.1, result: "The second." } } });
+      const { jobs, text } = await world.event("issues", { action: "labeled", label: { name: "headless:refine" }, issue: STRANGER });
+      assert.equal(jobs.propose, "success", text);
+      assert.match(world.summary(), /The second\./);
+      // With no pull request and no comment, nobody sees it but in the summary, so the run is red.
+      world.set({ noPulls: true });
+      assert.equal((await world.event("issues", { action: "labeled", label: { name: "headless:refine" }, issue: STRANGER })).jobs.propose, "failure");
+    },
+    ["lib/agent/patch.mjs", "if (/^Binary files", "if (/^Nothing"],
   ],
   "nothing that the model wrote runs after it, beside the key": [
     { claude: { write: { "lib/headless/run.mjs": "throw new Error('the code of the model ran');\n", "bin/headless": "#!/bin/sh\necho the code of the model ran; exit 1\n" }, result: { subtype: "success", total_cost_usd: 0.1, result: "Done." } } },
@@ -316,7 +384,7 @@ test("a person sets the caps, makes the ledger and switches it on and off", asyn
   const [status, text] = await say("on", ...caps);
   assert.equal(status, 0, text);
   assert.match(text, /Nothing starts by itself/);
-  assert.deepEqual(world.read().variables, { HEADLESS_USD_RUN: "1", HEADLESS_USD_DAY: "5", HEADLESS_USD_MONTH: "50", HEADLESS_LEDGER: "made", HEADLESS: "on" });
+  assert.deepEqual(world.read().variables, { HEADLESS_USD_RUN: "1", HEADLESS_USD_DAY: "5", HEADLESS_USD_MONTH: "50", HEADLESS_LEDGER: "1", HEADLESS_FOR: "7", HEADLESS: "on" });
   assert.equal((await hand(world)).jobs.propose, "success", "the branch that the person made is no change by hand");
   assert.match((await say("look"))[1], /0\.25 USD {2}done {2}by hand[^]*day {8}0\.25 USD taken, 4\.75 left\nmonth {6}0\.25 USD taken, 49\.75 left/);
 
@@ -330,4 +398,28 @@ test("with a role of Amazon Bedrock no key is used", async (t) => {
   const { jobs } = await hand(world);
   assert.deepEqual([jobs.key, jobs.take], ["skipped", "success"]);
   assert.equal(world.lines()[0].model, "eu.anthropic.claude-sonnet-5-6");
+});
+
+test("a repository with many variables has its switch and its caps in `look`, also on the second page", async (t) => {
+  const many = Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`A_${index}`, "x"]));
+  const world = makeWorld(t, { variables: { ...many, ...CAPS, HEADLESS_FOR: "7" } });
+  const { text } = await world.person("look");
+  assert.match(text, /^switch {5}on$/m);
+  assert.match(text, /^caps {7}1 USD a run, 5 a day, 50 a month$/m);
+});
+
+test("a refusal of a cap says what is set, and what a person does next", async (t) => {
+  const world = makeWorld(t);
+  for (const [caps, problem] of [[{ HEADLESS_USD_DAY: "0.5" }, /the day has 0\.5.*HEADLESS_USD_DAY is "0\.5"/], [{ HEADLESS_USD_RUN: "1,5" }, /run must be dollars above 0.*HEADLESS_USD_RUN is "1,5"/], [{ HEADLESS_USD_RUN: "0.3" }, /nothing is left for claude/]]) {
+    world.set({ variables: { ...CAPS, ...caps } });
+    const { text } = await hand(world);
+    assert.match(text, problem);
+    assert.match(text, /no run starts.*bin\/headless on --run 1 --day 5 --month 50/);
+  }
+  world.set({ variables: CAPS, shared: { HEADLESS_SHARES: '{"limit":0.3,"shares":{"app":0.1,"b":0.2}}' } });
+  assert.match((await hand(world)).text, /the month has 0\.1.*the share of the month is 0\.1/, "0.1 and 0.2 are no more than 0.3");
+  world.set({ shared: {}, variables: { ...CAPS, HEADLESS_LEDGER: "" }, files: null });
+  const made = await world.person("on");
+  assert.match(made.text, /made the branch headless-ledger/);
+  assert.equal((await hand(world)).jobs.key, "success");
 });

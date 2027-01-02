@@ -3,6 +3,7 @@
 
 // What the two workflows must keep to, each rule with a fault that it finds, and the role of Amazon Bedrock.
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -37,6 +38,11 @@ const RULES = {
   "the two lanes have the same steps": ([, { jobs }]) => say([JSON.stringify(jobs.key.steps) === JSON.stringify(jobs.bedrock.steps), "they differ"]),
   "the switch stops each job with the model": ([outer, { jobs }]) => say(...[outer.jobs.run, jobs.key, jobs.bedrock, jobs.propose].map((job) => [job.if.includes("vars.HEADLESS == 'on'"), "a job runs when it is off"])),
   "no value stands in a script": (files) => files.flatMap(({ jobs }) => Object.values(jobs)).flatMap(({ steps = [] }) => steps).filter(({ run = "" }) => run.includes("${{")).map(({ name }) => name),
+  // Who may write can run the job of the model again, and GitHub does not ask `take` then. Its money was taken one time.
+  "the job of the model finds no prompt when it runs again alone": ([outer, { jobs }]) => {
+    const named = [...outer.jobs.take.steps, ...jobs.key.steps, ...jobs.bedrock.steps].map((step) => step.with?.name).filter((name) => name?.startsWith("prompt"));
+    return named.filter((name) => name !== "prompt-${{ github.run_attempt }}").concat(named.length === 3 ? [] : ["a job has no prompt"]);
+  },
 };
 for (const [name, rule] of Object.entries(RULES)) test(name, () => assert.deepEqual(rule(texts.map((text) => yaml.load(text))), []));
 
@@ -57,6 +63,7 @@ const FAULTS = [
   [7, "TURNS: ${{ inputs.turns }}", "TURNS: 9"],
   [8, "    if: inputs.lane == 'bedrock' && vars.HEADLESS == 'on'\n", "    if: inputs.lane == 'bedrock'\n"],
   [9, "run: bin/headless propose", "run: bin/headless propose ${{ inputs.issue }}"],
+  [10, "name: prompt-${{ github.run_attempt }}", "name: prompt"],
 ];
 for (const [index, from, to] of FAULTS) {
   const [name, rule] = Object.entries(RULES)[index];

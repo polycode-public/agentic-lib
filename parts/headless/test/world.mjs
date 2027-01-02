@@ -100,7 +100,7 @@ export function makeWorld(t, given = {}, faults = []) {
       let text = "";
       const isTrigger = name in outer.on && (!outer.on[name]?.types || outer.on[name].types.includes(event.action));
       if (!isTrigger) return { jobs, text };
-      const base = { github: { event_name: name, ref, event, triggering_actor: actor, run_attempt: attempt, run_id: id, token: "token" }, vars: { ...read().shared, ...read().variables }, secrets: { ANTHROPIC_API_KEY: read().secret ? "the-key" : "" }, cancelled: false };
+      const base = { github: { event_name: name, ref, event, triggering_actor: actor, run_attempt: attempt, run_id: id, token: "token" }, vars: { HEADLESS_FOR: "7", ...read().shared, ...read().variables }, secrets: { ANTHROPIC_API_KEY: read().secret ? "the-key" : "" }, cancelled: false };
 
       async function runJob(job, context, key) {
         const temp = mkdtempSync(join(home, "temp-"));
@@ -122,6 +122,7 @@ export function makeWorld(t, given = {}, faults = []) {
             mkdirSync(to, { recursive: true });
             for (const path of given.path.trim().split("\n")) {
               const from = path.startsWith("/") ? path : join(space, path);
+              if (read().end && from.endsWith("/end.json")) writeFileSync(from, read().end);
               if (existsSync(from)) cpSync(from, path.includes(".") && !path.endsWith("headless") ? join(to, from.split("/").at(-1)) : to, { recursive: true });
             }
             continue;
@@ -140,7 +141,7 @@ export function makeWorld(t, given = {}, faults = []) {
           const output = join(temp, "output");
           writeFileSync(output, "");
           const own = Object.fromEntries(Object.entries({ ...job.env, ...step.env }).map(([one, value]) => [one, fill(value, here)]));
-          const { status, text: said } = await execute("bash", ["-eo", "pipefail", "-c", fill(step.run, here)], space, { ...plain, GITHUB_ACTIONS: "true", GITHUB_REPOSITORY: "owner/app", GITHUB_RUN_ID: id, GITHUB_RUN_ATTEMPT: attempt, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: join(home, "summary.md"), GITHUB_WORKSPACE: space, RUNNER_TEMP: temp, ...own });
+          const { status, text: said } = await execute("bash", ["-eo", "pipefail", "-c", fill(step.run, here)], space, { ...plain, GITHUB_ACTIONS: "true", GITHUB_REPOSITORY: "owner/app", GITHUB_REPOSITORY_OWNER_ID: String(read().owner ?? 7), GITHUB_RUN_ID: id, GITHUB_RUN_ATTEMPT: attempt, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: join(home, "summary.md"), GITHUB_WORKSPACE: space, RUNNER_TEMP: temp, ...own });
           text += said;
           if (step.id) steps[step.id] = { outputs: Object.fromEntries(readFileSync(output, "utf8").split("\n").filter(Boolean).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)])) };
           if (status !== 0) failed = true;
@@ -163,6 +164,6 @@ export function makeWorld(t, given = {}, faults = []) {
       }
       return { jobs, text };
     },
-    summary: () => readFileSync(join(home, "summary.md"), "utf8"),
+    summary: () => (existsSync(join(home, "summary.md")) ? readFileSync(join(home, "summary.md"), "utf8") : ""),
   };
 }

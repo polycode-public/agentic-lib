@@ -18,6 +18,7 @@ import { AUTHOR, BLIND, readIssues, stateOf } from "./issues.mjs";
 export const SWITCH = "OPERATION_AGENT";
 export const SECRET = "ANTHROPIC_API_KEY";
 const TAKEN = /<!-- operation-agent (\{"day":"\d{4}-\d\d-\d\d","dollars":[\d.]+\}) -->/;
+
 // The caps in the words of lib/agent/budget.mjs. The settings name what claude gets (`run`) and the headroom (`margin`) apart.
 export function capsOf({ day, run, margin }) {
   const caps = { run: run + margin, headroom: margin, day };
@@ -86,6 +87,7 @@ End with an answer of 200 words at most, in plain words: the most likely cause w
 `;
 
 const work = (root, name) => join(root, "target/operation", name);
+
 // After the model: its answer and its patch, for the job with no model.
 export function collect(root, tree, secret) {
   const { answer, patch } = readWork({ root, tree, result: readResult(work(root, "result.json")), secrets: [secret] });
@@ -105,7 +107,8 @@ export function propose(gh, repository, root, number) {
     branch: `claude/operation-${number}`,
     message: `Repair of the fault in issue ${number}, proposed by the agent of the watch`,
     title: `Proposed repair of the fault in #${number}`,
-    body: `${answer}\n\nFor #${number}`,
+    about: `For #${number}`,
+    answer,
   });
   const all = ["An agent wrote this from the issue and the code. It has not seen the live system.", ...notes];
   gh.send("POST", `repos/${repository}/issues/${number}/comments`, { body: `${answer}\n\n---\n${all.join("\n\n")}` });

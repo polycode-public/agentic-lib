@@ -47,7 +47,7 @@ if (program === "claude") {
 const world = load();
 const method = option("--method");
 const url = new URL(words.find((word) => word.startsWith("repos/")), "https://x/");
-const path = url.pathname.replace("/repos/owner/app/", "");
+const path = url.pathname.replace(/^\/repos\/owner\/app\/?/, "");
 const body = method === "GET" ? null : JSON.parse(readFileSync(0, "utf8") || "{}");
 const actor = { login: process.env.GITHUB_ACTIONS === "true" ? "github-actions[bot]" : "owner" };
 const missing = () => {
@@ -62,6 +62,7 @@ const moved = (type) => {
 };
 const month = path.match(/^contents\/(\d{4}-\d\d\.jsonl)$/)?.[1];
 const routes = [
+  [/^GET $/, () => ({ owner: { id: world.owner ?? 7 } })],
   [/^GET collaborators\/.+\/permission$/, () => ({ permission: world.people[decodeURIComponent(path.split("/")[1])] ?? "read" })],
   [/^GET contents\/.+$/, () => (world.files?.[month] === undefined ? missing() : { encoding: "base64", sha: shaOf(world.files[month]), content: Buffer.from(world.files[month]).toString("base64") })],
   [/^PUT contents\/.+$/, () => {
@@ -72,12 +73,13 @@ const routes = [
     moved("push");
     return {};
   }],
-  [/^GET activity$/, () => world.activity.slice(0, 100)],
+  // Each push has a number of its own, also two to one commit.
+  [/^GET activity$/, () => world.activity.slice(0, 100).map((entry, index) => ({ id: world.activity.length - index, ...entry }))],
   [/^GET pulls$/, () => world.pulls],
   [/^POST pulls$/, () => (world.noPulls ? end("gh: GitHub Actions is not permitted to create or approve pull requests (HTTP 403)") : world.pulls.push({ ...body, user: actor, html_url: "https://github.test/pull/9" }) && { html_url: "https://github.test/pull/9" })],
-  [/^POST issues\/\d+\/comments$/, () => world.comments.push({ issue: path.split("/")[1], ...body }) && {}],
+  [/^POST issues\/\d+\/comments$/, () => (world.noComments ? end("gh: Unable to create comment because issue is locked (HTTP 403)") : 1) && world.comments.push({ issue: path.split("/")[1], ...body }) && {}],
   [/^GET actions\/secrets\/ANTHROPIC_API_KEY$/, () => (world.secret ? {} : missing())],
-  [/^GET actions\/(organization-)?variables$/, () => ({ variables: Object.entries(path.includes("organization") ? world.shared : world.variables).map(([name, value]) => ({ name, value })) })],
+  [/^GET actions\/(organization-)?variables$/, () => ({ variables: Object.entries(path.includes("organization") ? world.shared : world.variables).map(([name, value]) => ({ name, value })).slice((url.searchParams.get("page") - 1) * 30, url.searchParams.get("page") * 30) })],
   [/^GET actions\/variables\/\w+$/, () => (path.split("/")[2] in world.variables ? {} : missing())],
   [/^(POST|PATCH) actions\/variables(\/\w+)?$/, () => ((world.variables[body.name] = body.value), {})],
   [/^GET actions\/workflows\/headless.yml\/runs$/, () => ({ workflow_runs: world.runs.filter(({ status }) => status === url.searchParams.get("status")) })],
