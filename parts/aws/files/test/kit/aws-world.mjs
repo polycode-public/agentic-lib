@@ -20,13 +20,14 @@ export const REPOSITORY_ID = "34";
 const REGIONS = ["eu-west-2", "us-east-1", "ap-south-1"];
 const tagged = (tags) => Object.entries(tags).map(([Key, Value]) => ({ Key, Value }));
 
-export function makeWorld({ facts = "", ...given } = {}) {
+// `profile` is the fact aws_profile, and null gives the facts of a repository that a person set up with a browser alone.
+export function makeWorld({ facts = "", profile = "sandbox", ...given } = {}) {
   const root = mkdtempSync(join(tmpdir(), "aws-world-"));
   const programs = join(root, "programs");
   const repository = join(root, "app");
   // The part headless has settings that its setup reads.
   for (const part of ["bin", "lib", "infra", "headless"].filter((name) => existsSync(join(HERE, name)))) cpSync(join(HERE, part), join(repository, part), { recursive: true });
-  writeFileSync(join(repository, "repositories.toml"), `[supervisor]\nfolder = "app"\ngithub = "owner/app"\naws_account = "${ACCOUNT}"\naws_profile = "sandbox"\naws_region = "eu-west-2"\n${facts}`);
+  writeFileSync(join(repository, "repositories.toml"), `[supervisor]\nfolder = "app"\ngithub = "owner/app"\naws_account = "${ACCOUNT}"\n${profile ? `aws_profile = "${profile}"\n` : ""}aws_region = "eu-west-2"\n${facts}`);
   mkdirSync(join(repository, "node_modules/.bin"), { recursive: true });
   mkdirSync(programs);
   for (const file of [join(programs, "aws"), join(programs, "gh"), join(repository, "node_modules/.bin/cdk")]) {
@@ -46,7 +47,7 @@ export function makeWorld({ facts = "", ...given } = {}) {
       const args = given.filter((word) => word !== more);
       const before = read().calls.length;
       const env = { ...process.env, AWS_WORLD: file, PATH: `${programs}${delimiter}${process.env.PATH}` };
-      delete env.AWS_PROFILE;
+      for (const name of ["AWS_PROFILE", "AWS_ACCESS_KEY_ID", "AWS_CONTAINER_CREDENTIALS_FULL_URI"]) delete env[name];
       delete env.DEPLOY_STAGE;
       Object.assign(env, more);
       const { status, stdout, stderr } = spawnSync(join(repository, "bin", program), args, { cwd: root, encoding: "utf8", env });
@@ -91,6 +92,8 @@ function answer(program, words, world) {
   };
   const bucketsOf = () => (world.stacks.some(({ StackId }) => StackId === option("--stack-name")) && world.buckets?.[option("--stack-name").split("/")[1]]) || [];
   const document = () => JSON.parse(readFileSync(option("--policy-document").replace("file://", ""), "utf8"));
+  // No machine has a profile with an empty name, and a runner has none at all.
+  if (program === "aws" && (process.env.AWS_PROFILE === "" || (process.env.AWS_PROFILE && process.env.AWS_ACCESS_KEY_ID))) return { call: "aws", error: `The config profile (${process.env.AWS_PROFILE}) could not be found` };
   const call = program === "aws" ? `aws ${words[0]} ${words[1]}` : program === "cdk" ? `cdk ${words[0]}` : `gh ${words[0]}`;
 
   const calls = {

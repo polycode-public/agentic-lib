@@ -93,7 +93,8 @@ try {
     await commands[name](context);
   }
 } catch (error) {
-  const usage = error.usage || error.code?.startsWith("ERR_PARSE_ARGS");
+  // A program that this one started gives its exit status as the code.
+  const usage = error.usage || String(error.code).startsWith("ERR_PARSE_ARGS");
   console.error(usage ? USAGE : `bin/deploy: ${error.message}`);
   process.exitCode = usage ? 2 : 1;
 }

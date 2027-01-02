@@ -9,15 +9,15 @@
 // end, so an empty one says that nobody knows what is live.
 
 import { execFileSync } from "node:child_process";
+import { signIn } from "../../infra/lib/names.mjs";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const outputsOf = ({ Outputs = [] }) => Object.fromEntries(Outputs.map(({ OutputKey, OutputValue }) => [OutputKey, OutputValue]));
 
-export function liveOf({ account, region, project, stage, ...names }) {
-  const signedIn = { ...process.env };
-  // A workflow signs in by environment variables. A laptop has the profile of repositories.toml.
-  if (!signedIn.AWS_ACCESS_KEY_ID && !signedIn.AWS_PROFILE) signedIn.AWS_PROFILE = names.profile;
+export function liveOf(names) {
+  const { account, region, project, stage } = names;
+  const signedIn = signIn(names);
 
   function aws(words, env = signedIn, at = region) {
     try {

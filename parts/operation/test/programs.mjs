@@ -22,6 +22,7 @@ const answer = (value) => {
 };
 
 if (program === "aws") {
+  if (process.env.AWS_PROFILE !== undefined) end(`The config profile (${process.env.AWS_PROFILE}) could not be found`, 255);
   const region = option("--region");
   const call = `${words[0]} ${words[1]}`;
   if (world.awsDown || world.downRegions?.includes(region)) end(typeof world.awsDown === "string" ? world.awsDown : "An error occurred (AccessDenied)", 254);

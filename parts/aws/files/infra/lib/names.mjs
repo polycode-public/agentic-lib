@@ -45,3 +45,19 @@ export function namesOf(supervisor, environment = process.env) {
   }
   return names;
 }
+
+// The variables by which an environment has a sign-in to AWS of its own: a workflow after GitHub OIDC, a container, or AWS CloudShell.
+const OWN_SIGN_IN = ["AWS_ACCESS_KEY_ID", "AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_CONTAINER_CREDENTIALS_FULL_URI", "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI"];
+
+// The profile for a call of AWS: the one that the environment names, none when it has a sign-in of its own, and else the fact aws_profile. That fact is of a
+// laptop. A repository that a person set up with a browser alone has none, so it is read here and nowhere else.
+export const profileFor = (names, environment = process.env) => environment.AWS_PROFILE || (OWN_SIGN_IN.some((name) => environment[name]) ? "" : names.profile);
+
+// The environment of a program that calls AWS. Each part that starts one takes it from here.
+export function signIn(names, environment = process.env) {
+  const own = { ...environment };
+  own.AWS_PROFILE = profileFor(names, environment);
+  // An empty name is an error for the AWS CLI.
+  if (!own.AWS_PROFILE) delete own.AWS_PROFILE;
+  return own;
+}

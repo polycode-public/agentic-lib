@@ -45,8 +45,8 @@ test("the first set-up makes both tasks and their events, asks for the access to
     ["create", "tick", false],
     ["create_webhook_trigger", "tick branches:shop=org/shop", undefined],
     ["create", "worker", true],
-    ["create_webhook_trigger", "worker tasks", undefined],
-    ["create_webhook_trigger", "tick commands", undefined],
+    ["create_webhook_trigger", "worker tasks=org/factory", undefined],
+    ["create_webhook_trigger", "tick commands=org/factory", undefined],
     ["update", TICK, true],
   ]);
   const [tick, branches, worker, tasks, commands, on] = calls;
@@ -63,7 +63,7 @@ test("the first set-up makes both tasks and their events, asks for the access to
 
 test("a repository that is its own supervisor is the one source, and its prompts fit the hooks that run there", () => {
   const calls = setUp("supervisor", alone);
-  assert.deepEqual(calls.map(shapeOf).map(([, what]) => what), ["tick", "tick branches:supervisor=org/factory", "worker", "worker tasks", "tick commands", TICK]);
+  assert.deepEqual(calls.map(shapeOf).map(([, what]) => what), ["tick", "tick branches:supervisor=org/factory", "worker", "worker tasks=org/factory", "tick commands=org/factory", TICK]);
   const jobs = calls.filter(({ body }) => body.job_config);
   assert.equal(jobs.length, 3);
   for (const call of jobs) {
@@ -149,7 +149,11 @@ test("an event counts for the repository that it was made for, and an old record
   const [event] = setUp("shop", moved, made).filter(({ records }) => records);
   assert.deepEqual([event.records, event.body.scope_id], [["tick", "branches:shop=other/shop"], "github.com/other/shop"]);
   assert.deepEqual(withoutProof("shop", { made, repositories: { ...two, shop: { ...two.shop, github: "Org/shop" } } }), [], "GitHub reads both as one name");
-  const old = { ...made, tick: { id: "trig_tick", events: ["branches:shop", "commands"] } };
+  // A copy of a template has its made.json, and the events there are of the template.
+  const copy = { ...two, supervisor: { ...SUPERVISOR, github: "person/factory" } };
+  assert.deepEqual(withoutProof("shop", { made, repositories: copy }).map(({ github }) => github), ["person/factory"]);
+  assert.deepEqual(setUp("shop", copy, made).filter(({ records }) => records).map(({ records, body }) => [records.join(" "), body.scope_id]), [["worker tasks=person/factory", "github.com/person/factory"], ["tick commands=person/factory", "github.com/person/factory"]]);
+  const old = { worker: { id: "trig_worker", events: ["tasks"] }, tick: { id: "trig_tick", events: ["branches:shop", "commands"] } };
   assert.deepEqual(withoutProof("shop", { made: old, repositories: two }), []);
   assert.deepEqual(setUp("shop", two, old).filter(({ records }) => records), []);
 });

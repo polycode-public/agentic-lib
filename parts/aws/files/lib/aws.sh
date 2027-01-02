@@ -11,13 +11,16 @@ DRY=0
 
 die() { echo "$(basename "$0"): $*" >&2; exit 1; }
 
-# Sets PROJECT, REPOSITORY, ACCOUNT, REGION, SSO_SESSION and AWS_PROFILE.
+# Sets PROJECT, REPOSITORY, ACCOUNT, REGION, SSO_SESSION, SIGN_IN and, for a sign-in by a profile, AWS_PROFILE.
 aws_facts() {
   local facts
   facts=$(node "$AWS_ROOT/infra/bin/names.mjs" project repository account region profile session) || exit 1
-  { read -r PROJECT; read -r REPOSITORY; read -r ACCOUNT; read -r REGION; read -r AWS_PROFILE_FACT; read -r SSO_SESSION || true; } <<<"$facts"
-  AWS_PROFILE=${AWS_PROFILE:-$AWS_PROFILE_FACT}
-  export AWS_PROFILE
+  # The profile and the session can be empty, and bash takes empty lines off the end of an answer.
+  { read -r PROJECT; read -r REPOSITORY; read -r ACCOUNT; read -r REGION; read -r AWS_PROFILE_FACT || true; read -r SSO_SESSION || true; } <<<"$facts"
+  # With no profile the environment has a sign-in of its own, and an empty name would be an error for the AWS CLI.
+  if [ -n "$AWS_PROFILE_FACT" ]; then export AWS_PROFILE=$AWS_PROFILE_FACT; else unset AWS_PROFILE; fi
+  SIGN_IN="the sign-in of the environment"
+  [ -z "${AWS_PROFILE:-}" ] || SIGN_IN="the profile $AWS_PROFILE"
   [[ $ACCOUNT =~ ^[0-9]{12}$ ]] || die "aws_account in repositories.toml is '$ACCOUNT', and an account has 12 digits"
 }
 
@@ -34,15 +37,16 @@ deploy_variable() {
 
 # The command that signs in: by IAM Identity Center when repositories.toml names its session, else by the console.
 signin_command() {
-  if [ -n "$SSO_SESSION" ]; then echo "aws sso login --sso-session $SSO_SESSION"; else echo "aws login --profile $AWS_PROFILE"; fi
+  if [ -z "${AWS_PROFILE:-}" ]; then echo "the command that gave the environment its keys, or write aws_profile in repositories.toml and use a shell with no keys"
+  elif [ -n "$SSO_SESSION" ]; then echo "aws sso login --sso-session $SSO_SESSION"; else echo "aws login --profile $AWS_PROFILE"; fi
 }
 
-# Stops unless the profile is signed in to the account of repositories.toml.
+# Stops unless it is signed in to the account of repositories.toml.
 aws_ready() {
   local caller
   caller=$(aws sts get-caller-identity --query Account --output text 2>/dev/null) ||
-    die "the profile $AWS_PROFILE is not signed in. Run: $(signin_command)"
-  [ "$caller" = "$ACCOUNT" ] || die "the profile $AWS_PROFILE is account $caller, and repositories.toml names $ACCOUNT"
+    die "$SIGN_IN is not signed in. Run: $(signin_command)"
+  [ "$caller" = "$ACCOUNT" ] || die "$SIGN_IN is account $caller, and repositories.toml names $ACCOUNT"
 }
 
 need_cdk() { [ -x "$CDK_CLI" ] || die "the CDK is not installed here. Run: npm install"; }

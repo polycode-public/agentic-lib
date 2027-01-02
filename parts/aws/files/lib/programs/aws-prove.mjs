@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { namesOf } from "../../infra/lib/names.mjs";
+import { namesOf, signIn } from "../../infra/lib/names.mjs";
 import { buildApp } from "../../infra/lib/stacks.mjs";
 import { readRepositories } from "../repositories.mjs";
 
@@ -23,7 +23,7 @@ const deployed = file ? JSON.parse(readFileSync(file, "utf8")) : null;
 function outputsOf(name) {
   if (deployed) return deployed[name];
   const args = ["cloudformation", "describe-stacks", "--stack-name", name, "--region", names.region, "--output", "json"];
-  const { Stacks } = JSON.parse(execFileSync("aws", args, { encoding: "utf8", env: { ...process.env, AWS_PROFILE: process.env.AWS_PROFILE || names.profile } }));
+  const { Stacks } = JSON.parse(execFileSync("aws", args, { encoding: "utf8", env: signIn(names) }));
   return Object.fromEntries((Stacks[0].Outputs ?? []).map(({ OutputKey, OutputValue }) => [OutputKey, OutputValue]));
 }
 

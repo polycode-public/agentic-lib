@@ -23,7 +23,7 @@ export function layFiles(parts = ["behaviour", "aws", "github-settings", "deploy
   for (const part of parts) cpSync(at(`../../${part}/files`), folder, { recursive: true });
   // package.json has fragments of two parts. The tests need its type alone.
   cpSync(at("../../behaviour/files/package.json"), join(folder, "package.json"));
-  writeFileSync(join(folder, "repositories.toml"), '[supervisor]\nfolder = "app"\ngithub = "owner/app"\naws_account = "111122223333"\naws_region = "eu-west-2"\naws_profile = "sandbox"\n');
+  writeFileSync(join(folder, "repositories.toml"), '[supervisor]\nfolder = "app"\ngithub = "owner/app"\naws_account = "111122223333"\naws_region = "eu-west-2"\n');
   symlinkSync(at("../../../node_modules"), join(folder, "node_modules"));
   return folder;
 }
@@ -59,8 +59,9 @@ export async function makeWorld(t) {
     server.close();
     rmSync(root, { recursive: true, force: true });
   });
-  const env = { ...process.env, WORLD: file, OPERATION_PAUSE: "1", PATH: `${programs}${delimiter}${process.env.PATH}` };
-  for (const name of ["GITHUB_OUTPUT", "DEPLOY_HOLDING", "DEPLOY_STAGE", "ANTHROPIC_API_KEY", "GITHUB_RUN_ID"]) delete env[name];
+  // A workflow has the keys of its role, and a repository that was set up with a browser alone has no aws_profile.
+  const env = { ...process.env, AWS_ACCESS_KEY_ID: "watch", AWS_SECRET_ACCESS_KEY: "watch", WORLD: file, OPERATION_PAUSE: "1", PATH: `${programs}${delimiter}${process.env.PATH}` };
+  for (const name of ["GITHUB_OUTPUT", "DEPLOY_HOLDING", "DEPLOY_STAGE", "ANTHROPIC_API_KEY", "GITHUB_RUN_ID", "AWS_PROFILE"]) delete env[name];
   return {
     root,
     read,

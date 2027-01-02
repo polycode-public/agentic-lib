@@ -99,16 +99,16 @@ const jobOf = (sources, environment, model, content) => ({
 });
 
 const idOf = (made, task) => made[task].id ?? `<the id that the create call of the ${task} answers>`;
-// The record of a push of the product's branches names its address too, because a table of repositories.toml can get another repository. A record of
-// an earlier version has the short name alone, and counts for the repository that the table has now.
-const branchesOf = (name, { github }) => `branches:${name}=${github.toLowerCase()}`;
-const hasBranches = (made, name, repository) => [branchesOf(name, repository), `branches:${name}`].some((event) => made.tick.events.includes(event));
-const eventCall = (does, made, [task, event], { github }, clauses) =>
-  !made[task].events.includes(event) && {
+// The record of an event is its name and the address of its repository, because a table of repositories.toml can get another repository, and a copy of a
+// template has the made.json of the template. A record of an earlier version has the name alone, and counts for the repository that the table has now.
+const recordOf = (event, { github }) => `${event}=${github.toLowerCase()}`;
+const hasEvent = (made, [task, event], repository) => [recordOf(event, repository), event].some((one) => made[task].events.includes(one));
+const eventCall = (does, made, [task, event], repository, clauses) =>
+  !hasEvent(made, [task, event], repository) && {
     does,
-    records: [task, event],
+    records: [task, recordOf(event, repository)],
     action: "create_webhook_trigger",
-    body: { hook_type: "app", source: "github", scope_id: `github.com/${github}`, events: ["push"], routine_trigger_id: idOf(made, task), filter: { clauses } },
+    body: { hook_type: "app", source: "github", scope_id: `github.com/${repository.github}`, events: ["push"], routine_trigger_id: idOf(made, task), filter: { clauses } },
   };
 // Each call that switches a task on takes the connectors away, because somebody can have added one on claude.ai since.
 const updateCall = (does, id, body) => ({ does, action: "update", trigger_id: id, body: { enabled: true, clear_mcp_connections: true, ...body } });
@@ -142,7 +142,7 @@ export function setUpCalls(productName, { made, repositories, settings, now = ne
   return [
     !made.tick.id && createCall("makes the tick, switched off until the last call", "tick", { ...tick, enabled: false }),
     // Before the rest, because claude.ai refuses it when the Claude GitHub App has no access to the product, and nothing runs then.
-    !hasBranches(made, productName, product) && eventCall("a worker's push starts the tick", made, ["tick", branchesOf(productName, product)], product, [{ field: "push.branch", op: "FILTER_OP_GLOB", values: ["claude/*"] }]),
+    eventCall("a worker's push starts the tick", made, ["tick", `branches:${productName}`], product, [{ field: "push.branch", op: "FILTER_OP_GLOB", values: ["claude/*"] }]),
     made.worker.id ? updateCall("the worker gets the product and a new date, and goes on", made.worker.id, { ...noSchedule, ...worker }) : createCall("makes the worker. Its one date is half a year away, because a task file starts it", "worker", { ...noSchedule, ...worker }),
     eventCall("a task file on main starts the worker", made, ["worker", "tasks"], supervisor, onMain("tasks/**")),
     eventCall("a command on main starts the tick", made, ["tick", "commands"], supervisor, onMain("commands/**")),
@@ -159,8 +159,8 @@ export function withoutProof(productName, { made, repositories, found = {} }) {
   const { supervisor } = repositories;
   const product = productOf(repositories, productName);
   const proven = new Set();
-  if (hasBranches(made, productName, product)) proven.add(product);
-  if (made.worker.events.includes("tasks") || made.tick.events.includes("commands")) proven.add(supervisor);
+  if (hasEvent(made, ["tick", `branches:${productName}`], product)) proven.add(product);
+  if (hasEvent(made, ["worker", "tasks"], supervisor) || hasEvent(made, ["tick", "commands"], supervisor)) proven.add(supervisor);
   return [...new Set([supervisor, product])].filter((one) => !proven.has(one) && found[one.github]?.answer !== "has");
 }
 

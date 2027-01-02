@@ -17,7 +17,8 @@ const { START, brief, documentOf, makeWorld, sh } = await import(pathToFileURL(j
 const SKILLS = ".claude/skills";
 const MODEL = ["--model", "claude-haiku-5-5"];
 const ADDRESS = { supervisor: "org/factory", shop: "org/shop" };
-const madeFor = (name) => ({ tick: { id: "trig_tick", events: [`branches:${name}=${ADDRESS[name] ?? `org/${name}`}`, "commands"] }, worker: { id: "trig_worker", events: ["tasks"] } });
+const madeFor = (name) => ({ tick: { id: "trig_tick", events: [`branches:${name}=${ADDRESS[name] ?? `org/${name}`}`, "commands=org/factory"] }, worker: { id: "trig_worker", events: ["tasks=org/factory"] } });
+const OLD = (name) => ({ tick: { id: "trig_tick", events: [`branches:${name}`, "commands"] }, worker: { id: "trig_worker", events: ["tasks"] } });
 
 // A world of the lanes with this part's program in it. `place` is laptop, terminal, cloud, or tick: the session that world.run() has.
 function startWorld(name, { approve = true, made = madeFor(name) } = {}) {
@@ -96,6 +97,15 @@ test("another session starts nothing while a tick has the lock, and a tick that 
   assert.deepEqual(world.tasks(), []);
   assert.equal(world.start("tick", "task", "heron", "AB1", ...MODEL).status, 0);
   assert.deepEqual([world.tasks(), world.isLocked()], [["tasks/heron-ab1.md"], true]);
+});
+
+test("a record of an earlier version counts, and one of another repository does not", () => {
+  const dry = (made) => startWorld("shop", { made }).start("cloud", "task", "heron", "AB1", ...MODEL, "--dry-run");
+  const old = dry(OLD("shop"));
+  assert.equal(old.status, 0, old.text);
+  const template = madeFor("shop");
+  template.worker.events = ["tasks=maker/template"];
+  assert.match(dry(template).text, /no cloud task is set up for shop/);
 });
 
 test("a start by a push says what is missing, and writes nothing", () => {

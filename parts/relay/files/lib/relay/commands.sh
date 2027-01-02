@@ -11,13 +11,17 @@
 relay_facts() {
   local facts key profile
   facts=$(node "$SUPERVISOR_ROOT/lib/relay/print-names.mjs") || exit 1
-  { read -r RELAY_STACK; read -r RELAY_NAMESPACE; read -r key; read -r RELAY_REGION; read -r profile; read -r RELAY_SSO_SESSION || true; } <<<"$facts"
+  # The profile and the session can be empty, and bash takes empty lines off the end of an answer.
+  { read -r RELAY_STACK; read -r RELAY_NAMESPACE; read -r key; read -r RELAY_REGION; read -r profile || true; read -r RELAY_SSO_SESSION || true; } <<<"$facts"
   RELAY_PROFILE=${RELAY_AWS_PROFILE:-$profile}
+  RELAY_SIGN_IN=()
+  [ -z "$RELAY_PROFILE" ] || RELAY_SIGN_IN=(--profile "$RELAY_PROFILE")
   COORDINATOR_KEY=${COLLAB_COORDINATOR_KEY:-$HOME/.ssh/$key}
 }
 
 relay_signin() {
-  if [ -n "$RELAY_SSO_SESSION" ]; then echo "aws sso login --sso-session $RELAY_SSO_SESSION"; else echo "aws login --profile $RELAY_PROFILE"; fi
+  if [ -z "$RELAY_PROFILE" ]; then echo "new keys in the environment"
+  elif [ -n "$RELAY_SSO_SESSION" ]; then echo "aws sso login --sso-session $RELAY_SSO_SESSION"; else echo "aws login --profile $RELAY_PROFILE"; fi
 }
 
 need_tool() {
@@ -38,10 +42,10 @@ relay_sign() {
   ssh-keygen -Y sign -n "$RELAY_NAMESPACE" -f "$COORDINATOR_KEY" - 2>/dev/null | sed '1d;$d' | tr -d '\n'
 }
 
-# One output of the relay stack (a read of AWS with the profile of repositories.toml).
+# One output of the relay stack (a read of AWS with the sign-in of the environment, or the profile of repositories.toml).
 relay_output() {
   local value
-  value=$(aws --profile "$RELAY_PROFILE" --region "$RELAY_REGION" cloudformation describe-stacks --stack-name "$RELAY_STACK" \
+  value=$(aws ${RELAY_SIGN_IN[@]+"${RELAY_SIGN_IN[@]}"} --region "$RELAY_REGION" cloudformation describe-stacks --stack-name "$RELAY_STACK" \
     --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text 2>"$TMP/relay-output.err") ||
     die "cannot read $RELAY_STACK (deploy.yml deploys it; an expired sign-in needs $(relay_signin)): $(cat "$TMP/relay-output.err")"
   [ -n "$value" ] && [ "$value" != None ] || die "$RELAY_STACK has no output $1"

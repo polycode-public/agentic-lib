@@ -33,8 +33,9 @@ program("aws", '[ -z "$SIGNED_OUT" ] || { echo "the token has expired" >&2; exit
 program("curl", 'for word in "$@"; do last=$word; done\necho "$last" >"$WORK/url"\ncat >"$WORK/body"\necho "{}"');
 
 function script(args, more = {}) {
-  const env = { ...process.env, HOME: work, WORK: work, PATH: `${programs}${delimiter}${process.env.PATH}`, ...more };
-  for (const name of ["COLLAB_COORDINATOR_KEY", "RELAY_AWS_PROFILE", "AWS_PROFILE"]) delete env[name];
+  const env = { ...process.env, HOME: work, WORK: work, PATH: `${programs}${delimiter}${process.env.PATH}` };
+  for (const name of ["COLLAB_COORDINATOR_KEY", "RELAY_AWS_PROFILE", "AWS_PROFILE", "AWS_ACCESS_KEY_ID", "AWS_CONTAINER_CREDENTIALS_FULL_URI"]) delete env[name];
+  Object.assign(env, more);
   const { status, stdout, stderr } = spawnSync("bash", [join(factory, SKILL, "new-cloud-session.sh"), ...args], { encoding: "utf8", env, cwd: factory });
   return { status, stdout, text: `${stdout}${stderr}` };
 }
@@ -74,4 +75,16 @@ test("relay-ack signs the ids that it sends", () => {
 
 test("a sign-in that ended gives the command that signs in", () => {
   assert.match(script(["relay-url"], { SIGNED_OUT: "1" }).text, /cannot read app-collab-relay .*aws login --profile sandbox.*expired/);
+});
+
+test("with keys in the environment no command of the relay needs a profile", () => {
+  const file = join(factory, "repositories.toml");
+  const before = readFileSync(file, "utf8");
+  writeFileSync(file, before.replace(/^aws_profile.*\n/m, ""));
+  rmSync(join(work, "aws"), { force: true });
+  const { status, text } = script(["relay-url"], { AWS_ACCESS_KEY_ID: "a", AWS_SECRET_ACCESS_KEY: "b" });
+  assert.equal(status, 0, text);
+  assert.match(readFileSync(join(work, "aws"), "utf8"), /^--region eu-west-2 /);
+  assert.match(script(["relay-url"]).text, /has no aws_profile in \[supervisor\]\. The skill aws-account/);
+  writeFileSync(file, before);
 });
