@@ -4,8 +4,8 @@
 // A stand-in for gh, as a cloud session has it: REST answers from a table, and each call that uses GraphQL (gh pr, gh issue and
 // gh api graphql) ends with HTTP 403. It is a program, so that the tests run bin/merge and bin/watch-ci as a person does.
 
-import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after } from "node:test";
@@ -14,42 +14,57 @@ import { HERE } from "../../lib/repositories.mjs";
 const work = mkdtempSync(join(tmpdir(), "gh-world-"));
 after(() => rmSync(work, { recursive: true, force: true }));
 
-// `table.rest` holds the answers by path after repos/org/app/, with the query where it matters. An answer with `http` is an
-// error. Each write goes to the log, and `table.after` then takes the place of answers.
-const GH = `
-import { spawnSync } from "node:child_process";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-const file = process.env.FAKE_GH;
-const table = JSON.parse(readFileSync(file, "utf8"));
-const fail = (code, text) => { console.log(JSON.stringify({ message: text })); console.error("gh: " + text + " (HTTP " + code + ")"); process.exit(1); };
-const [verb, ...args] = process.argv.slice(2);
-if (verb !== "api") fail(403, "GitHub GraphQL is not available: gh " + verb);
-const take = (name) => { const at = args.indexOf(name); return at < 0 ? null : args.splice(at, 2)[1]; };
-const method = take("-X") ?? "GET";
-const jq = take("--jq");
-const hasInput = take("--input") !== null;
-const fields = [];
-for (let field; (field = take("-f") ?? take("-F")) !== null; ) fields.push(field);
-const input = hasInput ? JSON.parse(readFileSync(0, "utf8")) : null;
-if (args[0] === "graphql") {
-  if (!table.graphql) fail(403, "GitHub GraphQL is not available");
-  console.log(JSON.stringify({ data: table.graphql }));
-  process.exit(0);
-}
-const [path, query = ""] = args[0].replace("{owner}/{repo}", process.env.GH_REPO ?? "").replace("repos/org/app/", "").split("?");
-const asked = new URLSearchParams([query, ...fields].filter(Boolean).join("&"));
-if (method !== "GET") appendFileSync(file + ".log", JSON.stringify({ method, path, input }) + "\\n");
-const branch = asked.get("branch");
-const key = [method === "GET" ? "" : method + " ", path, branch ? "?branch=" + branch : ""].join("");
-// An answer for one query alone comes before that of its path.
-const answer = table.rest[path + "?" + asked] ?? table.rest[key];
-if (answer === undefined) fail(404, "Not Found");
-if (answer.http) fail(answer.http, answer.text ?? "no");
-if (method !== "GET" && table.after) writeFileSync(file, JSON.stringify({ ...table, rest: { ...table.rest, ...table.after } }));
-const text = JSON.stringify(answer);
-if (!jq) console.log(text);
-else { const { status, stdout, stderr } = spawnSync("jq", ["-rc", jq], { input: text, encoding: "utf8" }); process.stdout.write(stdout); process.stderr.write(stderr); process.exitCode = status; }
+// The answers are files of one folder for each table, so that the stand-in needs no process of its own to read one: the first
+// line is empty, or the error that gh prints, and the second one is the body. An answer for one query alone comes before that of
+// its path. Each call goes to the list of reads or to the log of writes, and a write then lays the answers of `after`.
+const GH = `#!/bin/bash
+fail() { printf '%s\\n' "$2"; printf '%s\\n' "$1" >&2; exit 1; }
+no() { fail "gh: $2 (HTTP $1)" "{\\"message\\":\\"$2\\"}"; }
+[ "$1" = api ] || no 403 "GitHub GraphQL is not available: gh $1"
+shift
+method=GET jq= fields= input=null path=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -X) method=$2; shift ;;
+    --jq) jq=$2; shift ;;
+    --input) input=$(cat); shift ;;
+    -f|-F) fields="$fields&$2"; shift ;;
+    *) path=\${path:-$1} ;;
+  esac
+  shift
+done
+read -r table < "$FAKE_GH/now"
+answers="$FAKE_GH/$table"
+here='{owner}/{repo}'
+path=\${path/"$here"/$GH_REPO}
+path=\${path#repos/org/app/}
+query=
+case "$path" in *\\?*) query=\${path#*\\?}; path=\${path%%\\?*} ;; esac
+query="$query$fields"
+query=\${query#&}
+if [ "$path" = graphql ]; then query=; method=GET; [ -f "$answers/graphql" ] || no 403 "GitHub GraphQL is not available"; fi
+if [ "$method" = GET ]; then printf '%s\\n' "$path?$query" >> "$FAKE_GH/reads"
+else printf '{"method":"%s","path":"%s","input":%s}\\n' "$method" "$path" "$input" >> "$FAKE_GH/writes"; fi
+key=$path
+case "&$query" in *"&branch="*) branch="&$query"; branch=\${branch#*&branch=}; key="$key?branch=\${branch%%&*}" ;; esac
+[ "$method" = GET ] || key="$method $key"
+file="$answers/\${path//\\//%}?\${query//\\//%}"
+[ -f "$file" ] || file="$answers/\${key//\\//%}"
+[ -f "$file" ] || no 404 "Not Found"
+{ IFS= read -r error; IFS= read -r body; } < "$file"
+[ -z "$error" ] || fail "$error" "$body"
+if [ "$method" != GET ] && [ -d "$answers/after" ]; then cp "$answers/after/"* "$answers/"; fi
+if [ -n "$jq" ]; then jq -rc "$jq" <<< "$body"; else printf '%s\\n' "$body"; fi
 `;
+
+// Writes each answer of a table to its file.
+function lay(folder, answers) {
+  mkdirSync(folder, { recursive: true });
+  for (const [key, answer] of Object.entries(answers)) {
+    const text = answer.text ?? "no";
+    writeFileSync(join(folder, key.replaceAll("/", "%")), answer.http ? `gh: ${text} (HTTP ${answer.http})\n${JSON.stringify({ message: text })}\n` : `\n${JSON.stringify(answer)}\n`);
+  }
+}
 
 export const HEAD = "a".repeat(40);
 export const RUN = { id: 1, workflow_id: 11, name: "the run of one change", event: "pull_request", status: "completed", conclusion: "success", head_sha: HEAD, head_branch: "claude/a" };
@@ -79,16 +94,33 @@ export function makeGhWorld({ own = "" } = {}) {
   for (const path of ["bin", "lib"]) cpSync(join(HERE, path), join(home, path), { recursive: true });
   writeFileSync(join(home, "repositories.toml"), `[supervisor]\nfolder = "app"\ngithub = "org/app"\n${own}`);
   mkdirSync(join(home, "programs"));
-  writeFileSync(join(home, "programs/gh.mjs"), GH);
-  writeFileSync(join(home, "programs/gh"), `#!/bin/sh\nexec "${process.execPath}" "${join(home, "programs/gh.mjs")}" "$@"\n`);
+  writeFileSync(join(home, "programs/gh"), GH);
   chmodSync(join(home, "programs/gh"), 0o755);
-  const file = join(home, "gh.json");
-  const env = { ...process.env, PATH: `${join(home, "programs")}${delimiter}${process.env.PATH}`, FAKE_GH: file, GH_REPO: "org/app" };
+  const gh = join(home, "gh");
+  const env = { ...process.env, PATH: `${join(home, "programs")}${delimiter}${process.env.PATH}`, FAKE_GH: gh, GH_REPO: "org/app" };
+  const linesOf = (name) => (existsSync(join(gh, name)) ? readFileSync(join(gh, name), "utf8").trim().split("\n") : []);
+  let tables = 0;
   return {
     home,
-    set: (rest, more = {}) => writeFileSync(file, JSON.stringify({ rest: { ...ready(), ...rest }, ...more })),
-    writes: () => (existsSync(`${file}.log`) ? readFileSync(`${file}.log`, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []),
+    // A program that runs meanwhile reads the old table or the new one, and never a part of one.
+    set(rest, { after, graphql } = {}) {
+      const table = `table-${++tables}`;
+      lay(join(gh, table), { ...ready(), ...rest, ...(graphql && { graphql: { data: graphql } }) });
+      if (after) lay(join(gh, table, "after"), after);
+      writeFileSync(join(gh, "next"), `${table}\n`);
+      renameSync(join(gh, "next"), join(gh, "now"));
+    },
+    reads: () => linesOf("reads"),
+    writes: () => linesOf("writes").map((line) => JSON.parse(line)),
     env,
+    // The same as run, for cases side by side.
+    start(program, ...args) {
+      const child = spawn(join(home, "bin", program), args, { cwd: home, env });
+      let [stdout, stderr] = ["", ""];
+      child.stdout.on("data", (data) => (stdout += data));
+      child.stderr.on("data", (data) => (stderr += data));
+      return new Promise((done, fail) => child.on("error", fail).on("close", (status) => done({ status, stdout, text: `${stdout}${stderr}` })));
+    },
     run(program, ...args) {
       const { status, stdout, stderr } = spawnSync(join(home, "bin", program), args, { cwd: home, env, encoding: "utf8" });
       return { status, stdout, text: `${stdout}${stderr}` };

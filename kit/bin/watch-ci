@@ -5,6 +5,7 @@
 # Poll GitHub Actions for main plus every open PR's head branch. Emit each red once, each
 # PR's merge-readiness once per head, and one tally when everything in scope is terminal.
 # bash 3.2: no associative arrays; state lives in files under $1.
+# WATCH_CI_SLEEP is the time between two cycles in seconds, and 75 when nobody sets it.
 set -uo pipefail
 STATE_DIR="${1:-target/watch-ci}"
 mkdir -p "$STATE_DIR"

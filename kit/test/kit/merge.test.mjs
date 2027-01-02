@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import { answerOf, mergeableGate, neededOf, orderGate, requiredGate, reviewGate, runGate, threadGate } from "../../lib/state/merge.mjs";
 import { HEAD, RUN as PASSED, makeGhWorld, ready } from "./gh-world.mjs";
 
@@ -42,18 +42,21 @@ const FAULTS = {
   "a check that a branch protection needs, and that did not run": [{ "branches/main": { protection: { enabled: true, required_status_checks: { enforcement_level: "non_admins", contexts: ["test"], checks: [{ context: "test", app_id: null }] } } } }, /^wait\n[\s\S]*wait +required checks: main needs test/],
   "a run on main": [{ "actions/runs?branch=main": { workflow_runs: [{ ...PASSED, status: "in_progress", conclusion: null }] } }, /^wait\n[\s\S]*wait +main is quiet: on main/],
 };
-for (const [name, [answers, line]] of Object.entries(FAULTS)) {
-  test(`${name} is found, and merge then merges nothing`, () => {
-    world.set(answers);
-    const { status, stdout } = world.run("merge", "gates", "7");
-    assert.equal(status, 3);
-    assert.match(stdout, line);
-    const merge = world.run("merge", "merge", "7");
-    assert.equal(merge.status, 3);
-    assert.match(merge.text, /so nothing merged/);
-    assert.deepEqual(world.writes(), []);
-  });
-}
+describe("one fault for each gate", { concurrency: true }, () => {
+  for (const [name, [answers, line]] of Object.entries(FAULTS)) {
+    test(`${name} is found, and merge then merges nothing`, async () => {
+      const own = makeGhWorld();
+      own.set(answers);
+      const { status, stdout } = await own.start("merge", "gates", "7");
+      assert.equal(status, 3);
+      assert.match(stdout, line);
+      const merge = await own.start("merge", "merge", "7");
+      assert.equal(merge.status, 3);
+      assert.match(merge.text, /so nothing merged/);
+      assert.deepEqual(own.writes(), []);
+    });
+  }
+});
 
 test("a required check that a tool reports as a commit status is read, and both must pass when both are there", () => {
   const rule = { "rules/branches/main": [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "ci/build" }] } }] };
