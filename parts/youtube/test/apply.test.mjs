@@ -198,18 +198,75 @@ test("a public playlist never shows a film that is not public", async () => {
   assert.deepEqual(youtube.filmsOf("Guides"), [id]);
 });
 
-test("a plan that does not fit in the day writes nothing, and the next day it does", async () => {
+test("a plan that is larger than a day goes on day by day, and no film stays with half of its texts", async () => {
+  const films = ["a", "b", "c", "d", "e"];
+  const world = await newWorld({ films, channel: { quota: { units: 1100 }, playlists: [{ title: "Guides", films }] } });
+  const { youtube } = world;
+  await world.run("apply");
+  const isWhole = (name) => {
+    const { id } = world.upload(name) ?? {};
+    const tracks = [...youtube.captions.values()].filter(({ videoId }) => videoId === id).length;
+    return [Boolean(id), tracks === 1, youtube.thumbnails.has(id)];
+  };
+  const made = () => films.filter((name) => world.upload(name));
+  assert.deepEqual(made(), ["a"]);
+
+  world.later(13);
+  const { out: planned } = await world.run("plan");
+  assert.match(planned, /The plan needs 2000 units and 4 uploads/);
+  assert.match(planned, /That takes 2 days, because a day has a limit\. Today takes 8 of the 16 steps\./);
+  const before = youtube.writes.length;
+  const first = await world.run("apply");
+  assert.equal(first.status, 0, first.out);
+  assert.match(first.out, /8 steps are left, for d, e, playlist "Guides"\. The next day starts at midnight Pacific time/);
+  assert.ok(youtube.writes.length > before);
+  assert.deepEqual(made(), ["a", "b", "c"]);
+
+  // The same day again: nothing is written, and the run says so.
+  const same = youtube.writes.length;
+  const again = await world.run("apply");
+  assert.equal(again.status, 0, again.out);
+  assert.match(again.out, /Today takes none/);
+  assert.equal(youtube.writes.length, same);
+
+  for (let day = 2; !/The channel is as the files say/.test((await world.run("plan")).out); day += 1) {
+    assert.ok(day < 6, "it comes to an end");
+    world.later(24);
+    const { status, out } = await world.run("apply");
+    assert.equal(status, 0, out);
+    for (const name of made()) assert.deepEqual(isWhole(name), [true, true, true], `${name} on day ${day}`);
+    assert.ok(JSON.parse(world.read("target/youtube/units.json")).units <= 1100);
+  }
+  assert.deepEqual(youtube.filmsOf("Guides"), films.map((name) => world.upload(name).id));
+});
+
+test("a film that one whole day does not take stops with the reason, and the others go up", async () => {
   const world = await newWorld({ channel: { quota: { units: 300 } } });
   const { status, out } = await world.run("apply");
   assert.equal(status, 1);
-  assert.match(out, /does not fit in today's quota, so nothing was written/);
+  assert.match(out, /No day takes these: contact\. .*Write it in "quota" of youtube\/channel\.json/);
   assert.equal(world.youtube.writes.length, 0);
-  world.change("youtube/channel.json", { quota: { units: 460 } });
+  world.change("youtube/channel.json", { quota: { units: 500 } });
   assert.equal((await world.run("apply")).status, 0);
   world.change("youtube/films/contact/film.json", { title: "Another" });
-  assert.equal((await world.run("apply")).status, 1);
+  const { out: late } = await world.run("apply");
+  assert.match(late, /1 steps? (?:are|is) left, for contact/);
+  assert.equal(world.youtube.videos.get(world.upload("contact").id).snippet.title, "How to contact");
   world.later(13);
   assert.equal((await world.run("apply")).status, 0);
+  assert.equal(world.youtube.videos.get(world.upload("contact").id).snippet.title, "Another");
+});
+
+test("a film that a broken run left with half of its texts comes before each new upload", async () => {
+  const world = await newWorld({ films: ["b", "a"] });
+  await world.run("apply");
+  const [done, next] = world.upload("a") ? ["a", "b"] : ["b", "a"];
+  const { captions: _captions, ...half } = world.upload(done);
+  world.write(`youtube/films/${done}/upload.json`, half);
+  world.record(next, "two");
+  await world.take(next);
+  const { out } = await world.run("apply");
+  assert.ok(out.indexOf(`> ${done}: write the captions`) < out.indexOf(`> ${next}: upload`), out);
 });
 
 test("a run that stops after the upload does not upload the film again", async () => {

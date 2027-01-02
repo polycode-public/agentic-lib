@@ -52,10 +52,11 @@ function makeReads({ sources, run, here, repositories, since }) {
       return Promise.all(
         pool.map(async (name) => {
           const github = `${owner}/${repository.workers}-${name}`;
-          const { createdAt, versions } = await sources.taskFile(github, name, from);
-          const posts = postsOf(versions);
-          const branches = await sources.taskBranches(github, name, posts.map(({ task }) => task));
-          const writes = await sources.writesOf(repository, join(here, "target/measure", `${product}.git`), github, name, branches);
+          const worker = sources.worker(here, repository, github);
+          const createdAt = await worker.createdAt();
+          const posts = postsOf(await worker.versions(name, from));
+          const branches = await worker.taskBranches(name, posts.map(({ task }) => task));
+          const writes = await worker.writesOf(branches);
           const reported = posts.map((post) => ({ ...post, report: reportOf(post, branches[post.task]) }));
           const starts = startsOf(reported);
           const tasks = reported.map((task, index) => {
@@ -133,8 +134,6 @@ async function dailyRow(reads, { sources, here, repositories, now }, day, shared
   const products = productsOf(repositories);
   const row = { date: day, readAt: now.toISOString(), measures: {}, repositories: {} };
 
-  const merged = sources.merged(products.map((name) => repositories[name]), day);
-  merged.catch(() => {});
   await Promise.all(
     products.map(async (name) => {
       const repository = repositories[name];
@@ -149,9 +148,9 @@ async function dailyRow(reads, { sources, here, repositories, now }, day, shared
         faultsFound.of(await sources.git(repository, "log", `--since=${new Date(from).toISOString()}`, `--until=${new Date(to - 1000).toISOString()}`, "--format=%(trailers:key=Found-by,valueonly)", "refs/remotes/origin/main")),
       );
       Object.assign(into, await documentMeasures(reads, sources, here, repositories, name, day).catch((error) => ({ [namedFiles.name]: unknown(error.message), [startText.name]: unknown(error.message) })));
-      into[pullsMerged.name] = await measured(async () => pullsMerged.of((await merged)[name]));
+      into[pullsMerged.name] = await measured(async () => pullsMerged.of(await sources.merged(repository, day)));
 
-      const ci = sources.runs(repository, day).then(async (runs) => ({ runs, jobs: sources.jobs(runs.map(({ suite }) => suite)) }));
+      const ci = sources.runs(repository, day).then(async (runs) => ({ runs, jobs: sources.jobs(repository, runs.map(({ suite }) => suite)) }));
       const fromRuns = (measure, ...args) => measured(async () => measure.of((await ci).runs, ...args));
       const fromJobs = (measure) => measured(async () => measure.of((await ci).runs, await (await ci).jobs));
       if (repository.deploy) into[prodDeploys.name] = await fromRuns(prodDeploys, repository.deploy);
@@ -194,7 +193,7 @@ export async function dailyRows({ sources, run, here, repositories, now }, days)
           const repository = repositories[product];
           const landedAt = landingsOf(await reads.log(product));
           const owner = repository.github.split("/")[0];
-          const lists = await Promise.all(pool.map((name) => sources.branches(`${owner}/${repository.workers}-${name}`)));
+          const lists = await Promise.all(pool.map((name) => sources.worker(here, repository, `${owner}/${repository.workers}-${name}`).branches()));
           return landedBranches.of(lists.flat(), landedAt);
         }),
       );

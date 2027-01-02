@@ -42,7 +42,7 @@ Run in this order. Collect each step's findings into the report as you go.
    agrees. Carry the unpushed work, the stale branches and worktrees, the failing workflows and the
    open security alerts it lists.
 4. **Branch review.** For each repository, list the open branches with
-   `gh pr list -R <owner/name>` and
+   `gh api "repos/<owner/name>/pulls?state=open&per_page=100" --jq '.[] | "#\(.number) \(.head.ref) \(.title)"'` and
    `git -C ../<directory> branch -r --no-merged origin/main`. Run `/security-review` over each branch's diff
    against `main` (`git -C ../<directory> diff origin/main...<branch>`). Without that diff the review reads this
    repository. Carry the findings.

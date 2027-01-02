@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Polycode Limited
 
 // Reads GitHub. What a repository has itself comes by REST, which a cloud session has too. GraphQL is for the questions that
-// need many repositories in one call, each under its own alias. A cloud session gets a 403 from it.
+// need many repositories in one call, each under its own alias. A cloud session gets a 403 from it, and work.mjs reads by git there.
 
 const NAME = /^[\w.-]+\/[\w.-]+$/;
 

@@ -203,10 +203,11 @@ test("a read that fails with no earlier file is unknown, and never none", async 
   assert.deepEqual([state.alarms.value, state.workers.anvil.value], [null, null]);
 });
 
-test("where GitHub refuses GraphQL, a repository has its own facts, and what GraphQL reads is unknown with the cause", async () => {
-  const state = await read({ down: ["graphql"] });
+test("where GitHub refuses GraphQL, a repository has its own facts, and a worker that git does not read either is unknown with the cause", async () => {
+  // work.test.mjs has the workers that git reads. Here it does not make the repository for them.
+  const state = await read({ down: ["graphql", "git --bare"] });
   assert.deepEqual(repositoriesView(state, NOW), repositoriesView(await read(), NOW));
-  assert.ok(workersView(state, names, NOW).includes("UNKNOWN: anvil was not read (gh: GitHub GraphQL is not available (HTTP 403)). There is no earlier read."));
+  assert.ok(workersView(state, names, NOW).includes("UNKNOWN: anvil was not read (no answer in 20 seconds). There is no earlier read."));
   assert.deepEqual(handoverView(state, NOW), handoverView(await read(), NOW));
   assert.equal(state.alarms.unknown, undefined);
 });

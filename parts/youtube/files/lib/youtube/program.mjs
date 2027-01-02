@@ -96,8 +96,12 @@ async function planned(world, { films: folder = join(world.root, "target/film"),
   for (const { text, units, uploads } of steps) world.print(`${text}${uploads ? " (1 upload)" : ""}${units ? ` (${units} units)` : ""}`);
   for (const note of notes) world.print(`note: ${note}`);
   world.print(steps.length === 0 ? "The channel is as the files say." : quota.sentence(steps));
-  return { channel, films, youtube, quota, steps };
+  const { days, never } = quota.days(steps);
+  if (days.length > 1) world.print(`That takes ${days.length} days, because a day has a limit. ${days[0].length > 0 ? `Today takes ${days[0].length} of the ${steps.length} steps.` : "Today takes none."}`);
+  return { channel, films, youtube, quota, steps, today: days[0] ?? [], never };
 }
+
+const namesIn = (steps) => [...new Set(steps.map(({ film, playlist }) => (playlist ? `playlist "${playlist.title}"` : film.name)))].join(", ");
 
 const COMMANDS = {
   async "sign-in"(world, _, { client }) {
@@ -114,10 +118,12 @@ const COMMANDS = {
 
   async apply(world, _, values) {
     const plan = await planned(world, values);
-    // The count comes before the first write, so that no film stays with half of its texts.
-    plan.quota.allow(plan.steps);
-    await applySteps({ ...plan, world });
-    if (plan.steps.length > 0) world.print("Commit the changes in youtube/: the files hold the addresses.");
+    const { steps, today, never } = plan;
+    await applySteps({ ...plan, steps: today, world });
+    if (today.length > 0) world.print("Commit the changes in youtube/: the files hold the addresses.");
+    const left = steps.filter((step) => !today.includes(step) && !never.includes(step));
+    if (left.length > 0) world.print(`${left.length === 1 ? "1 step is" : `${left.length} steps are`} left, for ${namesIn(left)}. The next day starts at midnight Pacific time. Run the command again then: it goes on from here.`);
+    if (never.length > 0) throw new Error(`No day takes these: ${namesIn(never)}. Google's page of the quotas says what a day of this project has. Write it in "quota" of youtube/channel.json.`);
   },
 
   async publish(world, [name]) {

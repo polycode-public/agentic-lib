@@ -8,7 +8,9 @@ import { middle, round, slowestTenth } from "./numbers.mjs";
 const minutes = (from, to) => (Date.parse(to) - Date.parse(from)) / 60000;
 const workflowIs = (name) => ({ path }) => path.split("@")[0] === `.github/workflows/${name}`;
 
-export const RUN_FIELDS = "{total: .total_count, runs: [.workflow_runs[] | {path, head_branch, head_sha, conclusion, run_attempt, created_at, run_started_at, updated_at, suite: .check_suite_node_id}]}";
+export const RUN_FIELDS = "{total: .total_count, runs: [.workflow_runs[] | {path, head_branch, head_sha, conclusion, run_attempt, created_at, run_started_at, updated_at, suite: .check_suite_id}]}";
+export const JOB_FIELDS = "{total: .total_count, jobs: [.check_runs[] | {name, conclusion, startedAt: .started_at, completedAt: .completed_at}]}";
+export const PULL_FIELDS = "[.[] | {createdAt: .created_at, mergedAt: .merged_at, updatedAt: .updated_at}]";
 
 export const pullsMerged = {
   name: "pullRequests",
@@ -48,7 +50,7 @@ export const jobMinutes = {
     let cancelled = 0;
     for (const run of runs) {
       for (const { conclusion, startedAt, completedAt } of jobs.get(run.suite) ?? []) {
-        if (conclusion === "SKIPPED" || !startedAt || !completedAt) continue;
+        if (conclusion === "skipped" || !startedAt || !completedAt) continue;
         const time = Math.max(0, minutes(startedAt, completedAt));
         total += time;
         if (run.conclusion === "cancelled") cancelled += time;
@@ -71,7 +73,7 @@ export const flakyJobs = {
     }
     const names = {};
     for (const [key, results] of seen) {
-      if (!results.has("SUCCESS") || !(results.has("FAILURE") || results.has("TIMED_OUT"))) continue;
+      if (!results.has("success") || !(results.has("failure") || results.has("timed_out"))) continue;
       const [workflow, , job] = key.split("\0");
       const name = `${workflow.replace(".github/workflows/", "")}: ${job}`;
       names[name] = (names[name] ?? 0) + 1;

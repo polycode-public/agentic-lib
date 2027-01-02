@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { fakeGh, newWorld, table } from "./world.mjs";
 
 const TITLE = "Replace the secret KEY";
+const LIST = "api repos/{owner}/{repo}/issues?labels=secret-rotation&state=open&per_page=100&page=1";
 
 function setUp(t, issues) {
   const world = newWorld(t);
@@ -44,7 +45,7 @@ test("one secret has one issue, from the notice to the replacement", (t) => {
 test("a dry run asks GitHub and changes nothing", (t) => {
   const { gh, run, issues } = setUp(t);
   assert.equal(run("2026-05-01", "--dry-run"), `would create ${TITLE}`);
-  assert.deepEqual([issues(), gh.read().calls], [[], ["issue list"]]);
+  assert.deepEqual([issues(), gh.read().calls], [[], [LIST]]);
 });
 
 test("a second issue of one secret, and one of a secret that left the register, are closed", (t) => {
@@ -72,10 +73,20 @@ test("a register with a fault, or a GitHub that refuses, stops before any change
   run("2026-05-01");
   world.write("secrets.toml", `${table("KEY", { every_days: 900 })}oops\n`);
   assert.equal(world.secrets("issues").status, 1);
-  assert.deepEqual(gh.read().calls, ["issue list", "label create", "issue create"]);
+  assert.deepEqual(gh.read().calls, [LIST, "label create", "issue create"]);
   world.write("secrets.toml", table("KEY"));
   gh.change({ broken: true });
   const { status, out } = world.secrets("issues");
   assert.equal(status, 1);
-  assert.match(out, /gh issue list failed: HTTP 403/);
+  assert.match(out, /gh api repos\/\S+ failed: HTTP 403/);
+});
+
+test("an issue on the second page is found, and a pull request with the label is no issue", (t) => {
+  const open = (number, title, more = {}) => ({ number, title, body: null, state: "open", labels: ["secret-rotation"], comments: [], ...more });
+  const others = Array.from({ length: 99 }, (_, index) => open(index + 2, "Replace the secret OTHER"));
+  const { gh, run } = setUp(t, [open(1, TITLE, { pull_request: {} }), ...others, open(101, TITLE)]);
+  const lines = run("2026-05-01", "--dry-run").split("\n");
+  assert.ok(lines.includes(`would edit #101 ${TITLE}`), lines.join("\n"));
+  assert.ok(!lines.some((line) => /create|#1 /.test(line)), lines.join("\n"));
+  assert.deepEqual(gh.read().calls, [LIST, LIST.replace(/1$/, "2")]);
 });

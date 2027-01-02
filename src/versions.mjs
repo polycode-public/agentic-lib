@@ -125,15 +125,22 @@ function isLater(ref, other) {
 }
 
 // The new bytes of a workflow, with each ref that the repository moved. The ref of the package comes back when the package moved it
-// too, to a later version. `laid` has the refs that were laid. Without it, each ref that differs counts as moved.
+// too, to a later version. `laid` has the refs that were laid. Without it, each ref that differs counts as moved. An action that
+// stands in the file more than once can have another ref at each place, so each place of the new text takes the ref of its own.
 export function keepUses(bytes, diskBytes, laid) {
-  const moved = new Map();
+  const places = new Map();
   actionsIn(diskBytes.toString("utf8")).forEach(({ action, ref }, index) => {
-    if (ref !== laid?.[index] && !moved.has(action)) moved.set(action, { ref, laid: laid?.[index] });
+    places.set(action, [...(places.get(action) ?? []), { ref, laid: laid?.[index], isMoved: ref !== laid?.[index] }]);
   });
+  // A place that the new text has more takes the ref that the repository gave all the others, when it is one.
+  const ofAll = (all) => (all.every(({ ref, isMoved }) => isMoved && ref === all[0].ref) ? all[0] : undefined);
+  const seen = new Map();
   const text = replaceUses(bytes.toString("utf8"), (ref, action) => {
-    const mine = moved.get(action);
-    if (!mine || isCommit(mine.ref) !== isCommit(ref)) return ref;
+    const all = places.get(action) ?? [];
+    const at = seen.get(action) ?? 0;
+    seen.set(action, at + 1);
+    const mine = all.length > 0 && (all[at] ?? ofAll(all));
+    if (!mine?.isMoved || isCommit(mine.ref) !== isCommit(ref)) return ref;
     return ref !== mine.laid && isLater(ref, mine.ref) ? ref : mine.ref;
   });
   return Buffer.from(text);

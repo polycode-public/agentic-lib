@@ -74,6 +74,9 @@ function placed(doc, claim) {
   return valueAt(doc, other) === undefined ? claim : other;
 }
 
+// The claim of one package in the other table: a kit can move it from one to the other.
+const samePackage = (a, b) => isPackage(a) && isPackage(b) && a.key[1] === b.key[1];
+
 // "held", "absent", or "other" when the consumer has another value there.
 function stateOf(doc, claim) {
   let value = doc;
@@ -140,7 +143,8 @@ export function textOf(doc, text = "\n") {
 const has = (list, claim) => list.some((other) => isDeepStrictEqual(other, claim));
 
 // What to do for a claim of the package: "keep" the value, "put" the kit's, or stop because the value is the consumer's
-// "own", or is one of the kit that the consumer "changed".
+// "own", or is one of the kit that the consumer "changed". `before` is the claim as it was laid. A value that the consumer had
+// before the kit came has none: it is their own at each version of the kit.
 function verdictOn(doc, claim, before, adopt) {
   const state = stateOf(doc, claim);
   if (state === "held") return "keep";
@@ -156,6 +160,21 @@ function goesWith(doc, claim) {
   return !isPackage(claim) || valueAt(doc, claim) === claim.value || isVersion(valueAt(doc, claim));
 }
 
+// The claim that was laid for a wanted one: that of the same key, or of a package that the kit moves to the other table.
+const laidAs = (wanted, base, want) =>
+  base.find((other) => sameKey(other, wanted)) ??
+  base.find((other) => samePackage(other, wanted) && !want.some((one) => sameKey(one, other)));
+
+// Takes a package to the table of the new kit, with the version that the repository has. Gives the number of its changes.
+function moveTable(doc, before, wanted) {
+  if (!before || sameKey(before, wanted)) return 0;
+  const value = valueAt(doc, before);
+  if (value === undefined || valueAt(doc, wanted) !== undefined) return 0;
+  take(doc, before);
+  put(doc, { ...wanted, value });
+  return 1;
+}
+
 // Moves the text from the claims `base` to the claims `want`. `found` is the claims that the consumer had before the
 // kit came; they stay when the kit goes. `own` and `changed` name the values that stop the command, and with `adopt`
 // the kit's value wins over the consumer's own. `replaced` names it, and a version that was moved and is now too low.
@@ -163,18 +182,23 @@ export function merge(text, { want, base = [], found = [], adopt = false, path }
   const doc = text === undefined ? {} : parse(text, path);
   const result = { own: [], changed: [], replaced: [], count: 0 };
   // A package that the consumer had first is theirs also when the kit asks for a later version.
-  const isFound = (claim) => has(found, claim) || (isPackage(claim) && found.some((other) => sameKey(other, claim)));
+  const isFound = (claim) =>
+    has(found, claim) || (isPackage(claim) && found.some((other) => samePackage(other, claim)));
   result.found = want.filter(isFound);
   const goes = base.filter(
-    (claim) => !has(want, claim) && !has(found, claim) && !want.some((other) => sameKey(other, claim)),
+    (claim) =>
+      !has(want, claim) &&
+      !has(found, claim) &&
+      !want.some((other) => sameKey(other, claim) || samePackage(other, claim)),
   );
   for (const claim of goes.filter((one) => goesWith(doc, one))) {
     take(doc, claim);
     result.count++;
   }
   for (const wanted of want) {
+    const before = isFound(wanted) ? undefined : laidAs(wanted, base, want);
+    result.count += moveTable(doc, before, wanted);
     const claim = placed(doc, wanted);
-    const before = base.find((other) => sameKey(other, wanted));
     const verdict = verdictOn(doc, claim, before, adopt);
     if (verdict === "put") {
       if (stateOf(doc, claim) === "other" && valueAt(doc, claim) !== before?.value)

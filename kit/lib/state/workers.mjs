@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { contentOn, gitIn } from "./checkout.mjs";
 import { commitAt, graphql, repositoryField } from "./github.mjs";
 import { failed, good } from "./reading.mjs";
+import { addressOf, openWork } from "./work.mjs";
 
 const POOLS = ".claude/skills/new-cloud-session";
 const minutesBetween = (from, to) => Math.floor((new Date(to) - new Date(from)) / 60000);
@@ -125,8 +126,8 @@ export function taskState({ task, base, branch, tip, postedAt }, now, staleMinut
 async function landedOn(run, repository, github, sha, base) {
   const git = gitIn(run, repository.path);
   try {
-    await git("cat-file", "-e", `${sha}^{commit}`).catch(() =>
-      run("git", ["-C", repository.path, "fetch", "-q", "--no-write-fetch-head", "--no-auto-maintenance", `git@github.com:${github}.git`, sha], { seconds: 60 }),
+    await git("cat-file", "-e", `${sha}^{commit}`).catch(async () =>
+      run("git", ["-C", repository.path, "fetch", "-q", "--no-write-fetch-head", "--no-auto-maintenance", await addressOf(run, repository.path, github), sha], { seconds: 60 }),
     );
     return { base, answer: await contentOn(git, sha, base, [".collab"]) };
   } catch (error) {
@@ -134,9 +135,41 @@ async function landedOn(run, repository, github, sha, base) {
   }
 }
 
+// What both questions of GraphQL answer for one worker, where GitHub refuses GraphQL, as it does in a cloud session: one fetch by
+// git, and one call of REST for the time of the last push.
+async function readByGit(run, { here, repository, github, name }) {
+  const [{ tips, file, versions }, { pushed_at: pushedAt }] = await Promise.all([openWork(run, { here, repository, github }), run("gh", ["api", `repos/${github}`], { seconds: 40 }).then(JSON.parse)]);
+  const own = Object.keys(tips).filter((branch) => branch.startsWith("claude/"));
+  const path = `.collab/${name}.md`;
+  const [tasks, lease, [posted]] = await Promise.all([file(path), file(".collab/lease"), versions(path, ["-1"])]);
+  const setups = own.map((branch) => branch.slice("claude/".length)).filter((branch) => branch.startsWith(setupPrefix(name)));
+  return {
+    worker: { pushedAt, branches: { totalCount: own.length }, setups: { nodes: setups.map((branch) => ({ name: branch, target: tips[`claude/${branch}`] })) }, tasks: tasks === null ? null : { text: tasks }, lease: lease === null ? null : { text: lease }, collab: posted ? { target: { history: { nodes: [posted] } } } : null },
+    tips: Object.fromEntries(parseTasks(tasks).map((task, index) => [`t${index}`, tips[branchOf(name, task)] ? { target: tips[branchOf(name, task)] } : null])),
+  };
+}
+
+// The same for a pool, in the form of the two answers of GraphQL. A worker that was not read has its cause.
+async function readPoolByGit(run, { here, repository, pool, githubOf }) {
+  const first = { data: {}, causes: {} };
+  const second = { data: {}, causes: {} };
+  await Promise.all(
+    pool.map(async (name) => {
+      try {
+        const { worker, tips } = await readByGit(run, { here, repository, github: githubOf(name), name });
+        first.data[name] = worker;
+        second.data[name] = tips;
+      } catch (error) {
+        first.causes[name] = error.message;
+      }
+    }),
+  );
+  return [first, second];
+}
+
 // Reads one pool: { anvil: reading }. `fetched` is the reading of the product's own fetch, because a worker's
 // setup is compared with its main.
-export async function readWorkers(run, { repository, pool, fetched, base, staleMinutes = 60 }, now) {
+export async function readWorkers(run, { here, repository, pool, fetched, base, staleMinutes = 60 }, now) {
   const owner = repository.github.split("/")[0];
   const githubOf = (name) => `${owner}/${repository.workers}-${name}`;
   const allFail = (cause) => Object.fromEntries(pool.map((name) => [name, failed(cause, now)]));
@@ -152,7 +185,9 @@ export async function readWorkers(run, { repository, pool, fetched, base, staleM
       second = await graphql(run, asked.map((name) => `${repositoryField(name, githubOf(name))} { ${tasksOf[name].map((task, index) => commitAt(`t${index}`, branchOf(name, task))).join(" ")} }`));
     }
   } catch (error) {
-    return allFail(error.message);
+    if (!/GraphQL/.test(error.message)) return allFail(error.message);
+    [first, second] = await readPoolByGit(run, { here, repository, pool, githubOf });
+    for (const name of pool) tasksOf[name] = parseTasks(first.data[name]?.tasks?.text);
   }
 
   const git = gitIn(run, repository.path);

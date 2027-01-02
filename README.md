@@ -15,7 +15,7 @@ You need Node.js 24 or later, git with your name and email (`git config --global
 2. Lay the kit.
 
    ```sh
-   npx -y --min-release-age=0 @polycode-public/agentic-lib@9.1.0 init
+   npx -y --min-release-age=0 @polycode-public/agentic-lib@9.2.0 init
    ```
 
 3. Start Claude Code.
@@ -32,7 +32,7 @@ A repository that has files of its own keeps them. No command replaces a file th
 
 ## The commands
 
-Each is `npx -y --min-release-age=0 @polycode-public/agentic-lib@9.1.0 <command>`. `--min-release-age=0` is there because the `.npmrc` of the kit makes npm wait 14 days for a new version.
+Each is `npx -y --min-release-age=0 @polycode-public/agentic-lib@9.2.0 <command>`. `--min-release-age=0` is there because the `.npmrc` of the kit makes npm wait 14 days for a new version.
 
 | Command                  | What it does                                                                                                       |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------ |
