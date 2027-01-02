@@ -116,6 +116,23 @@ A fragment is the kit's or a part's file at a path of `[merge]`. The fragments o
 - Claim few keys. A claimed key is one that the repository cannot change.
 - A write formats the JSON file with its own indent.
 
+**A package under `dependencies` or `devDependencies`** is the one claim that does not need the kit's text, because Dependabot raises it and `npm install --save-dev` writes an exact version. It holds in each of the two tables, when the lowest version that it allows is the kit's lowest version or a later one. `check` passes, and `update` keeps it, with `--adopt` too. A later major version holds: the tests of the part say whether it works.
+
+| The repository has                                          | `check` and `update`                                               | `remove` of the part |
+| ----------------------------------------------------------- | ------------------------------------------------------------------ | -------------------- |
+| The kit's version or a later one                            | Holds, and stays                                                   | Goes                 |
+| No version: a tag, `*`, `file:`, an address, a `workspace:` | Holds, and stays: it is the choice of a person                     | Stays                |
+| The package in the other table                              | Holds, and stays there                                             | Stays                |
+| The package before the part came                            | Holds when it is not lower                                         | Stays                |
+| A lower version                                             | Named, and `update` stops                                          | Stays                |
+| A version that a new kit has a later lowest version than    | `update` takes the kit's, and prints the old one with the way back | Goes                 |
+
+## Actions of the workflows
+
+Dependabot also moves the commit of an action in a laid workflow. So the pin has the refs of each laid workflow, `uses`, and a workflow that differs in them alone is as it was laid: `check` passes, `remove` takes it, and `update` lays the new text with the ref of the repository. The ref of the package comes back when the package moved it to a later version. That is a commit in place of a commit, or a version in place of a version, such as `@v9`. Another action, a branch, or a tag in place of a commit is a change of the file.
+
+A pin of 9.0.0 has no refs. There a workflow with a moved ref holds only when its new text has no other change. Else `update` stops: restore the file from the commit that laid it, run `update`, and let Dependabot raise it again.
+
 ## Parts
 
 A part has the same mechanism. `part.toml` has the keys `once`, `verbatim`, `[rename]` and `[merge]` of `kit.toml`, and these:
@@ -220,7 +237,7 @@ The second one has every part, under "Added here" or "On offer", and the command
 }
 ```
 
-`sha256` is of the file as laid, with the facts filled. A merged file has its claims instead, because the rest of it is the repository's. `created` says that the file came from the command. `found` is the claims that the repository had before the command came, and they stay when a part goes.
+`sha256` is of the file as laid, with the facts filled. A merged file has its claims instead, because the rest of it is the repository's. `created` says that the file came from the command. `found` is the claims that the repository had before the command came, and they stay when a part goes. `uses` is the refs of the actions of a laid workflow ("Actions of the workflows").
 
 `check` gives one line for each cause: a laid file that changed, is missing or lost its executable bit; a claim that does not hold; a missing fact; a pin of another version; a part that another part requires and that is absent; a pin that differs from what the package lays. The last one also shows a fact with a new value.
 

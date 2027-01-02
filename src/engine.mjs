@@ -16,6 +16,7 @@ import { stoppedByModules } from "./module-type.mjs";
 import { adoptCommand, ROOT } from "./package.mjs";
 import { readPin } from "./pin.mjs";
 import { Refusal } from "./refusal.mjs";
+import { differsInUses, isAsLaid, keepUses, reaches } from "./versions.mjs";
 
 const seedsDir = resolve(ROOT, "seeds");
 const missionsDir = resolve(ROOT, "missions");
@@ -70,8 +71,15 @@ function mergeShared(now, wanted) {
       own.push(`package.json: ${name} is ${JSON.stringify(mine)}, and the engine has ${JSON.stringify(theirs)}`);
   };
   for (const key of SHARED) {
-    merged[key] = { ...now[key], ...wanted[key] };
-    for (const [name, value] of Object.entries(wanted[key])) differs(`${key}.${name}`, now[key]?.[name], value);
+    // A package that the repository has at the version of the engine or a later one stays as it is.
+    const isThere = ([name, value]) =>
+      key === "devDependencies" &&
+      [now.devDependencies, now.dependencies].some(
+        (table) => table?.[name] !== undefined && reaches(table[name], value),
+      );
+    const comes = Object.entries(wanted[key]).filter((one) => !isThere(one));
+    merged[key] = { ...now[key], ...Object.fromEntries(comes) };
+    for (const [name, value] of comes) differs(`${key}.${name}`, now[key]?.[name], value);
   }
   differs("type", now.type, wanted.type);
   return { merged, own };
@@ -117,6 +125,17 @@ export function readMission(asked) {
   return { name, bytes: readFileSync(join(missionsDir, `${name}.md`)) };
 }
 
+// A workflow of the engine. When the one that is there differs in the refs of its actions alone, as after a pull request of
+// Dependabot, the refs of the repository stay.
+function workflow({ target, pin }, file) {
+  const step = seed(`workflows/${file}`, `.github/workflows/${file}`, `workflows/${file}`);
+  const disk = readState(target, step.path);
+  const laid = pin?.files[step.path];
+  if (!disk.bytes) return step;
+  const isMoved = differsInUses(step.path, disk.bytes, step.bytes) || (laid?.uses && isAsLaid(step.path, disk, laid));
+  return isMoved ? { ...step, bytes: keepUses(step.bytes, disk.bytes, laid?.uses) } : step;
+}
+
 // Every file that the job lays, in the sections of its report. Nothing is written here.
 function planOf({ target, purge, mission, pin }) {
   const isThere = (path) => !readState(target, path).absent;
@@ -124,12 +143,7 @@ function planOf({ target, purge, mission, pin }) {
   const once = (path, label) =>
     purge || !isThere(path) ? seed(path, path, label) : { path, label: path, skip: "already exists" };
   const sections = [
-    [
-      "Workflows",
-      readdirSync(join(seedsDir, "workflows")).map((file) =>
-        seed(`workflows/${file}`, `.github/workflows/${file}`, `workflows/${file}`),
-      ),
-    ],
+    ["Workflows", readdirSync(join(seedsDir, "workflows")).map((file) => workflow({ target, pin }, file))],
     ["Guidance", [seed("AGENTS.md", "AGENTS.md")]],
     ["Config", [once("agentic-lib.toml"), packageJson({ target, purge, pin })]],
     [
@@ -168,7 +182,7 @@ function ownOf({ target, pin, steps }) {
       const rest = MERGES[by].merge(disk.bytes.toString("utf8"), { want: [], base: claims, found, path });
       return created && rest.empty ? [] : [{ path }];
     }
-    if (laid?.sha256 === disk.sha256) return [];
+    if (laid && isAsLaid(path, disk, laid)) return [];
     if (path === "INTENT.md" && intents().some((text) => text.equals(disk.bytes))) return [];
     return [{ path }];
   });

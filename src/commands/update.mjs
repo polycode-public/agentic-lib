@@ -37,4 +37,5 @@ export function run(args) {
   const result = change({ target, pin, parts: pin.parts, adopt, dryRun, factsText, again });
   for (const note of notes) console.log(note);
   printChange(result, { dryRun, before: pin.version });
+  if (result.newPackages) console.log("Before the next push, run: npm install");
 }

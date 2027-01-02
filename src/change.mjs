@@ -4,6 +4,7 @@
 // Moves a target from what its pin says to what the running package lays. `init`, `update`, `add` and `remove` are this
 // one step with other lists of parts. The whole plan is made first, and a refusal writes nothing.
 
+import { isDeepStrictEqual } from "node:util";
 import { applyWrites, readState, sha256 } from "./disk.mjs";
 import { desiredFiles } from "./desired.mjs";
 import { FACTS_FILE } from "./facts.mjs";
@@ -16,15 +17,18 @@ import { PIN_FILE, pinBytes } from "./pin.mjs";
 import { Refusal } from "./refusal.mjs";
 import { stoppedByModules } from "./module-type.mjs";
 import { KIT } from "./sets.mjs";
+import { differsInUses, isAsLaid, keepUses, usesOf } from "./versions.mjs";
 
 const plural = (number, word) => `${number} ${word}${number === 1 ? "" : "s"}`;
 
 // `found` says that the repository had this text before the command came. It stays when the part goes.
-const recordOf = ({ kind, set, sha256, executable }, found = false) => ({
+// `uses` is the refs of the actions of a workflow as the package has them: a tool moves those in the file.
+const recordOf = ({ path, kind, set, sha256, executable, bytes }, found = false) => ({
   ...(kind === "once" && { kind }),
   set,
   sha256,
   ...(executable && { executable }),
+  ...(kind !== "once" && usesOf(path, bytes) && { uses: usesOf(path, bytes) }),
   ...(found && { found }),
 });
 
@@ -90,17 +94,26 @@ class Plan {
     else this.writes.push({ path, action: disk.absent ? "add" : "replace", bytes });
   }
 
+  // Whether a laid workflow changed in the refs of its actions alone. A pin of 9.0.0 has no refs, so the new text stands for the old.
+  isMoved({ path, bytes }, disk, old) {
+    if (!old || disk.absent || disk.sha256 === old.sha256) return false;
+    return old.uses ? isAsLaid(path, disk, old) : differsInUses(path, disk.bytes, bytes);
+  }
+
   whole(want, disk) {
-    const { path, bytes, executable } = want;
+    const { path, executable } = want;
     const laid = this.before.get(path);
     const old = laid?.kind === "merge" ? undefined : laid;
+    const isMoved = this.isMoved(want, disk, old);
+    const bytes = isMoved ? keepUses(want.bytes, disk.bytes, old.uses) : want.bytes;
+    const isSame = disk.bytes?.equals(bytes) ?? false;
     // After a new text the file is the kit's. A run that broke off before the pin also leaves files that count as found.
-    const isFound = disk.sha256 === want.sha256 && (laid ? laid.found === true : true);
+    const isFound = isSame && (laid ? laid.found === true : true);
     this.files.set(path, recordOf(want, isFound));
     if (disk.absent) this.writes.push({ path, action: "add", bytes, executable });
-    else if (disk.sha256 === want.sha256) {
+    else if (isSame) {
       if (disk.executable !== executable) this.writes.push({ path, action: "replace", bytes, executable });
-    } else if (old?.sha256 === disk.sha256 || (this.adopt && !old)) {
+    } else if (isMoved || old?.sha256 === disk.sha256 || (this.adopt && !old)) {
       if (!old) this.adopted.push({ path });
       this.writes.push({ path, action: "replace", bytes, executable });
     } else if (old) this.changed.push(path);
@@ -167,7 +180,7 @@ class Plan {
         this.writes.push({ path, action: "merge", bytes: Buffer.from(text), note: plural(count, "value") });
     } else if (old.kind === "once") {
       if (partGoes && disk.sha256 === old.sha256) this.writes.push({ path, action: "delete" });
-    } else if (disk.sha256 !== old.sha256) this.changed.push(path);
+    } else if (!isAsLaid(path, disk, old)) this.changed.push(path);
     else if (!old.found) this.writes.push({ path, action: "delete" });
   }
 
@@ -192,6 +205,17 @@ class Plan {
         [...this.own, ...(this.again ? [`To replace them, run: ${adoptCommand(this.target, this.again)}`] : [])],
       );
   }
+}
+
+// Whether the writes change what `npm install` brings, so that package-lock.json is behind.
+function movesPackages(target, writes) {
+  const write = writes.find(({ path }) => path === "package.json");
+  if (!write?.bytes) return false;
+  const tables = (bytes) => {
+    const { dependencies = {}, devDependencies = {} } = JSON.parse(bytes ?? "{}");
+    return [dependencies, devDependencies];
+  };
+  return !isDeepStrictEqual(tables(readState(target, write.path).bytes), tables(write.bytes));
 }
 
 // Gives the writes, in order, the new pin's files, and the parts with those that they require. With `dryRun` it writes
@@ -225,6 +249,7 @@ export function change({
   const disk = readState(target, PIN_FILE);
   if (!disk.bytes?.equals(bytes))
     plan.writes.push({ path: PIN_FILE, action: disk.absent ? "add" : "replace", bytes, executable: false });
+  const newPackages = movesPackages(target, plan.writes);
   const copies = keepOwn(target, plan.adopted, { dryRun });
   if (!dryRun) applyWrites(target, plan.writes);
   return {
@@ -234,6 +259,7 @@ export function change({
     files: plan.files,
     parts,
     facts,
+    newPackages,
     hooks: [...hooks.lines, ...(hooks.set && !dryRun ? [setHooks(target)] : [])],
   };
 }
