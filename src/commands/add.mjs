@@ -21,7 +21,7 @@ export function run(args) {
     "the name of a part, or more",
   );
   if (mission && !names.includes(ENGINE)) throw new WrongUsage("--mission is an option of add engine.");
-  // A repository of the fleet has the engine and no kit. The engine refreshes its own files there and keeps no pin.
+  // A repository can have the engine and no kit. The engine refreshes its own files there and keeps no pin.
   if (names.every((name) => name === ENGINE) && !readPin(target)) return runEngine({ target, dryRun, mission });
   const pin = requireCurrentPin(target);
   const result = change({ target, pin, parts: [...pin.parts, ...names], adopt, dryRun });

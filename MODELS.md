@@ -53,7 +53,12 @@ ANTHROPIC_API_KEY = sk-ant-...
 
 `add engine` lays no MCP server. A run attaches the servers of `.mcp.json` when the repository has that file and the secret
 `MARGINALIA_API_KEY`, and it lets claude use three read tools of one server: `seon_describe`, `seon_impact` and `seon_search` of
-`marginalia-seon`. To give a run a graph of your repository:
+`marginalia-seon`.
+
+**Your server must have the name `marginalia-seon`**, because `transform.yml` allows the three tools under that name alone. Under
+another name the server starts, and claude may not use it.
+
+To give a run a graph of your repository:
 
 1. Have a program that is an MCP server with those three tools, and that a runner of GitHub can start.
 2. In the repository, run `claude mcp add --scope project marginalia-seon -- <the command that starts it>`. It writes `.mcp.json`.

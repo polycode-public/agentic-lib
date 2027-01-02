@@ -122,10 +122,9 @@ function problemsIn(text, names = NAMES, shortNames = SHORT_NAMES) {
 describe("the names of the estate that the kit comes from", () => {
   it.each(["kit", "parts", "seeds", "components", "missions"])("are in no file of %s/, and in no path", (folder) => {
     const ours = Object.keys(tree(join(ROOT, folder))).filter((path) => !`${folder}/${path}`.startsWith(THEIRS));
+    const textOf = (path) => withoutPublished(`${folder}/${path}`, readFileSync(join(ROOT, folder, path), "utf8"));
     const problems = ours.flatMap((path) =>
-      problemsIn(
-        `${path}\n${withoutPublished(`${folder}/${path}`, readFileSync(join(ROOT, folder, path), "utf8"))}`,
-      ).map(
+      problemsIn(`${path}\n${textOf(path)}`).map(
         (problem) =>
           `${folder}/${path}, line ${problem.replace(/^\d+/, (line) => (line === "1" ? "0 (its path)" : line - 1))}`,
       ),

@@ -29,7 +29,7 @@ async function showHelp() {
   const lines = modules.flatMap(({ help }) => help).map(([usage, text]) => `  ${usage.padEnd(24)} ${text}`);
   console.log(
     [
-      "@polycode-public/agentic-lib — the software factory's kit, and the intentïon delivery engine\n",
+      "@polycode-public/agentic-lib — the software factory's kit, and the delivery engine\n",
       "Usage:",
       ...lines,
       OPTIONS,
