@@ -37,7 +37,7 @@ test("a set goes from its approval to its merge, and each command can run twice"
   assert.match(world.lane(...land).text, /AB2 is wip/, "nothing lands before every lane is done");
   world.answer("ab2", { "c.txt": "CC\n" });
   assert.match(world.lane("state").text, /next:\n {2}bin\/lane land heron shop/);
-  assert.match(world.lane("land", "heron", "shop").text, /--why "AB1/);
+  assert.match(world.lane("land", "heron", "shop").text, /--why 'AB1/);
   assert.equal(world.lane(...land).status, 0);
   assert.match(world.lane(...land).text, /with 0 new commits/);
   const log = sh(world.origins.shop, "log", "--format=%s|%(trailers:key=Claude-Model,valueonly,separator=%x2C)|%(trailers:key=Claude-Session,valueonly,separator=%x2C)", "main..claude/heron-set");

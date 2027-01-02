@@ -27,6 +27,21 @@ test("a red run, a review comment, a moved lane and a strange commit each stop t
   assert.match(world.lane("land", "heron", "shop", "--why", "AB1: x").text, /1 commits that no landing made/);
 });
 
+test("a commit that only says that it is a landing, and the landing of a task that left the set, stop the merge", () => {
+  const world = openedWorld(documentOf([brief("AB1")]));
+  sh(world.shop, "fetch", "-q", "origin");
+  const tip = sh(world.shop, "rev-parse", "origin/claude/heron-ab1");
+  const landing = sh(world.shop, "rev-parse", "origin/claude/heron-set");
+  for (const [line, files] of [[`From claude/heron-ab1 at ${tip}.`, { "a.txt": "A\n", "extra.txt": "x\n" }], [`From claude/heron-ab9 at ${tip}.`, { "b.txt": "x\n" }]]) {
+    sh(world.shop, "switch", "-q", "-C", "claude/heron-set", landing);
+    world.push(world.shop, `AB1: a capital\n\n${line}`, files);
+    refusesToMerge(world, /question landed: 1 commits of the branch are no landing/);
+    assert.match(world.lane("land", "heron", "shop", "--why", "AB1: x").text, /1 commits that no landing made/);
+    sh(world.origins.shop, "update-ref", "refs/heads/claude/heron-set", landing);
+  }
+  assert.match(world.lane("merge", "heron", "shop").text, /^merged pull request 7/);
+});
+
 test("a second landing has a branch and a pull request of its own, and leaves the first as it was", () => {
   const text = documentOf([brief("AB1")]);
   const world = openedWorld(text);

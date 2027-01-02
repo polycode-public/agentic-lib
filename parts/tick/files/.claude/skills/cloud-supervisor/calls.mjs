@@ -99,7 +99,8 @@ const eventCall = (does, made, [task, event], { github }, clauses) =>
     action: "create_webhook_trigger",
     body: { hook_type: "app", source: "github", scope_id: `github.com/${github}`, events: ["push"], routine_trigger_id: idOf(made, task), filter: { clauses } },
   };
-const updateCall = (does, id, body) => ({ does, action: "update", trigger_id: id, body: { enabled: true, ...body } });
+// Each call that switches a task on takes the connectors away, because somebody can have added one on claude.ai since.
+const updateCall = (does, id, body) => ({ does, action: "update", trigger_id: id, body: { enabled: true, clear_mcp_connections: true, ...body } });
 const createCall = (does, task, body) => ({ does, makes: task, action: "create", body: { name: `supervisor: ${task}`, enabled: true, clear_mcp_connections: true, ...body } });
 const onMain = (path) => [
   { field: "push.branch", op: "FILTER_OP_EQ", values: ["main"] },
@@ -125,12 +126,13 @@ export function setUpCalls(productName, { made, repositories, settings, now = ne
   const tick = { cron_expression: `${minute} * * * *`, job_config: jobOf(sources, environment, tickModel, tickPrompt(supervisor, product, tickModel)) };
   const worker = { job_config: jobOf(sources, environment, workerModel, workerPrompt(supervisor, product, workerModel)) };
   // claude.ai wants a schedule also for a task that an event starts, so the one date of the worker is half a year away.
+  // A task is switched off after its one date, so each set-up moves it.
   const noSchedule = { run_once_at: `${new Date(now.getTime() + HALF_A_YEAR).toISOString().slice(0, 10)}T12:00:00Z` };
   return [
     !made.tick.id && createCall("makes the tick, switched off until the last call", "tick", { ...tick, enabled: false }),
     // Before the rest, because claude.ai refuses it when the Claude GitHub App has no access to the product, and nothing runs then.
     eventCall("a worker's push starts the tick", made, ["tick", `branches:${productName}`], product, [{ field: "push.branch", op: "FILTER_OP_GLOB", values: ["claude/*"] }]),
-    made.worker.id ? updateCall("the worker gets the product and goes on", made.worker.id, worker) : createCall("makes the worker. Its one date is half a year away, because a task file starts it", "worker", { ...noSchedule, ...worker }),
+    made.worker.id ? updateCall("the worker gets the product and a new date, and goes on", made.worker.id, { ...noSchedule, ...worker }) : createCall("makes the worker. Its one date is half a year away, because a task file starts it", "worker", { ...noSchedule, ...worker }),
     eventCall("a task file on main starts the worker", made, ["worker", "tasks"], supervisor, onMain("tasks/**")),
     eventCall("a command on main starts the tick", made, ["tick", "commands"], supervisor, onMain("commands/**")),
     updateCall("the tick gets the product and goes on, with one run an hour for a push that was lost", idOf(made, "tick"), tick),

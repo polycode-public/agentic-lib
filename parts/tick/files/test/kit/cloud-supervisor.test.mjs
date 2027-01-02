@@ -92,6 +92,19 @@ test("a second set-up makes no task and no event again, and another product gets
   assert.equal(calls[0].body.routine_trigger_id, "trig_tick");
 });
 
+test("no call that switches a task on leaves it a connector", () => {
+  for (const made of [nothing(), recorded(setUp("shop", two))]) {
+    const on = setUp("shop", two, made).filter(({ body }) => body.enabled);
+    assert.equal(on.length, 2);
+    for (const { body } of on) assert.equal(body.clear_mcp_connections, true);
+  }
+});
+
+test("each set-up moves the one date of the worker, which switches it off", () => {
+  const worker = setUp("shop", two, recorded(setUp("shop", two))).find(({ trigger_id: id }) => id === "trig_worker");
+  assert.equal(worker.body.run_once_at, "2027-06-27T12:00:00Z");
+});
+
 test("a set-up that stopped part-way goes on with what is not made", () => {
   const calls = setUp("shop", two);
   const made = recorded(calls.slice(0, 1));
@@ -139,6 +152,12 @@ test("each prompt names files that exist", () => {
     assert.ok(paths.length);
     for (const path of paths) assert.ok(existsSync(join(HERE, path)), path);
   }
+});
+
+test("the stop and the check look for the tasks on claude.ai, and not in made.json alone", () => {
+  const text = readFileSync(join(HERE, ".claude/skills/cloud-supervisor/SKILL.md"), "utf8");
+  const names = setUp("shop", two).filter(({ action }) => action === "create").map(({ body }) => body.name);
+  for (const part of [text.split("## Step 1 of 5")[1].split("## Step 2 of 5")[0], text.split("## `/cloud-supervisor stop`")[1]]) for (const name of ["`list`", ...names]) assert.ok(part.includes(name), name);
 });
 
 test("made.json has a record for each task", () => {

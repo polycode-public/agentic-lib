@@ -8,7 +8,7 @@ repository, or one whose clone is beside it. With two clones, no hook runs here.
 
 1. **Take a task.** In the clone of this repository, run `bin/lane claim --model <your exact model id>`. It prints the
    folder to work in, the branch that it made and the task message. When the product is this repository, the folder is a
-   worktree beside the clone, and the clone stays on `main`. It passes over a task whose product has no clone here. On an
+   worktree beside the clone, and the clone stays on `main`. It passes over a task whose product has no clone here, and over one that no approved set has. On an
    end of 3, no task waits: end with that line. On an end of 1, print the cause and end.
 2. **Read `CLAUDE.md` in that folder** for the rules of the code and the tests. What it says of the board, the handover
    file and pull requests is for the coordinator. Then do what `brief:` asks, in that folder and on that branch. Do nothing that

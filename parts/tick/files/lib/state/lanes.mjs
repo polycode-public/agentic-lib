@@ -92,22 +92,41 @@ export async function fetchAll(git) {
 
 export const tipOfBranch = async (git, branch) => (await git(["for-each-ref", "--format=%(objectname)", `${REMOTE}${branch}`])).trim() || null;
 
-// What is on the set's branch: { <branch of a lane>: <the tip that landed> }, and how many of its commits are no landing.
+// The tree of a lane at `tip` on `parent`, and the commit where the lane left its base. It throws on a conflict.
+async function joinLane(git, { base, tip }, parent) {
+  const bases = [MAIN, ...(base === "main" || !(await tipOfBranch(git, base)) ? [] : [`${REMOTE}${base}`])];
+  const fork = (await git(["merge-base", tip, ...bases])).trim();
+  const tree = (await git(["merge-tree", "--write-tree", "--no-messages", `--merge-base=${fork}`, parent, tip])).trim();
+  return { fork, tree };
+}
+
+// What is on the set's branch: { <branch of a lane>: <the tip that landed> }, and how many of its commits are no landing. Anyone who can
+// push can write the line of a landing, so a commit counts when it holds what its lane gives on its parent, and nothing else.
 const FROM = /^From (claude\/\S+) at ([0-9a-f]{40})\.$/m;
-export async function landedOn(git, branchOfSet) {
+export async function landedOn(git, branchOfSet, briefs, set) {
   if (!(await tipOfBranch(git, branchOfSet))) return { landed: {}, strange: 0 };
-  const bodies = (await git(["log", "-z", "--format=%B", `${MAIN}..${REMOTE}${branchOfSet}`])).split("\0").filter((body) => body.trim());
-  const found = bodies.map((body) => body.match(FROM)).filter(Boolean);
-  return { landed: Object.fromEntries(found.map(([, branch, sha]) => [branch, sha])), strange: bodies.length - found.length };
+  const commits = (await git(["log", "-z", "--format=%H%n%T%n%P%n%B", `${MAIN}..${REMOTE}${branchOfSet}`])).split("\0").filter((text) => text.trim());
+  const landed = {};
+  let strange = 0;
+  for (const text of commits) {
+    const [, tree, parents, ...body] = text.replace(/^\n/, "").split("\n");
+    const [, branch, tip] = body.join("\n").match(FROM) ?? [];
+    const brief = briefs.find(({ key }) => laneBranch(set, key) === branch);
+    const isLanding = brief && !landed[branch] && !parents.includes(" ") && (await joinLane(git, { ...brief, tip }, parents).catch(() => null))?.tree === tree;
+    if (isLanding) landed[branch] = tip;
+    else strange++;
+  }
+  return { landed, strange };
 }
 
 const minutesSince = (time, now) => Math.floor((now - new Date(time)) / 60000);
 
 // The state of each task message of one repository: new, busy, stale, wip, not-done, done, landed or moved.
 export async function readLanes(supervisor, product, cloudSet, repository, now) {
-  const { landed, strange } = await landedOn(product, cloudSet.branch);
+  const briefs = cloudSet.briefs.filter((one) => one.repository === repository);
+  const { landed, strange } = await landedOn(product, cloudSet.branch, briefs, cloudSet.set);
   const lanes = [];
-  for (const brief of cloudSet.briefs.filter((one) => one.repository === repository)) {
+  for (const brief of briefs) {
     const branch = laneBranch(cloudSet.set, brief.key);
     const tip = await tipOfBranch(product, branch);
     const posted = (await supervisor(["log", "-1", "--format=%cI", MAIN, "--", taskFile(cloudSet.set, brief.key)])).trim();
@@ -155,10 +174,11 @@ export async function startLane(run, supervisor, { path, set, brief, by }) {
   }
 }
 
-// A worker takes the oldest task file that has no branch yet and whose product has a clone here. The first commit of
+// A worker takes the oldest task file that has no branch yet, whose product has a clone here and whose message a person approved:
+// `refusalOfTask(set, brief)` says why not, or null. A pull request can bring a file under tasks/ to main too. The first commit of
 // the branch is the claim: of two workers that make it, GitHub takes one push and refuses the other. The checkout of this
 // repository holds the board and stays on main, so a lane of this repository gets a worktree.
-export async function claimLane(run, supervisor, repositories, { here, now, by }) {
+export async function claimLane(run, supervisor, repositories, { here, now, by, refusalOfTask }) {
   const files = (await supervisor(["ls-tree", "--name-only", "-z", MAIN, "--", "tasks/"])).split("\0").flatMap((file) => {
     const [, set, key] = file.match(/^tasks\/([a-z]+)-([a-z]+[0-9]+[a-z]?)\.md$/) ?? [];
     return set ? [{ file, set, key }] : [];
@@ -174,6 +194,11 @@ export async function claimLane(run, supervisor, repositories, { here, now, by }
     await fetchAll(product);
     const branch = laneBranch(set, key);
     if (await tipOfBranch(product, branch)) continue;
+    const refusal = await refusalOfTask(set, brief);
+    if (refusal) {
+      console.error(`${file} is left: ${refusal}`);
+      continue;
+    }
     const base = await tipOfBranch(product, brief.base);
     if (!base) throw new Error(`${file}: ${brief.repository} has no branch ${brief.base}`);
     const claim = await commitTree(product, `${base}^{tree}`, base, `${brief.task} starts\n\n[skip ci]\n\nCollab-Status: wip\n${trailers(by)}\n`);
@@ -200,16 +225,15 @@ const names = (text) => text.split("\0").filter(Boolean);
 // same in the commit. Its author is the person who approved the set, because a product can take commits of known people
 // alone. The trailers name Claude.
 async function landOne(git, lane, parent, { why, by, person }) {
-  const bases = [MAIN, ...(lane.base === "main" ? [] : [`${REMOTE}${lane.base}`])];
-  const fork = (await git(["merge-base", lane.tip, ...bases])).trim();
-  const changed = names(await git(["diff", "--name-only", "--no-renames", "-z", fork, lane.tip]));
-  if (changed.length === 0) throw new Error(`${lane.branch} changes no file`);
-  let tree;
+  let joined;
   try {
-    tree = (await git(["merge-tree", "--write-tree", "--no-messages", `--merge-base=${fork}`, parent, lane.tip])).trim();
+    joined = await joinLane(git, lane, parent);
   } catch (error) {
     throw new Error(`${lane.branch} does not join ${lane.onto}: ${names(error.stdout ?? "").length ? "a conflict" : error.message}`);
   }
+  const { fork, tree } = joined;
+  const changed = names(await git(["diff", "--name-only", "--no-renames", "-z", fork, lane.tip]));
+  if (changed.length === 0) throw new Error(`${lane.branch} changes no file`);
   const message = `${lane.task}: ${why}\n\nFrom ${lane.branch} at ${lane.tip}.\n\n${trailers(by)}\n`;
   const commit = await commitTree(git, tree, parent, message, person);
   if (!sameContent(changed, names(await git(["diff", "--name-only", "--no-renames", "-z", lane.tip, commit])))) throw new Error(`the content proof of ${lane.branch} failed: a file of it is not the same after the landing`);
@@ -230,13 +254,14 @@ export function landingRefusal(cloudSet, repository, { lanes, strange }) {
 }
 
 // What a tick can do next for one repository of an approved set: commands, and what needs a person.
-export function nextSteps(cloudSet, repository, product, pull) {
+export function nextSteps(cloudSet, repository, product, pull, { id, changed = [] } = {}) {
   const { set } = cloudSet;
   const { lanes } = product;
   if (pull && pull.state !== "open") return pull.state === "merged" ? [] : [`question: a person closed pull request ${pull.number} of ${set}`];
-  const isReady = ({ wrong, state, base }) => !wrong && state === "new" && (base === "main" || lanes.some((lane) => lane.branch === base && ["done", "landed"].includes(lane.state)));
+  const isReady = ({ task, wrong, state, base }) => !wrong && !changed.includes(task) && state === "new" && (base === "main" || lanes.some((lane) => lane.branch === base && ["done", "landed"].includes(lane.state)));
   const steps = [
     ...lanes.filter(({ wrong }) => wrong).map(({ task, wrong }) => `question: the task message of ${task || "a task"} in ${set}: ${wrong}`),
+    ...lanes.filter(({ task, state }) => state === "new" && changed.includes(task)).map(({ task }) => `question: the task message of ${task} in ${set} is not the one that ${id} approved, so it needs a new start-set`),
     ...lanes.filter(isReady).map(({ task }) => `bin/lane start ${set} ${task}`),
     ...lanes.filter(({ state }) => ["stale", "not-done", "moved"].includes(state)).map(({ task, state }) => `question: ${set} ${task} is ${state}`),
     ...lanes.flatMap(({ task, state, questions = [] }) => (state === "landed" ? [] : questions.map((text) => `question: ${set} ${task} asks: ${text}`))),
@@ -250,7 +275,7 @@ export function nextSteps(cloudSet, repository, product, pull) {
 export async function landLanes(run, git, { path, cloudSet, lanes, reasons, by, person }) {
   const waiting = lanes.filter(({ state }) => state === "done");
   for (const { task } of waiting) {
-    if (!reasons[task]) throw new Error(`--why "${task}: <what it does and why>" is missing`);
+    if (!reasons[task]) throw new Error(`--why '${task}: <what it does and why>' is missing`);
     if (SKIPS.test(reasons[task])) throw new Error(`the words for ${task} would stop the runs of the pull request`);
   }
   let head = (await tipOfBranch(git, cloudSet.branch)) ?? (await git(["rev-parse", MAIN])).trim();

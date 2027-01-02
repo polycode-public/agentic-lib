@@ -44,6 +44,15 @@ export async function listCommandFiles(git) {
   return { files: files.sort((a, b) => a.id.localeCompare(b.id)), strange: lines.length - files.length };
 }
 
+// The files in the order in which they came to main. The time in a name is the clock of a phone.
+async function inOrder(git, files) {
+  if (files.length < 2) return files;
+  const added = (await git(["log", "--topo-order", "--no-renames", "--diff-filter=A", "--name-only", "--format=%x01", MAIN, "--", "commands/"])).split("\x01").map((names) => names.split("\n"));
+  // The newest commit is the first, and the files of one commit keep the order of their names. A file that a merge brought is not in it, and it is refused.
+  const placeOf = ({ path }) => added.findIndex((names) => names.includes(path));
+  return [...files].sort((a, b) => placeOf(b) - placeOf(a));
+}
+
 export function shapeRefusal({ mode, size }) {
   if (mode !== "100644") return "it is not a plain file";
   return size > MOST_BYTES ? `it is longer than ${MOST_BYTES} bytes` : null;
@@ -62,9 +71,14 @@ export async function refusalOf(git, run, { github, people, pushes }, { path, mo
   if (shape) return shape;
   const commits = await commitsOf(git, path);
   if (commits.length !== 1) return "a later commit changed the file";
+  const gone = await git(["diff-tree", "-r", "--root", "--no-commit-id", "--no-renames", "--diff-filter=D", "--name-only", commits[0], "--", "commands/"]);
+  if (gone.trim()) return "its commit takes another command away, so it can be that one with a new name";
   const push = await pushOf(git, pushes, commits[0]);
   if (push.type !== "push") return `it came to main by ${push.type}, and not by a push`;
-  if (!people.includes(push.login)) return `${push.login ?? "an unknown account"} pushed it, and is not a named person`;
+  // Somebody else can write a commit with the email of a person, and that person can push it with a merge and not see the file.
+  if (push.after !== commits[0]) return "it came to main with later commits, and a command has a push of its own";
+  // GitHub gives a login with the capitals of its owner, and takes it with any.
+  if (!people.some((name) => name.toLowerCase() === push.login?.toLowerCase())) return `${push.login ?? "an unknown account"} pushed it, and is not a named person`;
   const author = await authorOf(run, github, commits[0]);
   return author === push.login ? null : `${push.login} pushed it, and ${author ?? "an unknown account"} wrote it`;
 }
@@ -86,7 +100,7 @@ export async function readCommands(git, run, { github, place }) {
   const pushes = makePushes(run, github);
   let documents;
   const commands = [];
-  for (const file of open) {
+  for (const file of await inOrder(git, open)) {
     const { id, path } = file;
     if (results[id]) {
       commands.push({ id, verdict: "started", reason: `${results[id].holder} started it at ${results[id].at} and wrote no end` });

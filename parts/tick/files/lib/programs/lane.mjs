@@ -15,7 +15,7 @@ import { makeRun } from "../state/run.mjs";
 import { openPull, readSetGates } from "../state/set-gates.mjs";
 import { fetchTickAndMain, gitAt, holdsLock } from "../state/tick.mjs";
 
-const USAGE = 'usage: bin/lane state | start <set> <task> --model <id> | claim --model <id> | land <set> <repository> --why "<task>: <words>" ... --model <id> | open <set> <repository> | wait <set> <repository> [--minutes <1 to 9>] | merge <set> <repository>  [--holder <name>]';
+const USAGE = "usage: bin/lane state | start <set> <task> --model <id> | claim --model <id> | land <set> <repository> --why '<task>: <words>' ... --model <id> | open <set> <repository> | wait <set> <repository> [--minutes <1 to 9>] | merge <set> <repository>  [--holder <name>]";
 const end = (code, message) => {
   (code === 0 ? console.log : console.error)(code === 0 ? message : `bin/lane: ${message}`);
   process.exit(code);
@@ -56,9 +56,9 @@ async function approved(cloudSet) {
   return approvalOf(supervisor, run, { github: repositories.supervisor.github, people, cloudSet });
 }
 async function needApproval(cloudSet) {
-  const { reason, person } = await approved(cloudSet);
-  if (reason) end(3, `${cloudSet.set} is not approved: ${reason}`);
-  return person;
+  const approval = await approved(cloudSet);
+  if (approval.reason) end(3, `${cloudSet.set} is not approved: ${approval.reason}`);
+  return approval;
 }
 async function findSet() {
   await fetchTickAndMain(supervisor);
@@ -87,7 +87,8 @@ const VERBS = {
     await fetchTickAndMain(supervisor);
     const next = [];
     for (const cloudSet of await readCloudSets(supervisor)) {
-      const { reason, id } = await approved(cloudSet);
+      const approval = await approved(cloudSet);
+      const { reason, id } = approval;
       console.log(`${cloudSet.set}: ${reason ? `not approved, ${reason}` : `approved by ${id}`}`);
       for (const name of new Set(cloudSet.briefs.map(({ repository }) => repository))) {
         if (!hasClone(name)) {
@@ -98,7 +99,7 @@ const VERBS = {
         const pull = await pullOf(run, product.repository.github, cloudSet.branch);
         for (const { task, state, branch, tip } of product.lanes) console.log(`  ${name} ${task}: ${state}${tip ? ` (${branch} at ${tip.slice(0, 9)})` : ""}`);
         if (pull) console.log(`  ${name} pull request ${pull.number}: ${pull.state}, ${pull.url}`);
-        if (!reason) next.push(...nextSteps(cloudSet, name, product, pull));
+        if (!reason) next.push(...nextSteps(cloudSet, name, product, pull, approval));
       }
     }
     end(0, next.length ? `next:\n${next.map((line) => `  ${line}`).join("\n")}` : "no lane to move");
@@ -107,7 +108,8 @@ const VERBS = {
     await needLock();
     for (let attempt = 1; ; attempt++) {
       const cloudSet = await findSet();
-      await needApproval(cloudSet);
+      const { id, changed } = await needApproval(cloudSet);
+      if (changed.includes(what)) end(3, `the task message of ${what} is not the one that ${id} approved: the set needs a new start-set`);
       const brief = cloudSet.briefs.find(({ task }) => task === what) ?? end(3, `${set} has no task message for ${what}`);
       const { lanes } = await readProduct(cloudSet, brief.repository);
       const before = lanes.find(({ branch }) => branch === brief.base);
@@ -123,13 +125,20 @@ const VERBS = {
   },
   async claim() {
     await fetchTickAndMain(supervisor);
-    const { path, branch, text } = (await claimLane(run, supervisor, repositories, { here: HERE, now: new Date(), by })) ?? end(3, "no task file waits for a worker");
+    const sets = await readCloudSets(supervisor);
+    const refusalOfTask = async (name, { task, text }) => {
+      const cloudSet = sets.find((one) => one.set === name);
+      if (!cloudSet?.briefs.some((brief) => brief.text === text)) return `no document of a wave set ${name} has this message`;
+      const { reason, changed, id } = await approved(cloudSet);
+      return reason ?? (changed.includes(task) ? `its message is not the one that ${id} approved` : null);
+    };
+    const { path, branch, text } = (await claimLane(run, supervisor, repositories, { here: HERE, now: new Date(), by, refusalOfTask })) ?? end(3, "no task file waits for a worker");
     end(0, `folder: ${path}\nbranch: ${branch}\n\n${text}`);
   },
   async land() {
     await needLock();
     const cloudSet = await findSet();
-    const person = await needApproval(cloudSet);
+    const { person } = await needApproval(cloudSet);
     const { repository, git, lanes, strange } = await readProduct(cloudSet, what);
     const refusal = landingRefusal(cloudSet, what, { lanes, strange });
     if (refusal) end(3, refusal);

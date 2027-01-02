@@ -54,7 +54,7 @@ The set is the name in the arguments, or else the one that `bin/lane state` name
 | No cool-down | `grep -n "^\*\*COOL-DOWN is on since" NEXT.md` finds nothing | Stop. `/wake` is the operator's |
 | No old command waits | `bin/tick commands` says `no open command` | Show it. The first tick would do it |
 | The settings | The table above | Ask for what is missing |
-| The two cloud tasks | `RemoteTrigger` with `list`, against `made.json` in this folder | A task that is gone from claude.ai: put `null` in its `id` and empty its `events` in `made.json` |
+| The two cloud tasks | `RemoteTrigger` with `list`, against `made.json` in this folder | A task that is gone from claude.ai: put `null` in its `id` and empty its `events` in `made.json`. A task with the name `supervisor: tick` or `supervisor: worker` and with this repository as its first source that `made.json` does not have: write its id there, and ask the operator which events its page shows. Never make a second one |
 
 `RemoteTrigger` is a tool of Claude Code. Load it with ToolSearch. When this session does not have it, say so and stop.
 
@@ -147,5 +147,6 @@ Do no work of the set here. A repair on the laptop takes away the proof that the
 
 ## `/cloud-supervisor stop`
 
-Print the calls with `node .claude/skills/cloud-supervisor/calls.mjs stop`, send them, and read both tasks with `get`: `enabled` is
-`false`. The tasks and their events stay, so the next set needs no new ones. Say what is part-way, from `bin/lane state`.
+Print the calls with `node .claude/skills/cloud-supervisor/calls.mjs stop` and send them. Then read `RemoteTrigger` `list`: each task with the
+name `supervisor: tick` or `supervisor: worker` and with this repository as its first source has `enabled` `false`. `made.json` can lack one,
+such as a task whose id nobody wrote down, and the calls do not name it: switch it off with the same `update`. The tasks and their events stay, so the next set needs no new ones. Say what is part-way, from `bin/lane state`.
