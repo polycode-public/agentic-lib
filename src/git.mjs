@@ -7,7 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { quoted } from "./package.mjs";
+import { isHere, quoted } from "./package.mjs";
 import { Refusal } from "./refusal.mjs";
 
 export const HOOKS = ".githooks";
@@ -28,7 +28,7 @@ export function git(target, ...args) {
 
 // A command of git for the target, as the person types it.
 export const gitCommand = (target, ...words) =>
-  ["git", ...(target === process.cwd() ? [] : ["-C", target]), ...words].map(quoted).join(" ");
+  ["git", ...(isHere(target) ? [] : ["-C", target]), ...words].map(quoted).join(" ");
 
 // A command that lays files needs the root of a git repository: git keeps what it lays, and runs its hooks.
 export function requireGit(target) {

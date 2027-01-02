@@ -9,6 +9,7 @@ import { chmodSync, existsSync, lstatSync, readdirSync, rmSync, symlinkSync } fr
 import { dirname, join } from "path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { applyWrites } from "../src/disk.mjs";
+import { isHere } from "../src/package.mjs";
 import { isOlder } from "../src/pin.mjs";
 import { partNames, readPart } from "../src/sets.mjs";
 import {
@@ -879,4 +880,11 @@ describe("isOlder", () => {
     ["10.0.0", "9.9.9", false],
     ["9.1.0", "9.1.0-rc.1", false],
   ])("%s before %s is %s", (a, b, expected) => expect(isOlder(a, b)).toBe(expected));
+});
+
+it("the current folder is the same one through a link, and no other folder is", () => {
+  const folder = newFolder();
+  symlinkSync(process.cwd(), join(folder, "link"));
+  const paths = [join(folder, "link"), process.cwd(), folder, join(folder, "none")];
+  expect(paths.map((path) => isHere(path))).toEqual([true, true, false, false]);
 });
