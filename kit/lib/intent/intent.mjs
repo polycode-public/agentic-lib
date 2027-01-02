@@ -4,7 +4,9 @@
 // INTENT.md and the plans that serve it. The forms are in .claude/skills/build-intent/forms.md.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { mainCheckout } from "../repositories.mjs";
+import { boardElsewhere } from "../state/board.mjs";
 
 const UNWRITTEN = "Nothing is written here yet.";
 const LABEL = "[A-Z]{1,6}[0-9]+[a-z]?";
@@ -136,12 +138,28 @@ const plansIn = (here, folder) => {
 };
 const textOf = (here, file) => (existsSync(join(here, file)) ? readFileSync(join(here, file), "utf8") : "");
 
+// The intent and the plans of a product can be in two repositories: the intent stays with the product, and its supervisor has the
+// plans. Then INTENT.md of the supervisor has the line "**The intent is in**: `../app/INTENT.md`.", and NEXT.md of the product says
+// where the board is. { text } is the intent that the plans here serve, and { elsewhere } the file to go to.
+function intentFor(here) {
+  const text = textOf(here, "INTENT.md");
+  const board = boardElsewhere(textOf(here, "NEXT.md"));
+  if (board) return { elsewhere: board.file };
+  const file = text.match(/^\*\*The intent is in\*\*: `([^`]+)`\./m)?.[1];
+  if (!file) return { text };
+  const path = resolve(mainCheckout(here), file);
+  return existsSync(path) ? { text: readFileSync(path, "utf8") } : { elsewhere: file };
+}
+
 // Where the repository is on the way from its intent to its proof. `state` is one of:
 //   template   nobody wrote the intent            unplanned  no plan has a map of the criteria
 //   changed    INTENT.md and the plans differ     broken     a map has a hole
 //   building   a criterion waits for its proof    done       each criterion has its result
+//   elsewhere  the plans, or the intent, are in another repository: `elsewhere` names the file
 export function readIntent(here) {
-  const intent = parseIntent(textOf(here, "INTENT.md"));
+  const { text, elsewhere } = intentFor(here);
+  if (elsewhere) return { state: "elsewhere", elsewhere, criteria: [], differences: [], problems: [] };
+  const intent = parseIntent(text);
   const maps = (folder) => plansIn(here, folder).map((file) => parseMap(file, textOf(here, file))).filter(Boolean);
   const [open, closed] = [maps("."), maps(ARCHIVE)];
   const problems = open.flatMap(problemsOf);
@@ -166,7 +184,9 @@ export function readIntent(here) {
 // board. In every other case null. A session that starts asks this, so it reads as little as it can.
 export function newFactory(here) {
   if (!existsSync(join(here, "INTENT.md"))) return null;
-  const { criteria, words } = parseIntent(textOf(here, "INTENT.md"));
+  const { text, elsewhere } = intentFor(here);
+  if (elsewhere) return null;
+  const { criteria, words } = parseIntent(text);
   if (criteria.length === 0 && words.length === 0) return "template";
   if (criteria.length > 0 && criteria.every(({ done }) => done)) return null;
   if (plansIn(here, ".").length || plansIn(here, ARCHIVE).length) return null;

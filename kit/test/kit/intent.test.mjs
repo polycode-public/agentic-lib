@@ -38,6 +38,20 @@ const plan = (rows = [ROW1, ROW2], tasks = [TASK], quotes = ["A page that shows 
 const mapOf = (...args) => parseMap("PLAN_X.md", plan(...args));
 const differences = (intent, open = [mapOf()], closed = []) => differencesOf(parseIntent(intent), open, closed);
 
+test("a product under a supervisor: its intent is read from the supervisor, with the plans, and no session plans it again", () => {
+  const box = repository({
+    "app/INTENT.md": INTENT,
+    "app/NEXT.md": "# NEXT\n\n**The board is in**: `../factory/NEXT.md` of `org/factory`.\n",
+    "factory/INTENT.md": "# Intent\n\n**The intent is in**: `../app/INTENT.md`.\n\nThis repository plans it.\n",
+    "factory/PLAN_APP.md": plan(),
+    "other/INTENT.md": "# Intent\n\n**The intent is in**: `../not-here/INTENT.md`.\n",
+  });
+  const states = ["app", "factory", "other"].map((name) => readIntent(join(box, name)));
+  assert.deepEqual(states.map(({ state, elsewhere }) => [state, elsewhere]), [["elsewhere", "../factory/NEXT.md"], ["building", undefined], ["elsewhere", "../not-here/INTENT.md"]]);
+  assert.deepEqual(states[1].criteria.map(({ label }) => label), ["C1", "C2"]);
+  assert.deepEqual(["app", "factory", "other"].map((name) => newFactory(join(box, name))), [null, null, null]);
+});
+
 test("the template has no words and no criteria, also when the person leaves its first line", () => {
   assert.deepEqual(parseIntent(TEMPLATE), { criteria: [], words: [], results: {} });
   assert.deepEqual(parseIntent(`${TEMPLATE}\nMy own words.\n`).words, ["My own words."]);

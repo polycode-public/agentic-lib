@@ -9,7 +9,7 @@ argument-hint: "[what must exist, for whom | the path of a document]"
 
 # build-intent
 
-`INTENT.md` holds what a person wants. This skill builds it, and asks one time. The person may see this kit for the first time today: use plain words, and explain a name of the kit in the sentence that first uses it.
+`INTENT.md` holds what a person wants. In a supervisor its line **The intent is in** names the file of the product, and that file is then the one that each step here means. This skill builds it, and asks one time. The person may see this kit for the first time today: use plain words, and explain a name of the kit in the sentence that first uses it.
 
 ## Where it is
 
@@ -27,6 +27,7 @@ bin/intent
 | A hole in the map | step 5 |
 | Tasks are open | step 7 |
 | Each criterion has its proof | say so in one line, and stop |
+| The intent and its plans are in two repositories | tell the person to open the session in the supervisor that the line names, and stop |
 
 In a cloud session (`CLAUDE_CODE_REMOTE` is `true`), and in a run where nobody can answer, read `.claude/skills/build-intent/places.md` now. When `github` in `repositories.toml` is not the owner and the name of the remote `origin`, which the start of the session also says, do its section "A copy of a template" before step 1.
 

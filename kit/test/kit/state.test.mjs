@@ -6,11 +6,12 @@
 import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { HERE } from "../../lib/repositories.mjs";
+import { boardElsewhere } from "../../lib/state/board.mjs";
 import { handoverPath } from "../../lib/state/handover.mjs";
 import { joinState, readEvents, readFile, readState, writeFile } from "../../lib/state/state.mjs";
 import { boardView, handoverView, issuesView, repositoriesView, roadmapView, workersView } from "../../lib/state/views.mjs";
@@ -293,7 +294,8 @@ test("the file: written whole, read back, and absent before the first read", () 
   assert.throws(() => readFile(file), /was not read/);
 });
 
-test("bin/state prints one roadmap, and stops at a name that NEXT.md does not have and at another view", { skip: !existsSync(join(HERE, "NEXT.md")) && "there is no NEXT.md" }, () => {
+const noBoard = !existsSync(join(HERE, "NEXT.md")) ? "there is no NEXT.md" : Boolean(boardElsewhere(readFileSync(join(HERE, "NEXT.md"), "utf8"))) && "its supervisor has the board";
+test("bin/state prints one roadmap, and stops at a name that NEXT.md does not have and at another view", { skip: noBoard }, () => {
   const run = (...args) => spawnSync(process.execPath, [join(HERE, "bin/state"), ...args, "--out", join(work, "program.json")], { encoding: "utf8" });
   const all = run("board", "--roadmap", "all");
   assert.deepEqual([all.status, all.stdout.split("\n")[0].slice(0, 15)], [0, "- Roadmap: all."], all.stderr);

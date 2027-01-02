@@ -17,7 +17,7 @@ const HOOK = ".claude/hooks/session-start.mjs";
 const LIBRARY = "lib/intent/intent.mjs";
 const folder = mkdtempSync(join(tmpdir(), "session-start-"));
 after(() => rmSync(folder, { recursive: true, force: true }));
-for (const path of [HOOK, LIBRARY, "lib/repositories.mjs"]) cpSync(join(ROOT, path), join(folder, path));
+for (const path of [HOOK, LIBRARY, "lib/repositories.mjs", "lib/state/board.mjs"]) cpSync(join(ROOT, path), join(folder, path));
 
 const write = (name, text) => writeFileSync(join(folder, name), text);
 function runHook({ env = {}, source = "startup" } = {}) {

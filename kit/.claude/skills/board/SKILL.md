@@ -26,7 +26,7 @@ Run this first, with `default`, `all` or the name:
 bin/state board --roadmap default
 ```
 
-It prints the rows and the plans to show, those of another roadmap, and the plans with no roadmap. For a name that `NEXT.md` does not have, say so and give the names.
+When it says `THE BOARD IS IN`, this repository has a supervisor: tell the person that line, and stop. This holds for each skill that starts with `/board`. In every other case it prints the rows and the plans to show, those of another roadmap, and the plans with no roadmap. For a name that `NEXT.md` does not have, say so and give the names.
 
 **Parts 3, 4 and 5 and the handover cover every roadmap**, in each form of the command.
 

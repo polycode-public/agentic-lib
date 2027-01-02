@@ -102,14 +102,15 @@ Issues and INTENT.md become draft pull requests in GitHub Actions, by one `claud
 
 ## estate
 
-Keep the checkouts of several repositories current, and make a skill that says how to start work in each.
+Give a repository its supervisor, or a supervisor its next repository, from the template with one yes, and keep the checkouts current.
 
-- **Suits an intent with:** one board for several repositories; more than one repository that work must keep current.
-- **Skills:** `/repo-sync`.
-- **Tools:** git, with access to each repository.
+- **Suits an intent with:** one board for several repositories; more than one repository that work must keep current; a second product beside the first.
+- **Skills:** `/repo-sync`, `/spawn-repository`.
+- **Accounts:** a GitHub account that can make a repository for the owner.
+- **Tools:** git, with access to each repository; gh, signed in with that account.
 - **Cost:** None.
-- **Steps of a person:** write the table of each repository in repositories.toml, and one sentence on what it is.
-- **Proof:** `/repo-sync` gives a line for each table of repositories.toml.
+- **Steps of a person:** say yes one time to the plan of `/spawn-repository`: the direction, the name, the owner and who can see it; copy by hand what the supervisor needs of `private/`, which git ignores; write the table of a repository that exists already in repositories.toml, and one sentence on what it is.
+- **Proof:** `/spawn-repository` ends with no line `left:`, and `/repo-sync` gives a line for each table of repositories.toml.
 
 ## film
 

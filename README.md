@@ -66,7 +66,7 @@ The kit is what each repository gets. A part is one capability more. [`parts/REA
 | `deploy`          | A journey on the live address decides whether a deploy is good. When it fails, the last good version serves again        |
 | `design`          | A page gets a direction first, then its components, a review of its screenshots, and accessibility last                  |
 | `engine`          | Issues and `INTENT.md` become draft pull requests in GitHub Actions                                                      |
-| `estate`          | The checkouts of several repositories stay current                                                                       |
+| `estate`          | `/spawn-repository` gives a repository its supervisor, or a supervisor its next repository. The checkouts stay current   |
 | `film`            | A film of a journey from its behaviour test, or a film cut from a recording of a screen                                  |
 | `github-settings` | The settings of the GitHub repository in one file, with a plan and an apply                                              |
 | `headless`        | A skill runs with nobody there, and a cap for a run, a day and a month holds its cost                                    |
@@ -90,8 +90,10 @@ A repository works at the highest level whose sign holds. The skill `capabilitie
 | 2     | The cycle runs until the board is clear                       | `/iterate`            |
 | 3     | Many tasks in one push and one deploy                         | `/wave-set`           |
 | 4     | Cloud sessions build                                          | `add cloud-workers`   |
-| 5     | A supervisor, with the repositories that it builds beside it  | `add estate`          |
+| 5     | A supervisor, with the repositories that it builds beside it  | `/spawn-repository`   |
 | 6     | The supervisor runs in the cloud, steered from the board page | `add tick board-page` |
+
+Level 5 starts with `add estate`. Then `/spawn-repository` makes the supervisor from the template after one yes, moves the board, the plans and the wave sets to it, and makes this repository its first build repository. In a supervisor, the same skill makes the next build repository. The template of the kit is [`polycode-public/repository0`](https://github.com/polycode-public/repository0). When GitHub does not know which template a repository was made from, `/spawn-repository` asks for it: give `--template polycode-public/repository0`, or a template of your own that `init` was run in.
 
 ## The engine
 

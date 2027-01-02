@@ -25,6 +25,8 @@ with the time of the last fetch, or `missing`), and what was skipped and why. Na
 
 ## Add a repository
 
+These steps are for a repository that exists. `/spawn-repository` makes a new one, with its table and its skill.
+
 1. Clone it beside this repository, when it has no checkout.
 2. Add its table to `repositories.toml`. The head of that file describes the keys.
 3. Make its skill `orient-<name>`:

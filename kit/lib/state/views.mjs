@@ -14,8 +14,12 @@ function linesOf({ at, value, unknown }, missing, print, now) {
   return at ? [`${first} The last good read is ${ageText(at, now)}:`, ...print(value).map((line) => `  ${line}`)] : [`${first} There is no earlier read.`];
 }
 
+// What a repository shows whose board is in its supervisor.
+const elsewhereLines = (board) => (board?.elsewhere ? [`- THE BOARD IS IN ${board.elsewhere.file} of ${board.elsewhere.github}. This repository has none: make no board, no row and no plan here. Open the session in that repository, and run the same skill there`] : []);
+
 export function boardView({ board, plans, waveSets }, now) {
   return [
+    ...elsewhereLines(board.value),
     ...linesOf(board, "the board was not read", ({ rows }) => [`- ${rows.length} board rows`], now),
     ...linesOf(plans, "the plans were not read", (files) => [`- ${files.length} plans`], now),
     ...linesOf(waveSets, "the wave sets were not read", (files) => [`- ${files.length} wave sets`], now),
@@ -26,6 +30,7 @@ export function boardView({ board, plans, waveSets }, now) {
 export function roadmapView({ board, plans, waveSets }, name) {
   const unread = Object.entries({ "the board": board, "the plans": plans, "the wave sets": waveSets }).filter(([, { unknown }]) => unknown);
   if (unread.length) return unread.map(([what, { unknown }]) => `- UNKNOWN: ${what} could not be read (${unknown.cause}).`);
+  if (board.value.elsewhere) return elsewhereLines(board.value);
   const scope = scopeOf({ board: board.value, plans: plans.value, waveSets: waveSets.value }, name);
   const tag = ({ roadmap }) => `[${roadmap ?? "no roadmap"}]`;
   const named = (list, nameOf) => `${list.length}${list.length ? ` (${list.map(nameOf).join(", ")})` : ""}`;

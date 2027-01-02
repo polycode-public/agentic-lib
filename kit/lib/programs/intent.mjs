@@ -39,7 +39,7 @@ const NEXT = {
 };
 
 function printState() {
-  const { state, criteria, differences, problems } = readIntent(HERE);
+  const { state, elsewhere, criteria, differences, problems } = readIntent(HERE);
   for (const { label, text, done, tasks, proof, checkedBy, result } of criteria) {
     const work = tasks.length ? tasks.map((task) => `${task.label} ${task.done ? "done" : "open"}`).join(", ") : "no task";
     const check = done ? `Proved: ${result ?? "no result is written"}` : `${work}. Proof: ${proof || "none"}, by ${checkedBy || "nobody"}`;
@@ -47,7 +47,7 @@ function printState() {
   }
   for (const line of differences) console.log(`DIFFERENT  ${line}`);
   for (const line of problems) console.log(`HOLE  ${line}`);
-  console.log(NEXT[state]);
+  console.log(NEXT[state] ?? `The intent and its plans are read together, and ${elsewhere} is in another repository. Next: run bin/intent in the supervisor, with the product beside it.`);
   return ["changed", "broken", "unplanned", "template"].includes(state);
 }
 

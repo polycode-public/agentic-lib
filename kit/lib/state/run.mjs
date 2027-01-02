@@ -41,7 +41,7 @@ export function makeRun({ most = MOST_AT_ONCE } = {}) {
         const child = execFile(command, args, options, (error, stdout, stderr) => {
           if (!error) return resolve(stdout);
           const cause = error.killed ? `no answer in ${seconds} seconds` : causeOf(stderr || error.message);
-          reject(Object.assign(new Error(cause), { stdout }));
+          reject(Object.assign(new Error(cause), { stdout, stderr }));
         });
         child.stdin.on("error", () => {});
         child.stdin.end(input);

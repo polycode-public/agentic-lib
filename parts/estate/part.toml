@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Polycode Limited
 
-summary = "Keep the checkouts of several repositories current, and make a skill that says how to start work in each."
+summary = "Give a repository its supervisor, or a supervisor its next repository, from the template with one yes, and keep the checkouts current."
 suits = [
   "one board for several repositories",
   "more than one repository that work must keep current",
+  "a second product beside the first",
 ]
-proof = "`/repo-sync` gives a line for each table of repositories.toml."
+proof = "`/spawn-repository` ends with no line `left:`, and `/repo-sync` gives a line for each table of repositories.toml."
 
 [needs]
-tools = ["git, with access to each repository"]
+accounts = ["a GitHub account that can make a repository for the owner"]
+tools = ["git, with access to each repository", "gh, signed in with that account"]
 cost = "None."
-person = ["write the table of each repository in repositories.toml, and one sentence on what it is"]
+person = [
+  "say yes one time to the plan of `/spawn-repository`: the direction, the name, the owner and who can see it",
+  "copy by hand what the supervisor needs of `private/`, which git ignores",
+  "write the table of a repository that exists already in repositories.toml, and one sentence on what it is",
+]

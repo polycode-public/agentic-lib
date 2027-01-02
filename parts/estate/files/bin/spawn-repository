@@ -1,0 +1,21 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2027 Polycode Limited
+
+// Makes a repository from the template of the factory, and makes one estate of it and this repository. Run it in the main checkout.
+//
+//   bin/spawn-repository plan  supervisor <owner/name> --private|--public --about "<sentence>"   this repository gets a supervisor
+//   bin/spawn-repository plan  build      <owner/name> --private|--public --about "<sentence>"   this supervisor gets a build repository
+//   bin/spawn-repository apply ...        --yes                                                  the same words, and it writes
+//
+// The sentence says what the build repository is: in the first direction that is this repository. More options:
+//   --short <name>       the short name of the build repository in repositories.toml. Its folder gives it when this is absent
+//   --made               a person made the repository from the template by hand, and nothing is in it yet
+//   --template <owner/name>   the template. When it is absent, it is the one that this repository was made from
+//
+// `plan` prints each write and each reason to refuse, and writes nothing but what git fetches. `apply` with no --yes does the
+// same. A run that stopped goes on with the same command, and a run after the end changes nothing.
+// It ends with 0: planned or done. 1: refused, or a step is left. 2: wrong usage.
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/programs/spawn-repository.mjs");

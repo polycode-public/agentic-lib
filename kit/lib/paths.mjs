@@ -11,7 +11,7 @@ import { join } from "node:path";
 const isFolder = (path) => existsSync(path) && statSync(path).isDirectory();
 
 // A path in a document can end in a line number, a function or a list of names: the file is what comes before.
-const fileOf = (path) => path.replace(/(:\d+(-\d+)?|:[\w$.]+|#[\w-]+)$/, "");
+export const fileOf = (path) => path.replace(/(:\d+(-\d+)?|:[\w$.]+|#[\w-]+)$/, "");
 const found = (folder, path) => existsSync(join(folder, fileOf(path)));
 
 function foldersOf(repositories) {
