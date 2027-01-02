@@ -6,7 +6,7 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkReserves, explainAll, lastRefusal } from "./causes.mjs";
+import { changedSince, checkReserves, explainAll, lastRefusal, marksOf } from "./causes.mjs";
 import { chooseFor, synthesise, treeOf } from "./tree.mjs";
 
 const short = (version) => version.slice(0, 12);
@@ -48,14 +48,16 @@ export async function change(tree, live, { force = false } = {}) {
   const parametersFor = await chooseFor(tree.names, live, stacks);
   const changed = stacks.filter(({ name, digest }) => force || good?.stacks[name] !== digest).map(({ id }) => id);
   if (changed.length > 0) checkReserves(live, stacks);
-  if (changed.length > 0 || stacks.some(({ publish }) => publish)) live.keep({ version: good?.version ?? null, stacks: {} });
+  if (changed.length > 0 || stacks.some(({ publish }) => publish)) live.keep({ version: good?.version ?? null, stacks: {}, tried: { version, at: new Date().toISOString() } });
   if (changed.length > 0) {
     await live.settled(stacks);
+    const mine = stacks.filter(({ id }) => changed.includes(id));
+    const marks = marksOf(live, mine);
     try {
       run(tree.root, { ...live.signedIn, ...tree.environment }, "npx", "--no-install", "cdk", "deploy", ...changed, "--app", folder, "--require-approval", "never", ...parametersFor((name) => stacks.some((one) => one.name === name && changed.includes(one.id))));
     } catch (error) {
-      const why = explainAll(live, stacks.filter(({ id }) => changed.includes(id)).map((one) => live.stack(one)).filter(Boolean));
-      throw why ? new Error(why, { cause: error }) : error;
+      const why = explainAll(live, () => changedSince(live, mine, marks));
+      throw new Error(why || `the CDK stopped, and AWS took no stack back. The lines of the CDK above name the cause (${error.message})`, { cause: error });
     }
   } else console.log("no template changed, so the CDK does not run");
 
@@ -123,7 +125,8 @@ export async function back(tree, live, { load = treeOf } = {}) {
   const now = tree.version();
   const last = live.lastGood();
   // Before the way back, because it changes the stacks.
-  const why = lastRefusal(live, tree.names) || "The last line of the job deploy names the fault";
+  // A run that stopped before its first change has no refusal, and that of an earlier run is not its fault.
+  const why = (last?.tried?.version === now && lastRefusal(live, tree.names, Date.parse(last.tried.at))) || "The last lines of the job deploy name the fault";
   if (!last?.version) {
     say(`${now} did not become good. There is nothing to go back to, because no version before it passed the smoke journey. ${why}. Correct that and push to main: the next deploy starts again by itself.`, { bad: true });
     return false;

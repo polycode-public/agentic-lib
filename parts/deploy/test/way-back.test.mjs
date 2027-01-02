@@ -77,7 +77,8 @@ test("a deploy that stops in the middle goes back, and waits for CloudFormation 
   const change = await world.deploy(["change"]);
   assert.equal(change.status, 1, change.text);
   assert.match(await world.serves(), /half/, "the first stack has the new version");
-  assert.deepEqual(world.fact(), { version: first, stacks: {} });
+  const { version, stacks } = world.fact();
+  assert.deepEqual({ version, stacks }, { version: first, stacks: {} });
 
   world.set({ stacks: world.read().stacks.map((stack) => ({ ...stack, StackStatus: "UPDATE_IN_PROGRESS" })) });
   const back = await world.deploy(["back"]);
@@ -306,6 +307,31 @@ test("a refusal of AWS is said in plain words by the deploy and by the way back,
   const back = await world.deploy(["back"]);
   assert.equal(back.status, 0, back.text);
   assert.match(back.text, /the last good version, serves again\. AWS refused Site /);
+});
+
+test("a fault that is no refusal of AWS is not told as the refusal of an earlier deploy", async (t) => {
+  const world = await makeRepository(t);
+  world.write(FUNCTION, GOOD("first"));
+  world.commit("first");
+  world.set({ refusal: { stack: "app-hello", id: "Site", type: "AWS::S3::Bucket", reason: "x already exists" } });
+  assert.match((await push(world)).back.text, /AWS refused Site /);
+
+  // The next one stops at the CDK, before AWS changes the stack, such as at an upload.
+  world.set({ refusal: null, failing: "app-hello" });
+  world.commit("second");
+  const change = await world.deploy(["change"]);
+  assert.match(change.text, /the CDK stopped, and AWS took no stack back\. The lines of the CDK above name the cause \(npx .* ended with \d+\)\n$/);
+  for (const { text } of [change, await world.deploy(["back"])]) assert.doesNotMatch(text, /AWS refused/);
+
+  // And the one after it stops before it changes anything.
+  const hello = readFileSync(`${world.root}/infra/stacks/hello.mjs`, "utf8");
+  world.write("infra/stacks/hello.mjs", hello.replace("memorySize: 128,", "memorySize: 128,\n    reservedConcurrentExecutions: 5,"));
+  world.commit("third");
+  world.set({ quota: 10 });
+  const third = await push(world);
+  assert.match(third.results[0].text, /nothing was changed/);
+  assert.match(third.back.text, /The last lines of the job deploy name the fault/);
+  assert.doesNotMatch(third.back.text, /AWS refused/);
 });
 
 test("a reserve that the quota of the account cannot give is said before anything changes", async (t) => {

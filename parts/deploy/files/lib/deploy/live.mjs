@@ -3,7 +3,7 @@
 
 // What AWS holds of one stage: the outputs of the stacks, and the fact which version is the last good one.
 //
-// The fact is an SSM parameter in the account, { version, stacks, held }. `held` is there while the holding page serves. Only the deploy role can write it, and only main has that role.
+// The fact is an SSM parameter in the account, { version, stacks, held, tried }. `tried` is the version whose deploy began last, and when. `held` is there while the holding page serves. Only the deploy role can write it, and only main has that role.
 // A git tag or a deployment of GitHub can be written by each workflow of each branch, and this fact chooses what is deployed
 // with the rights of main. `stacks` holds the digest of each live template. It is empty from the start of a change to its
 // end, so an empty one says that nobody knows what is live.

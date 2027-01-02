@@ -19,6 +19,7 @@ aws_facts() {
   { read -r PROJECT; read -r REPOSITORY; read -r ACCOUNT; read -r REGION; read -r AWS_PROFILE_FACT || true; read -r SSO_SESSION || true; } <<<"$facts"
   # With no profile the environment has a sign-in of its own, and an empty name would be an error for the AWS CLI.
   if [ -n "$AWS_PROFILE_FACT" ]; then export AWS_PROFILE=$AWS_PROFILE_FACT; else unset AWS_PROFILE; fi
+  unset AWS_DEFAULT_PROFILE
   SIGN_IN="the sign-in of the environment"
   [ -z "${AWS_PROFILE:-}" ] || SIGN_IN="the profile $AWS_PROFILE"
   [[ $ACCOUNT =~ ^[0-9]{12}$ ]] || die "aws_account in repositories.toml is '$ACCOUNT', and an account has 12 digits"

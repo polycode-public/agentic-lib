@@ -30,6 +30,17 @@ test("a sign-in in the environment comes before the fact aws_profile, which is r
   assert.throws(() => signIn(namesOf(BROWSER, {}), {}), /repositories\.toml has no aws_profile in \[supervisor\]\. The skill aws-account says how to get it/);
 });
 
+test("with keys and a profile at the same time the keys win, because the AWS CLI and the CDK would each take another one", (t) => {
+  for (const facts of [BROWSER, LAPTOP]) {
+    for (const name of ["AWS_PROFILE", "AWS_DEFAULT_PROFILE"]) assert.deepEqual(signIn(namesOf(facts, {}), { ...KEYS, [name]: "gone" }), KEYS, name);
+  }
+  assert.deepEqual(signIn(namesOf(LAPTOP, {}), { AWS_DEFAULT_PROFILE: "other" }), { AWS_PROFILE: "sandbox" });
+  assert.deepEqual(signIn(namesOf(BROWSER, {}), { AWS_ACCESS_KEY_ID: "a", AWS_PROFILE: "mine" }), { AWS_ACCESS_KEY_ID: "a", AWS_PROFILE: "mine" }, "half a pair is no sign-in");
+  const ended = makeWorld({ profile: null, caller: null });
+  t.after(ended.remove);
+  assert.match(ended.run("aws-setup", "--dry-run", { ...KEYS, AWS_PROFILE: "gone" }).text, /the sign-in of the environment is not signed in/);
+});
+
 test("no program reads the fact in another way, and none copies the names, which would read each fact", () => {
   const files = ["lib", "infra", "bin"].flatMap((folder) => readdirSync(join(HERE, folder), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name)));
   const wrong = files.filter((file) => !file.endsWith("infra/lib/names.mjs")).flatMap((file) => {

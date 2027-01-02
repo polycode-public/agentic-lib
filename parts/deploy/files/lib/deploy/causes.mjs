@@ -10,10 +10,25 @@ const reserveStep = (region, value) => `Set \`concurrency: ${value}\` in site/se
 const STEPS = [
   [({ reason }) => /UnreservedConcurrentExecution/.test(reason), (region) => `The quota of this account is too small to keep a part of it for one function. ${reserveStep(region, "null")}`],
   [({ reason }) => /account must be verified/i.test(reason), () => "AWS has not verified this account yet. Ask for it in a case under Account and billing, which costs nothing: https://console.aws.amazon.com/support/home"],
+  [({ reason }) => /not authorized to perform|AccessDenied/i.test(reason), (region) => `The role by which CloudFormation makes resources may not do that. The CDK bootstrap of ${region} gives that role its policies, and the organisation of the account can take rights away. An administrator of the account looks at both`],
+  [({ reason }) => /already exists|already own it|bucket name is not available/i.test(reason), () => "The name is taken: by something in this account that this stack did not make, or, for a bucket, by anybody in AWS. Give the resource another name, or delete the other one when it is yours and nothing uses it"],
   [({ type }) => type === "AWS::PricingPlanManager::Subscription", () => "The plan of CloudFront was refused. It needs an account on the paid plan of AWS, an account has three plans Free at most, and a plan does not take each rule of the firewall, such as a limit for a part of the paths. `plan: null` in site/settings.mjs pays for the firewall by use"],
 ];
 
-const clean = (reason) => reason.replace(/^Resource handler returned message: "?/, "").replace(/ ?\((?:Service|RequestToken)\b.*$/s, "").replace(/[".\s]+$/, "");
+// The log of a public repository is public. So the values that a refusal repeats go out of it: a policy or another document, an encoded message of IAM, and
+// what a property had.
+const MOST = 400;
+function clean(reason) {
+  const text = reason
+    .replace(/^Resource handler returned message: "?/, "")
+    .replace(/ ?\((?:Service|RequestToken)\b.*$/s, "")
+    .replace(/Encoded authorization failure message:\s*\S+/gi, "")
+    .replace(/\{.*\}?/s, "{...}")
+    .replace(/\bvalue:? (['"]).*?\1/gis, "value '...'")
+    .replace(/\s+/g, " ")
+    .replace(/[".\s]+$/, "");
+  return text.length > MOST ? `${text.slice(0, MOST)}...` : text;
+}
 
 // The first refusal of the last change: { id, type, reason }. The events come with the newest first. The ones after it are of resources that
 // were stopped because of it.
@@ -44,23 +59,28 @@ export function explain({ StackName, StackId, StackStatus }, events) {
   ].join(". ");
 }
 
+// What says that a stack is as it was: the same one, with the same last change.
+const markOf = (stack) => stack && [stack.StackId, stack.StackStatus, stack.LastUpdatedTime].join();
+export const marksOf = (live, list) => new Map(list.map((one) => [one.name, markOf(live.stack(one))]));
+// The stacks that changed after `marks`. One that an earlier deploy left as taken back says nothing of a fault of this one.
+export const changedSince = (live, list, marks) => list.map((one) => [one, live.stack(one)]).filter(([{ name }, stack]) => stack && markOf(stack) !== marks.get(name)).map(([, stack]) => stack);
+
 // The stacks of `list` that were taken back, explained. A read that fails must not hide the fault that is told.
-export function explainAll(live, list) {
+export function explainAll(live, read) {
   try {
-    return list.filter(isTakenBack).map((stack) => explain(stack, live.events(stack))).join(". ");
+    return read().filter(isTakenBack).map((stack) => explain(stack, live.events(stack))).join(". ");
   } catch {
     return "";
   }
 }
 
-// The stacks of this stage that were taken back in the last hours. The job way-back has a machine of its own and knows nothing of the deploy.
-const RECENT = 2 * 60 * 60 * 1000;
-export function lastRefusal(live, { region, repository, stage }, now = Date.now()) {
+// The stacks of this stage that were taken back since the deploy began. The job way-back has a machine of its own and knows nothing else of the deploy.
+export function lastRefusal(live, { region, repository, stage }, since) {
   try {
     const regions = [...new Set([region, "us-east-1"])].filter((at) => live.reaches(at));
     const tag = ({ Tags = [] }, name) => Tags.find(({ Key }) => Key === name)?.Value;
     const mine = live.stacks(regions).filter((stack) => tag(stack, "repository") === repository && (tag(stack, "stage") ?? "prod") === stage);
-    return explainAll(live, mine.filter(({ LastUpdatedTime, CreationTime }) => now - Date.parse(LastUpdatedTime ?? CreationTime) < RECENT));
+    return explainAll(live, () => mine.filter(({ LastUpdatedTime, CreationTime }) => Date.parse(LastUpdatedTime ?? CreationTime) >= since));
   } catch {
     return "";
   }
