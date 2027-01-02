@@ -74,9 +74,9 @@ const SUBJECT = "token.actions.githubusercontent.com:sub";
 const REPOSITORY_ID = "token.actions.githubusercontent.com:repository_id";
 // The workflow file of the job. AWS has the key on the page above, and GitHub gives the claim for a job of a called workflow:
 // https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows
-// So another workflow of main cannot take the role. The subject is of the workflow that calls, and the ref after the @ is of the
-// file that is called. A call with ./ takes the file of the same commit. A workflow of main that names another ref of this
-// repository would take the role with the file of that ref: each `uses:` of these files has ./, and a review of main keeps it so.
+// So another workflow of main cannot take the role. The ref after the @ is of the file that is called, and the subject is of the
+// workflow that calls. Both are main here, so a call by another ref of this repository is refused. Read from a live token on
+// 2027-01-02: a call with ./ from a workflow on a branch gives <owner>/<name>/.github/workflows/<called file>@refs/heads/<branch>.
 const WORKFLOW = "token.actions.githubusercontent.com:job_workflow_ref";
 const DEPLOYS = ["deploy-stage.yml", "deploy-branch-stage.yml"];
 
@@ -103,9 +103,9 @@ export function accessProblems(template, parameters, { account, region, project,
         const subject = Condition.StringEquals?.[SUBJECT];
         if (!isOwnSubject(subject, repository)) problems.push(`${id} trusts ${subject ?? "a pattern"}, which is not main of ${repository}`);
         if (!repositoryId || Condition.StringEquals?.[REPOSITORY_ID] !== repositoryId) problems.push(`${id} does not ask for the number ${repositoryId} of ${repository}`);
-        const workflows = [Condition.StringLike?.[WORKFLOW] ?? []].flat();
-        const own = DEPLOYS.map((file) => `${repository}/.github/workflows/${file}@*`);
-        if (workflows.length === 0 || !workflows.every((one) => own.includes(one))) problems.push(`${id} can be used by another workflow than ${DEPLOYS.join(" and ")}`);
+        const workflows = [Condition.StringEquals?.[WORKFLOW] ?? []].flat();
+        const own = DEPLOYS.map((file) => `${repository}/.github/workflows/${file}@refs/heads/main`);
+        if (workflows.length === 0 || !workflows.every((one) => own.includes(one))) problems.push(`${id} can be used by another workflow than ${DEPLOYS.join(" and ")} of main`);
       } else if (Condition.ArnEquals?.["aws:PrincipalArn"] !== roleArn({ account, project })) problems.push(`${id} can be used by another role than ${project}-deploy`);
     }
     // The CDK finds its bootstrap by names of its own. The name of an inline policy is inside its role.

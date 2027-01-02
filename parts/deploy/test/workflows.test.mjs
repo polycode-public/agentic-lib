@@ -21,7 +21,7 @@ const jobsOf = (workflow) => Object.entries(workflow.jobs);
 const TRUSTS = /configure-aws-credentials/;
 // The files that the deploy role trusts.
 const TRUST = JSON.parse(readFileSync(new URL("../../aws/files/infra/iam/trust-deploy.json", import.meta.url), "utf8"));
-const TRUSTED = TRUST.Statement[0].Condition.StringLike["token.actions.githubusercontent.com:job_workflow_ref"].map((ref) => ref.match(/^__REPOSITORY__\/\.github\/workflows\/(.+)@\*$/)[1]);
+const TRUSTED = TRUST.Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:job_workflow_ref"].map((ref) => ref.match(/^__REPOSITORY__\/\.github\/workflows\/(.+)@refs\/heads\/main$/)[1]);
 
 const RULES = {
   "the check of a pull request has no AWS, and no way to be skipped": (all) => {
@@ -124,11 +124,17 @@ const RULES = {
       if (Object.keys(on).join() !== "workflow_call") problems.push(`${file} has another trigger than a call, and then GitHub does not say what the claim holds`);
       if (!TRUSTED.includes(file)) problems.push(`the role does not trust ${file}`);
     }
-    // The trust takes each ref after the @, so a call by a ref would run a file that is not on main, with the role.
+    // The trust takes the file of main alone, so AWS refuses the deploy of a call by another ref. A call with ./ has the ref of its caller.
     for (const file of Object.keys(all)) {
       for (const [, called] of all[file].matchAll(/^\s*uses: (\S*\/(?:deploy-stage|deploy-branch-stage)\.yml\S*)/gm)) {
         if (!/^\.\/\.github\/workflows\/[\w-]+\.yml$/.test(called)) problems.push(`${file} calls ${called}, and not the file of its own commit`);
       }
+    }
+    // A caller that runs elsewhere than on main is refused. GitHub runs a schedule and a delete on the default branch.
+    for (const [file, job] of Object.keys(all).flatMap((name) => jobsOf(read(name, all)).map(([, one]) => [name, one]))) {
+      if (!TRUSTED.some((trusted) => job.uses?.endsWith(`/${trusted}`))) continue;
+      const first = job.needs && !job.if ? read(file, all).jobs[job.needs] : job;
+      if (!/github\.ref == 'refs\/heads\/main'/.test(first.if) && !/github\.event_name != 'workflow_dispatch'/.test(first.if)) problems.push(`${file} can call ${job.uses} on a branch`);
     }
     for (const file of TRUSTED) if (!all[file]) problems.push(`the role trusts ${file}, which is not there`);
     return problems;
@@ -181,6 +187,8 @@ const FAULTS = [
   [8, "deploy-branch.yml", 'stage-of "$BRANCH"', "stage-of ${{ inputs.branch }}"],
   [9, "deploy-branch-stage.yml", "  workflow_call:\n", "  workflow_dispatch:\n  workflow_call:\n"],
   [9, "deploy-branch.yml", "uses: ./.github/workflows/deploy-branch-stage.yml", "uses: owner/app/.github/workflows/deploy-branch-stage.yml@other"],
+  [9, "deploy.yml", "vars.DEPLOY_CI == 'on' && github.ref == 'refs/heads/main'", "vars.DEPLOY_CI == 'on'"],
+  [9, "deploy-branch.yml", " && github.ref == 'refs/heads/main'", ""],
   [9, "deploy.yml", "jobs:\n", "# role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}\njobs:\n"],
   [8, "deploy-check.yml", "@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7", "@v7"],
 ];

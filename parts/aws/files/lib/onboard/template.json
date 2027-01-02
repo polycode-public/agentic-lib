@@ -174,15 +174,13 @@
                   },
                   "token.actions.githubusercontent.com:repository_id": {
                     "Fn::Sub": "${RepositoryId}"
-                  }
-                },
-                "StringLike": {
+                  },
                   "token.actions.githubusercontent.com:job_workflow_ref": [
                     {
-                      "Fn::Sub": "${Repository}/.github/workflows/deploy-stage.yml@*"
+                      "Fn::Sub": "${Repository}/.github/workflows/deploy-stage.yml@refs/heads/main"
                     },
                     {
-                      "Fn::Sub": "${Repository}/.github/workflows/deploy-branch-stage.yml@*"
+                      "Fn::Sub": "${Repository}/.github/workflows/deploy-branch-stage.yml@refs/heads/main"
                     }
                   ]
                 }

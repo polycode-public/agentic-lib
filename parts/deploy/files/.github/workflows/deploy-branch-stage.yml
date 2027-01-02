@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026-2027 Polycode Limited
 
-# The jobs of deploy-branch.yml that sign in to AWS. The deploy role trusts this file and deploy-stage.yml by their names, and GitHub
+# The jobs of deploy-branch.yml that sign in to AWS. The deploy role trusts this file and deploy-stage.yml as they are on main, and GitHub
 # gives the name of the file for a job of a called workflow. AWS_ACCOUNT.md says what a new name needs.
 
 name: deploy branch stage

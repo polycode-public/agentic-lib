@@ -10,12 +10,10 @@
         "StringEquals": {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
           "token.actions.githubusercontent.com:sub": "__SUBJECT__",
-          "token.actions.githubusercontent.com:repository_id": "__REPOSITORY_ID__"
-        },
-        "StringLike": {
+          "token.actions.githubusercontent.com:repository_id": "__REPOSITORY_ID__",
           "token.actions.githubusercontent.com:job_workflow_ref": [
-            "__REPOSITORY__/.github/workflows/deploy-stage.yml@*",
-            "__REPOSITORY__/.github/workflows/deploy-branch-stage.yml@*"
+            "__REPOSITORY__/.github/workflows/deploy-stage.yml@refs/heads/main",
+            "__REPOSITORY__/.github/workflows/deploy-branch-stage.yml@refs/heads/main"
           ]
         }
       }

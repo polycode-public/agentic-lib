@@ -104,14 +104,16 @@ test("the stack passes, and a trust of another repository, a wildcard, a name wi
   const nameAlone = ({ DeployRole }) => delete DeployRole.Properties.AssumeRolePolicyDocument.Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:repository_id"];
   assert.match(problems({}, nameAlone), /^DeployRole does not ask for the number 34/);
   const WORKFLOW = "token.actions.githubusercontent.com:job_workflow_ref";
-  const conditionOf = ({ DeployRole }) => DeployRole.Properties.AssumeRolePolicyDocument.Statement[0].Condition;
-  const faults = [(all) => delete conditionOf(all).StringLike, (all) => (conditionOf(all).StringLike[WORKFLOW] = "*"), (all) => conditionOf(all).StringLike[WORKFLOW].push("owner/app/.github/workflows/on-intent.yml@*"), (all) => (conditionOf(all).StringLike[WORKFLOW] = [])];
-  for (const fault of faults) assert.match(problems({}, fault), /^DeployRole can be used by another workflow than deploy-stage\.yml and deploy-branch-stage\.yml$/);
+  const equalsOf = ({ DeployRole }) => DeployRole.Properties.AssumeRolePolicyDocument.Statement[0].Condition.StringEquals;
+  for (const value of [undefined, [], "*", "owner/app/.github/workflows/on-intent.yml@refs/heads/main", "owner/app/.github/workflows/deploy-stage.yml@refs/heads/next", "owner/app/.github/workflows/deploy-stage.yml@*", "other/app/.github/workflows/deploy-stage.yml@refs/heads/main"]) {
+    const fault = (all) => (equalsOf(all)[WORKFLOW] = value);
+    assert.match(problems({}, fault), /^DeployRole can be used by another workflow than deploy-stage\.yml and deploy-branch-stage\.yml of main$/, String(value));
+  }
   const like = ({ DeployRole }) => {
     const [statement] = DeployRole.Properties.AssumeRolePolicyDocument.Statement;
     statement.Condition = { StringLike: statement.Condition.StringEquals };
   };
-  assert.match(problems({}, like), /DeployRole trusts another audience\nDeployRole trusts a pattern[^]*does not ask for the number/);
+  assert.match(problems({}, like), /DeployRole trusts another audience\nDeployRole trusts a pattern[^]*does not ask for the number[^]*can be used by another workflow/);
   assert.match(problems({}, ({ DeployRole }) => (DeployRole.Properties.RoleName = "deploy")), /DeployRole has the name deploy, which does not start with app-/);
   assert.match(problems({}, ({ LookupRole }) => delete LookupRole.Properties.AssumeRolePolicyDocument.Statement[0].Condition), /LookupRole can be used by another role than app-deploy/);
 });

@@ -15,7 +15,8 @@ function world(t, given) {
 }
 const OWN = { project: "app", repository: "owner/app" };
 // No other workflow of main may take the deploy role.
-const WORKFLOWS = { "token.actions.githubusercontent.com:job_workflow_ref": ["deploy-stage.yml", "deploy-branch-stage.yml"].map((file) => `owner/app/.github/workflows/${file}@*`) };
+const WORKFLOW = "token.actions.githubusercontent.com:job_workflow_ref";
+const WORKFLOWS = { [WORKFLOW]: ["deploy-stage.yml", "deploy-branch-stage.yml"].map((file) => `owner/app/.github/workflows/${file}@refs/heads/main`) };
 const trust = (subject) => ({ Statement: [{ Condition: { StringEquals: { "token.actions.githubusercontent.com:sub": subject } } }] });
 const role = (tags, subject = SUBJECT) => ({ tags, trust: trust(subject), policies: { deploy: {} } });
 
@@ -47,7 +48,7 @@ test("the setup trusts main of this repository alone, and gives the bootstrap's 
   assert.deepEqual(Object.keys(roles), ["app-deploy"]);
   assert.deepEqual(roles["app-deploy"].tags, OWN);
   const [{ Condition, Principal }] = roles["app-deploy"].trust.Statement;
-  assert.deepEqual(Condition, { StringEquals: { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com", "token.actions.githubusercontent.com:sub": SUBJECT, "token.actions.githubusercontent.com:repository_id": "34" }, StringLike: WORKFLOWS });
+  assert.deepEqual(Condition, { StringEquals: { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com", "token.actions.githubusercontent.com:sub": SUBJECT, "token.actions.githubusercontent.com:repository_id": "34", ...WORKFLOWS } });
   assert.equal(Principal.Federated, `arn:aws:iam::${ACCOUNT}:oidc-provider/token.actions.githubusercontent.com`);
   const [{ Action, Resource }] = roles["app-deploy"].policies.deploy.Statement;
   assert.equal(Action, "sts:AssumeRole");
@@ -62,7 +63,7 @@ test("the setup trusts main of this repository alone, and gives the bootstrap's 
   const second = run("aws-setup", "--cloud-workers");
   assert.equal(second.status, 0, second.text);
   assert.deepEqual(second.writes.slice(0, 4), ["aws iam update-assume-role-policy", "aws iam tag-role", "aws iam put-role-policy", "gh variable set AWS_DEPLOY_ROLE_ARN"]);
-  assert.equal(read().roles["app-cloud-worker"].trust.Statement[0].Condition.StringLike, undefined, "its workflow is called by a person");
+  assert.equal(read().roles["app-cloud-worker"].trust.Statement[0].Condition.StringEquals[WORKFLOW], undefined, "its workflow is called by a person");
   const worker = read().roles["app-cloud-worker"].policies["cloud-worker"].Statement;
   for (const { Action: actions, Resource: resources } of worker) {
     for (const action of actions) assert.match(action, /:(Describe|List|Get|Filter)/);
@@ -76,15 +77,15 @@ test("a deploy role of an older version is named, in a dry run too, and gets the
   const SAYS = /^role app-deploy: each workflow of main can take it, because its trust is from an older version/m;
   assert.match(run("aws-setup", "--dry-run").text, SAYS);
   assert.match(run("aws-setup").text, SAYS);
-  assert.deepEqual(read().roles["app-deploy"].trust.Statement[0].Condition.StringLike, WORKFLOWS);
+  assert.deepEqual(read().roles["app-deploy"].trust.Statement[0].Condition.StringEquals[WORKFLOW], WORKFLOWS[WORKFLOW]);
   assert.doesNotMatch(run("aws-setup", "--dry-run").text, SAYS);
 });
 
 test("the trust has the name of the repository as GitHub writes it, because IAM compares each letter", (t) => {
   const { run, read } = world(t, { fullName: "Owner/App" });
   assert.equal(run("aws-setup").status, 0);
-  const { StringLike } = read().roles["app-deploy"].trust.Statement[0].Condition;
-  assert.deepEqual(Object.values(StringLike), [["Owner/App/.github/workflows/deploy-stage.yml@*", "Owner/App/.github/workflows/deploy-branch-stage.yml@*"]]);
+  const { StringEquals } = read().roles["app-deploy"].trust.Statement[0].Condition;
+  assert.deepEqual(StringEquals[WORKFLOW], ["Owner/App/.github/workflows/deploy-stage.yml@refs/heads/main", "Owner/App/.github/workflows/deploy-branch-stage.yml@refs/heads/main"]);
 });
 
 test("each stage writes its own variable, and the one of prod stays", (t) => {
