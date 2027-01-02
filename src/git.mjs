@@ -14,7 +14,8 @@ export const HOOKS = ".githooks";
 // Git gives its hooks variables that name a repository. They would win over the target.
 const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
 
-function git(target, ...args) {
+// What git answers in the target, or undefined when it fails or the target is not the root of a repository.
+export function git(target, ...args) {
   if (!existsSync(join(target, ".git"))) return undefined;
   const { status, stdout } = spawnSync("git", ["-C", target, ...args], {
     encoding: "utf8",
@@ -30,6 +31,13 @@ export function requireGit(target) {
     throw new Refusal("git is not installed, or not on the PATH. Install it, then run the command again.");
   if (!existsSync(join(target, ".git")))
     throw new Refusal(`${target} is not the root of a git repository. Run git init there, or go to the root.`);
+}
+
+// Whether the last commit has this text at a path.
+export function holdsText(target, path, bytes) {
+  const words = ["-C", target, "cat-file", "blob", `HEAD:./${path}`];
+  const { status, stdout } = spawnSync("git", words, { env: clean, maxBuffer: 2 ** 28 });
+  return status === 0 && stdout.equals(bytes);
 }
 
 // The owner and the name of the remote `origin`, as "owner/name": the last two steps of its path. So a host, a port and the

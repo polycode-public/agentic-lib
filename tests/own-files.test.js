@@ -5,9 +5,10 @@
 // here on a repository that has files of its own. Then the answers to a machine that lacks something.
 
 import { spawnSync } from "child_process";
-import { existsSync, readdirSync, rmSync, symlinkSync } from "fs";
+import { chmodSync, existsSync, lstatSync, readdirSync, rmSync, symlinkSync } from "fs";
 import { dirname, join } from "path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { applyWrites } from "../src/disk.mjs";
 import { isOlder } from "../src/pin.mjs";
 import { partNames, readPart } from "../src/sets.mjs";
 import {
@@ -56,6 +57,21 @@ beforeEach(() => {
   repo = newRepository();
 });
 afterAll(removeFolders);
+
+// A `gh` that writes each call in a file, one word on a line, and answers a list of branches.
+function fakeGh(answer) {
+  const folder = newFolder("gh-");
+  write(folder, {
+    gh: `#!${process.execPath}\nconst fs = require("fs");\nconst words = process.argv.slice(2);\nfs.appendFileSync(${JSON.stringify(join(folder, "calls"))}, JSON.stringify(words) + "\\n");\nif (words[1]?.includes("/branches")) console.log(${JSON.stringify(JSON.stringify(answer))});\n`,
+  });
+  chmodSync(join(folder, "gh"), 0o755);
+  const calls = () =>
+    read(folder, "calls")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+  return { PATH: `${folder}:${process.env.PATH}`, calls };
+}
 
 const command = (...args) => run(lib, ...args, "--target", repo);
 const mission = (name) => read(lib, `missions/${name}.md`);
@@ -343,6 +359,241 @@ describe("what the machine or the folder lacks", () => {
   it("update --here with no origin says how to add one", () => {
     command("init");
     expect(command("update", "--here").out).toContain("git remote add origin <address>");
+  });
+});
+
+// The command as somebody with no right to everything: root passes each right, so a run of root gives it to another account.
+describe("a file or a folder that the person may not change", () => {
+  const isRoot = process.getuid?.() === 0;
+  const asSomebody = (...args) => {
+    const who = isRoot ? { uid: 65534, gid: 65534 } : {};
+    if (isRoot) {
+      spawnSync("chown", ["-R", "65534:65534", repo]);
+      spawnSync("chmod", ["-R", "a+rX", lib]);
+    }
+    const words = [join(lib, "bin/agentic-lib.js"), ...args, "--target", repo];
+    const env = { ...process.env, HOME: repo, GIT_CONFIG_NOSYSTEM: "1" };
+    const { status, stdout, stderr } = spawnSync(process.execPath, words, { encoding: "utf8", env, ...who });
+    return { code: status, out: stdout + stderr };
+  };
+  const mode = (path, bits) => chmodSync(join(repo, path), bits);
+
+  it.each([
+    ["a folder", "bin", 0o555, "its folder is read-only for you"],
+    ["a file", "package.json", 0o444, "it is read-only for you"],
+    ["a file with no right to read", "package.json", 0o000, "it cannot be read (EACCES)"],
+  ])("stops init before its first write: %s", (_what, path, bits, why) => {
+    write(repo, { "bin/mine": MINE, "package.json": { name: "mine" } });
+    mode(path, bits);
+    const { code, out } = asSomebody("init");
+    expect(code, out).toBe(1);
+    expect(out).toContain(why);
+    mode(path, 0o755);
+    expect(Object.keys(tree(repo))).toEqual(["bin/mine", "package.json"]);
+    expect(readJson(repo, "package.json")).toEqual({ name: "mine" });
+  });
+
+  it("stops add engine before its first write", () => {
+    write(repo, { ".github/mine": MINE });
+    mode(".github", 0o555);
+    const { code, out } = asSomebody("add", "engine");
+    expect(code, out).toBe(1);
+    mode(".github", 0o755);
+    expect(tree(repo)).toMatchObject({ ".github/mine": { text: MINE } });
+    expect(Object.keys(tree(repo))).toHaveLength(1);
+  });
+});
+
+describe("applyWrites", () => {
+  const all = (...writes) => applyWrites(repo, writes);
+  const add = (path, text) => ({ path, action: "add", bytes: Buffer.from(text) });
+
+  it("takes each write back when a later one fails", () => {
+    write(repo, { "a.txt": "old\n", "gone/b.txt": "b\n", "folder/c": MINE });
+    chmodSync(join(repo, "a.txt"), 0o755);
+    const before = tree(repo);
+    // A file cannot take the place of a folder.
+    const writes = [add("a.txt", "new\n"), { path: "gone/b.txt", action: "delete" }, add("new/d.txt", "d\n")];
+    expect(() => all(...writes, add("folder", "x\n"))).toThrow(/Nothing is written/);
+    expect(tree(repo)).toEqual(before);
+    expect(existsSync(join(repo, "new"))).toBe(false);
+  });
+
+  it("leaves a link to a folder when the folder is empty after a deletion", () => {
+    write(repo, { "real/one.txt": "1\n" });
+    symlinkSync("real", join(repo, "link"));
+    all({ path: "link/one.txt", action: "delete" });
+    expect(lstatSync(join(repo, "link")).isSymbolicLink()).toBe(true);
+  });
+});
+
+describe("a package.json of the person", () => {
+  const own = '{\r\n\t"name": "mine",\r\n\t"version": "1.0.0"\r\n}';
+  it.each([["init"], ["add engine"]])("keeps its indent, its line ends and its last line with %s", (words) => {
+    write(repo, { "package.json": own });
+    expect(command(...words.split(" ")).code).toBe(0);
+    const text = read(repo, "package.json");
+    expect(JSON.parse(text)).toMatchObject({ name: "mine", version: "1.0.0", engines: { node: ">=24.0.0" } });
+    expect(text.startsWith('{\r\n\t"name": "mine",\r\n')).toBe(true);
+    expect(text.replaceAll("\r\n", "")).not.toMatch(/[\r\n]/);
+    expect(text.endsWith("}")).toBe(true);
+  });
+
+  it.each(["null", "[1]", '"x"', '{"scripts":"x"}', '{"engines":["a"]}', ""])("that is %j stops add engine", (text) => {
+    write(repo, { "package.json": text });
+    const before = tree(repo);
+    const { code, out } = command("add", "engine");
+    expect(code, out).toBe(1);
+    expect(out).toMatch(/^package\.json/);
+    expect(tree(repo)).toEqual(before);
+  });
+});
+
+describe("a file of the person that has the text of the part", () => {
+  const mineToo = { "smoke/run.js": "2;\n" };
+  it("stays when the part goes, also after an update", () => {
+    write(repo, mineToo);
+    for (const words of [["init"], ["add", "smoke"], ["update"], ["remove", "smoke"]])
+      expect(command(...words).code, words.join(" ")).toBe(0);
+    expect(tree(repo)["smoke/run.js"]?.text).toBe("2;\n");
+    expect(existsSync(join(repo, "smoke/example.js"))).toBe(false);
+    expect(command("check").code).toBe(0);
+  });
+});
+
+describe("--adopt", () => {
+  const git = (...args) =>
+    spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args]);
+  const yours = (out) => out.split("\n").filter((line) => line.startsWith("yours: "));
+  // The repository has a space and a quote in its path, and each printed path must work as a word of a shell.
+  const sh = (line) => spawnSync("sh", ["-c", line], { encoding: "utf8" }).stdout;
+  beforeEach(() => {
+    const place = join(repo, "the person's place");
+    spawnSync("git", ["init", "-q", "-b", "main", place]);
+    repo = place;
+  });
+  const COMMANDS = [
+    ["init", "bin/tool"],
+    ["add engine", "AGENTS.md"],
+    ["reset", "src/lib/main.js"],
+    ["reset", "tests/unit/fizzbuzz.test.js"],
+    [`init --mission ${MISSION}`, "INTENT.md"],
+  ];
+
+  it.each(COMMANDS)("%s keeps a copy of %s when git does not have its text", (words, path) => {
+    write(repo, { ".gitignore": `${path}\n`, [path]: "first\n" });
+    git("add", "-A");
+    git("commit", "-q", "-m", "mine");
+    write(repo, { [path]: MINE });
+    const { code, out } = command(...words.split(" "), "--adopt");
+    expect(code, out).toBe(0);
+    const line = yours(out).find((one) => one.startsWith(`yours: ${path} is in `));
+    expect(sh(`cat ${line.replace(/^.* is in /, "")}`)).toBe(MINE);
+    expect(git("status", "--porcelain", "--ignored").stdout.toString()).not.toContain("replaced");
+  });
+
+  it.each(COMMANDS)("%s says how git gives %s back", (words, path) => {
+    write(repo, { [path]: MINE });
+    git("add", "-A");
+    git("commit", "-q", "-m", "mine");
+    const { code, out } = command(...words.split(" "), "--adopt");
+    expect(code, out).toBe(0);
+    expect(tree(repo)[path]?.text).not.toBe(MINE);
+    sh(
+      yours(out)
+        .find((one) => one.startsWith(`yours: to get ${path} back: `))
+        .replace(/^.* back: /, ""),
+    );
+    expect(read(repo, path)).toBe(MINE);
+  });
+
+  it("names each value of a merged file that it replaces, and keeps the file", () => {
+    const own = '{ "scripts": { "kit": "mine" } }\n';
+    write(repo, { "package.json": own });
+    const { out } = command("init", "--adopt");
+    expect(yours(out)).toEqual([
+      'yours: package.json: scripts.kit is "mine", and the kit has "bin/tool"',
+      expect.stringMatching(/^yours: package\.json is in /),
+    ]);
+    expect(sh(`cat ${yours(out)[1].replace(/^.* is in /, "")}`)).toBe(own);
+  });
+
+  it("does not replace an earlier copy, and a dry run makes none", () => {
+    const copies = () => Object.values(tree(join(repo, ".git/agentic-lib"))).map(({ text }) => text);
+    write(repo, { "AGENTS.md": "one\n" });
+    expect(yours(command("add", "engine", "--adopt", "--dry-run").out)[0]).toContain("AGENTS.md would go in ");
+    expect(existsSync(join(repo, ".git/agentic-lib"))).toBe(false);
+    command("add", "engine", "--adopt");
+    write(repo, { "AGENTS.md": "two\n" });
+    command("add", "engine", "--adopt");
+    expect(copies()).toEqual(["one\n", "two\n"]);
+  });
+
+  it("keeps the copies when the worktree goes", () => {
+    git("commit", "-q", "--allow-empty", "-m", "first");
+    const main = repo;
+    git("worktree", "add", "-q", join(main, "../tree"));
+    repo = join(main, "../tree");
+    write(repo, { "AGENTS.md": MINE });
+    const { out } = command("add", "engine", "--adopt");
+    repo = main;
+    expect(git("worktree", "remove", "--force", join(main, "../tree")).status).toBe(0);
+    expect(sh(`cat ${yours(out)[0].replace(/^.* is in /, "")}`)).toBe(MINE);
+  });
+
+  it("names nothing when nothing is of the person", () => {
+    expect(yours(command("init", "--adopt").out)).toEqual([]);
+  });
+});
+
+// A purge deletes branches and runs, and closes issues. So it must be sure of the repository.
+describe("init --purge on GitHub", () => {
+  const purge = (origin, branches = []) => {
+    spawnSync("git", ["-C", repo, "remote", "add", "origin", origin]);
+    const { PATH, calls } = fakeGh(branches);
+    const args = [join(lib, "bin/agentic-lib.js"), "init", "--purge", "--target", repo];
+    const { status, stdout, stderr } = spawnSync(process.execPath, args, {
+      cwd: repo,
+      encoding: "utf8",
+      env: { ...process.env, PATH },
+    });
+    return { code: status, out: stdout + stderr, calls };
+  };
+
+  it.each([
+    "https://github.com/owner/site.example.git",
+    "https://github.com/owner/site.example",
+    "https://user:word@github.com/owner/site.example.git",
+    "git@github.com:owner/site.example.git",
+    "ssh://git@github.com:22/owner/site.example.git/",
+  ])("changes the repository of origin, and none whose name is a part of it: %s", (origin) => {
+    const { code, out, calls } = purge(origin);
+    expect(code, out).toBe(0);
+    const words = calls().flat();
+    expect(words).toContain("repos/owner/site.example/issues?state=open&per_page=100");
+    expect(words.filter((word) => /owner\/site/.test(word) && !/owner\/site\.example(?:\/|$)/.test(word))).toEqual([]);
+  });
+
+  it.each(["https://gitlab.com/owner/app.git", "https://example.com/github.com/owner/app"])(
+    "changes nothing when origin is another host: %s",
+    (origin) => {
+      const { out } = purge(origin);
+      expect(out).toContain("SKIP: no GitHub origin remote detected");
+    },
+  );
+
+  it("takes the name of a branch as a name, and never as a line of a shell", () => {
+    const { calls } = purge("https://github.com/owner/app", [
+      { name: "x;touch${IFS}PWNED" },
+      { name: "feature/one" },
+      { name: "main" },
+    ]);
+    expect(existsSync(join(repo, "PWNED"))).toBe(false);
+    const deleted = calls().filter((words) => words.includes("DELETE"));
+    expect(deleted.map((words) => words[1])).toEqual([
+      "repos/owner/app/git/refs/heads/x%3Btouch%24%7BIFS%7DPWNED",
+      "repos/owner/app/git/refs/heads/feature/one",
+    ]);
   });
 });
 

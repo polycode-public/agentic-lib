@@ -33,7 +33,7 @@ The command lays a versioned set of files in a repository, records them, moves t
 
 - `--target <dir>` names the repository. The default is the current folder.
 - `--dry-run` prints each write and writes nothing (`init`, `update`, `add`, `remove`, `remove-examples`, `index`).
-- `--adopt` (`init`, `reset`, `update`, `add`) replaces files and values that the command did not lay. It does not replace a kit file that the repository changed: `update` stops there with and without it.
+- `--adopt` (`init`, `reset`, `update`, `add`) replaces files and values that the command did not lay. It does not replace a kit file that the repository changed: `update` stops there with and without it. It prints a line `yours:` for each file and value that it replaces, and how to get the file back: the command of git when the last commit has that text, or else the path of a copy in `.git/agentic-lib/replaced/`.
 
 **Exit codes.** 0: done. 1: the command refused, or the check failed. 2: wrong usage.
 

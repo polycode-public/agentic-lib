@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "init = refresh scaffolding (safe); reset = init --purge (reset product + clean GitHub repo)"
+        description: "init = refresh scaffolding (the draft PR shows each file that it replaces); reset = init --purge (reset product + clean GitHub repo)"
         type: choice
         options:
           - init

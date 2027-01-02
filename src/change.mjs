@@ -8,6 +8,7 @@ import { applyWrites, readState, sha256 } from "./disk.mjs";
 import { desiredFiles } from "./desired.mjs";
 import { FACTS_FILE } from "./facts.mjs";
 import { useHooks } from "./git.mjs";
+import { keepOwn } from "./keep.mjs";
 import { MERGES } from "./merge/index.mjs";
 import { adoptCommand, VERSION } from "./package.mjs";
 import { withRequired } from "./parts.mjs";
@@ -17,11 +18,13 @@ import { KIT } from "./sets.mjs";
 
 const plural = (number, word) => `${number} ${word}${number === 1 ? "" : "s"}`;
 
-const recordOf = ({ kind, set, sha256, executable }) => ({
+// `found` says that the repository had this text before the command came. It stays when the part goes.
+const recordOf = ({ kind, set, sha256, executable }, found = false) => ({
   ...(kind === "once" && { kind }),
   set,
   sha256,
   ...(executable && { executable }),
+  ...(found && { found }),
 });
 
 class Plan {
@@ -31,6 +34,8 @@ class Plan {
   own = [];
   changed = [];
   kept = [];
+  // What --adopt replaces: [{ path, line }].
+  adopted = [];
 
   constructor({ target, pin, adopt, again }) {
     this.again = again;
@@ -78,7 +83,9 @@ class Plan {
     const hash = sha256(bytes);
     this.files.set(path, { kind: "once", set, sha256: hash });
     if (disk.sha256 === hash) return;
-    if (!disk.absent && !this.adopt && this.before.get(path)?.sha256 !== disk.sha256) this.own.push(path);
+    const isTheirs = !disk.absent && this.before.get(path)?.sha256 !== disk.sha256;
+    if (isTheirs && this.adopt) this.adopted.push({ path });
+    if (isTheirs && !this.adopt) this.own.push(path);
     else this.writes.push({ path, action: disk.absent ? "add" : "replace", bytes });
   }
 
@@ -86,13 +93,16 @@ class Plan {
     const { path, bytes, executable } = want;
     const laid = this.before.get(path);
     const old = laid?.kind === "merge" ? undefined : laid;
-    this.files.set(path, recordOf(want));
+    // After a new text the file is the kit's. A run that broke off before the pin also leaves files that count as found.
+    const isFound = disk.sha256 === want.sha256 && (laid ? laid.found === true : true);
+    this.files.set(path, recordOf(want, isFound));
     if (disk.absent) this.writes.push({ path, action: "add", bytes, executable });
     else if (disk.sha256 === want.sha256) {
       if (disk.executable !== executable) this.writes.push({ path, action: "replace", bytes, executable });
-    } else if (old?.sha256 === disk.sha256 || (this.adopt && !old))
+    } else if (old?.sha256 === disk.sha256 || (this.adopt && !old)) {
+      if (!old) this.adopted.push({ path });
       this.writes.push({ path, action: "replace", bytes, executable });
-    else if (old) this.changed.push(path);
+    } else if (old) this.changed.push(path);
     else this.own.push(path);
   }
 
@@ -110,6 +120,7 @@ class Plan {
       path,
     });
     this.own.push(...result.own.map((line) => `${path}: ${line}`));
+    this.adopted.push(...(result.replaced ?? []).map((line) => ({ path, line: `${path}: ${line}` })));
     this.changed.push(...result.changed.map((line) => `${path}: ${line}`));
     const created = base.created ?? text === undefined;
     this.files.set(path, {
@@ -145,8 +156,8 @@ class Plan {
         this.writes.push({ path, action: "merge", bytes: Buffer.from(text), note: plural(count, "value") });
     } else if (old.kind === "once") {
       if (partGoes && disk.sha256 === old.sha256) this.writes.push({ path, action: "delete" });
-    } else if (disk.sha256 === old.sha256) this.writes.push({ path, action: "delete" });
-    else this.changed.push(path);
+    } else if (disk.sha256 !== old.sha256) this.changed.push(path);
+    else if (!old.found) this.writes.push({ path, action: "delete" });
   }
 
   read(path) {
@@ -200,10 +211,12 @@ export function change({
   const disk = readState(target, PIN_FILE);
   if (!disk.bytes?.equals(bytes))
     plan.writes.push({ path: PIN_FILE, action: disk.absent ? "add" : "replace", bytes, executable: false });
+  const copies = keepOwn(target, plan.adopted, { dryRun });
   if (!dryRun) applyWrites(target, plan.writes);
   return {
     writes: plan.writes,
     kept: plan.kept,
+    copies,
     files: plan.files,
     parts,
     facts,
@@ -211,12 +224,13 @@ export function change({
   };
 }
 
-export function printChange({ writes, kept, files, hooks }, { dryRun, before }) {
+export function printChange({ writes, kept, copies, files, hooks }, { dryRun, before }) {
   for (const { action, path, note } of writes) {
     const detail = note ? ` (${note})` : "";
     console.log(`${dryRun ? "would " : ""}${action} ${path}${detail}`);
   }
   for (const path of kept) console.log(`keep ${path}: it was here first, so the text of the kit is not in it`);
+  for (const line of copies) console.log(line);
   if (hooks) console.log(hooks);
   const step = before && before !== VERSION ? `${before} to ${VERSION}` : VERSION;
   console.log(

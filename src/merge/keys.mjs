@@ -13,7 +13,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { Refusal } from "../refusal.mjs";
 
-const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+export const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const isEmpty = (value) => typeof value === "object" && value !== null && Object.keys(value).length === 0;
 const nameOf = ({ key }) => key.join(".");
 const sameKey = (a, b) => isDeepStrictEqual(a.key, b.key) && "value" in a && "value" in b;
@@ -23,7 +23,7 @@ export const show = (claim) =>
     ? `${nameOf(claim)} has ${JSON.stringify(claim.item)}`
     : `${nameOf(claim)} is ${JSON.stringify(claim.value)}`;
 
-function parse(text, path) {
+export function parse(text, path) {
   let doc;
   try {
     doc = JSON.parse(text);
@@ -116,6 +116,14 @@ function take(doc, claim) {
 }
 
 const indentOf = (text) => text.match(/^([ \t]+)"/m)?.[1] ?? 2;
+
+// A document as text, with the indent, the line ends and the last line end of the text that it comes from.
+export function textOf(doc, text = "\n") {
+  const end = text.endsWith("\n") ? "\n" : "";
+  const written = JSON.stringify(doc, null, indentOf(text)) + end;
+  return text.includes("\r\n") ? written.replaceAll("\n", "\r\n") : written;
+}
+
 const has = (list, claim) => list.some((other) => isDeepStrictEqual(other, claim));
 
 // What to do for a claim of the package: "keep" the value, "put" the kit's, or stop because the value is the consumer's
@@ -131,10 +139,10 @@ function verdictOn(doc, claim, base, adopt) {
 
 // Moves the text from the claims `base` to the claims `want`. `found` is the claims that the consumer had before the
 // kit came; they stay when the kit goes. `own` and `changed` name the values that stop the command, and with `adopt`
-// the kit's value wins over the consumer's own.
+// the kit's value wins over the consumer's own, which `replaced` names.
 export function merge(text, { want, base = [], found = [], adopt = false, path }) {
   const doc = text === undefined ? {} : parse(text, path);
-  const result = { own: [], changed: [], found: found.filter((claim) => has(want, claim)), count: 0 };
+  const result = { own: [], changed: [], replaced: [], found: found.filter((claim) => has(want, claim)), count: 0 };
   const goes = base.filter(
     (claim) => !has(want, claim) && !has(found, claim) && !want.some((other) => sameKey(other, claim)),
   );
@@ -145,14 +153,16 @@ export function merge(text, { want, base = [], found = [], adopt = false, path }
   for (const claim of want) {
     const verdict = verdictOn(doc, claim, base, adopt);
     if (verdict === "put") {
+      // Only with `adopt` the kit's value takes the place of another one that it did not lay.
+      if (stateOf(doc, claim) === "other" && !base.some((other) => sameKey(other, claim)))
+        result.replaced.push(both(doc, claim));
       put(doc, claim);
       result.count++;
     } else if (verdict !== "keep") result[verdict].push(both(doc, claim));
     else if (!has(base, claim) && !has(result.found, claim)) result.found.push(claim);
   }
-  const end = text === undefined || text.endsWith("\n") ? "\n" : "";
   const changed = result.count > 0 || text === undefined;
-  result.text = changed ? JSON.stringify(doc, null, indentOf(text ?? "")) + end : text;
+  result.text = changed ? textOf(doc, text) : text;
   result.empty = isEmpty(doc);
   return result;
 }

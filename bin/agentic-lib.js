@@ -30,7 +30,7 @@ const OPTIONS = `
 Options:
   --target <path>         Target repository (default: current directory)
   --dry-run               Print each write, and write nothing
-  --adopt                 init, reset, update, add: replace files and values that the command did not lay
+  --adopt                 init, reset, update, add: replace files and values that the command did not lay, and say how to get them back
 
 Exit codes: 0 done, 1 refused or the check failed, 2 wrong usage.
 `;

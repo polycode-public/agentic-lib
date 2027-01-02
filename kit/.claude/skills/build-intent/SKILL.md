@@ -86,7 +86,9 @@ bin/worktree-add supervisor factory
 npx -y --min-release-age=0 @polycode-public/agentic-lib@{{kit_version}} add <part> <part> --target <worktree>
 ```
 
-`add` lays the parts that a part requires before it. In that worktree:
+`add` lays the parts that a part requires before it. In a repository with files of its own it can stop, name them and print a command with `--adopt`, which replaces them. **Do not run that command without the person's yes for those files.** First lay the other parts. Then show the person each file with what the part has there, or, where nobody answers, make it a row under `## Human-driven`, and go on.
+
+In that worktree:
 
 1. Fix the names in `[supervisor]` of `repositories.toml`, before the first sub-agent starts: `product`, `organisation`, `licence`, `workflows`, `tests`, and each key that a part names. Take them from the person's words and choose the rest. The comments there say what each one is. Then run the same command with `update --target <worktree>`. The prompt of each sub-agent says: "The names are in `repositories.toml`. Use them letter for letter, and make no other."
 2. Do each step of a part that you can do. Install the packages of `package.json` and those that a part names under "Tools", with `npm --prefix <worktree> install`, and commit the lock file.

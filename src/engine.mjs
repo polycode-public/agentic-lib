@@ -6,10 +6,12 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { execSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { applyWrites, readState } from "./disk.mjs";
-import { requireGit } from "./git.mjs";
+import { git, requireGit } from "./git.mjs";
+import { keepOwn } from "./keep.mjs";
 import { MERGES } from "./merge/index.mjs";
+import { isObject, parse, textOf } from "./merge/keys.mjs";
 import { adoptCommand, ROOT } from "./package.mjs";
 import { readPin } from "./pin.mjs";
 import { Refusal } from "./refusal.mjs";
@@ -51,6 +53,13 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // A file that the engine lays: its path, its new bytes and the label of its line.
 const seed = (source, path, label = path) => ({ path, label, bytes: readFileSync(join(seedsDir, source)) });
 
+// The parts of package.json that the engine has values in.
+const SHARED = ["scripts", "devDependencies", "engines"];
+function requireObjects(now, path) {
+  const wrong = SHARED.find((key) => now[key] !== undefined && !isObject(now[key]));
+  if (wrong) throw new Refusal(`${path}: ${wrong} is ${JSON.stringify(now[wrong])}, and it must be an object.`);
+}
+
 // The engine's share of package.json: the scripts, the tools and the version of Node. The identity of the repository and
 // its other values stay. With no file, and in a purge, the seed is the whole file. `own` names each value of the person that
 // the seed has another one for.
@@ -66,15 +75,12 @@ function packageJson({ target, purge, pin }) {
     return { path, label: `${path} (seed)`, bytes: Buffer.from(held) };
   }
   const wanted = JSON.parse(text);
-  let now;
-  try {
-    now = JSON.parse(disk.bytes.toString("utf8"));
-  } catch (error) {
-    throw new Refusal(`${path} is not valid JSON: ${error.message}`);
-  }
+  const before = disk.bytes.toString("utf8");
+  const now = parse(before, path);
+  requireObjects(now, path);
   const own = [];
   const merged = { ...now };
-  for (const key of ["scripts", "devDependencies", "engines"]) {
+  for (const key of SHARED) {
     merged[key] = { ...now[key], ...wanted[key] };
     for (const [name, value] of Object.entries(wanted[key]))
       if (now[key]?.[name] !== undefined && now[key][name] !== value)
@@ -87,7 +93,7 @@ function packageJson({ target, purge, pin }) {
     own.push(`${path}: type is ${JSON.stringify(now.type)}, and the engine has ${JSON.stringify(wanted.type)}`);
   if (same(merged, now)) return { path, label: path, skip: "already current" };
   const label = `${path} (scripts + devDependencies + engines)`;
-  return { path, label, own, bytes: Buffer.from(`${JSON.stringify(merged, null, 2)}\n`) };
+  return { path, label, own, bytes: Buffer.from(textOf(merged, before)) };
 }
 
 const missionNames = () =>
@@ -146,17 +152,17 @@ function ownOf({ target, pin, steps }) {
     if (skip) return [];
     const disk = readState(target, path);
     if (disk.blocked) throw new Refusal("Nothing is written: a path is not free.", [`${path}: ${disk.blocked}`]);
-    if (own) return own;
+    if (own) return own.map((line) => ({ path, line }));
     if (disk.absent || (bytes && disk.bytes.equals(bytes))) return [];
     const laid = pin?.files[path];
     if (laid?.kind === "merge") {
       const { claims, found, by, created } = laid;
       const rest = MERGES[by].merge(disk.bytes.toString("utf8"), { want: [], base: claims, found, path });
-      return created && rest.empty ? [] : [path];
+      return created && rest.empty ? [] : [{ path }];
     }
     if (laid?.sha256 === disk.sha256) return [];
     if (path === "INTENT.md" && intents().some((text) => text.equals(disk.bytes))) return [];
-    return [path];
+    return [{ path }];
   });
 }
 
@@ -170,12 +176,11 @@ function commandOf({ purge, mission }) {
   return words.filter(Boolean).join(" ");
 }
 
-function lay({ path, label, bytes, skip, remove }) {
+function say({ label, skip, remove }) {
   if (skip) {
     console.log(`  SKIP: ${label} ${skip}`);
     return;
   }
-  if (!job.dryRun) applyWrites(job.target, [{ path, action: remove ? "delete" : "write", bytes }]);
   console.log(`  ${remove ? "REMOVE" : "COPY"}: ${label}`);
   job.changes++;
 }
@@ -190,7 +195,7 @@ export function runEngine({ target, dryRun = false, purge = false, mission: aske
   const own = ownOf({ target, pin, steps: sections.flatMap(([, steps]) => steps) });
   if (own.length > 0 && !adopt)
     throw new Refusal("Nothing is written: these are yours, and the command would replace them.", [
-      ...own,
+      ...own.map(({ path, line }) => line ?? path),
       `Move them. Or to replace them, run: ${adoptCommand(target, commandOf({ purge, mission }))}`,
     ]);
 
@@ -199,33 +204,42 @@ export function runEngine({ target, dryRun = false, purge = false, mission: aske
   console.log(`Target:  ${target}`);
   console.log(`Purge:   ${purge}`);
   console.log(`Mode:    ${dryRun ? "DRY RUN" : "LIVE"}`);
+  const writes = sections.flatMap(([, steps]) => steps).filter(({ skip }) => !skip);
+  const copies = keepOwn(target, own, { dryRun });
+  if (!dryRun)
+    applyWrites(
+      target,
+      writes.map(({ path, bytes, remove }) => ({ path, action: remove ? "delete" : "write", bytes })),
+    );
   for (const [title, steps] of sections) {
     console.log(`\n--- ${title} ---`);
-    steps.forEach(lay);
+    steps.forEach(say);
   }
+  for (const line of copies) console.log(line);
   if (purge) initPurgeGitHub();
   console.log(`\n${job.changes} change(s)${dryRun ? " (dry run)" : ""}`);
 }
 
 // ─── GitHub clean-slate (purge only) ──────────────────────────────────
 
-function ghExec(cmd) {
-  return execSync(cmd, { cwd: job.target, encoding: "utf8", timeout: 30000, stdio: ["pipe", "pipe", "pipe"] });
+// gh with its words as they are, and no shell: the name of a branch is the text of whoever pushed it.
+function gh(...args) {
+  const { status, stdout, stderr, error } = spawnSync("gh", args, {
+    cwd: job.target,
+    encoding: "utf8",
+    timeout: 30000,
+  });
+  if (status !== 0) throw new Error(error?.message ?? (stderr.trim() || `gh ended with ${status}`));
+  return stdout;
 }
 
+// "owner/name" when the remote `origin` is on github.com. A purge deletes what is there, so the whole name counts: a name can have
+// full stops, and a part of it can be another repository.
 function detectRepoSlug() {
-  try {
-    const url = execSync("git remote get-url origin", {
-      cwd: job.target,
-      encoding: "utf8",
-      timeout: 10000,
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    const m = url.match(/github\.com[:/]([^/]+\/[^/.]+)/);
-    return m ? m[1].replace(/\.git$/, "") : "";
-  } catch {
-    return "";
-  }
+  const url = git(job.target, "remote", "get-url", "origin") ?? "";
+  const start = /^(?:[a-z+]+:\/\/)?(?:[^@/]+@)?(?:www\.|ssh\.)?github\.com(?::\d+)?[:/]/i.exec(url)?.[0];
+  const path = start ? url.slice(start.length).replace(/^\//, "") : "";
+  return /^([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(path)?.[1] ?? "";
 }
 
 function tryGh(action, label) {
@@ -241,14 +255,18 @@ function tryGh(action, label) {
 
 function purgeIssues(slug) {
   try {
-    const open = JSON.parse(ghExec(`gh api repos/${slug}/issues?state=open&per_page=100`) || "[]").filter(
+    const open = JSON.parse(gh("api", `repos/${slug}/issues?state=open&per_page=100`) || "[]").filter(
       (i) => !i.pull_request,
     );
     for (const issue of open) {
       console.log(`  CLOSE: issue #${issue.number}`);
       const ok = tryGh(
         () =>
-          ghExec(`gh api repos/${slug}/issues/${issue.number} -X PATCH -f state=closed -f state_reason=not_planned`),
+          gh(
+            "api",
+            `repos/${slug}/issues/${issue.number}`,
+            ..."-X PATCH -f state=closed -f state_reason=not_planned".split(" "),
+          ),
         `issue #${issue.number}`,
       );
       if (ok && !job.dryRun) job.changes++;
@@ -262,11 +280,14 @@ function purgeIssues(slug) {
 function purgePullRequests(slug) {
   try {
     const prs = JSON.parse(
-      ghExec(`gh pr list --repo ${slug} --state open --json number,headRefName --limit 100`) || "[]",
+      gh("pr", "list", "--repo", slug, ..."--state open --json number,headRefName --limit 100".split(" ")) || "[]",
     );
     for (const pr of prs) {
       console.log(`  CLOSE: PR #${pr.number} (${pr.headRefName})`);
-      const ok = tryGh(() => ghExec(`gh pr close ${pr.number} --repo ${slug} --delete-branch`), `PR #${pr.number}`);
+      const ok = tryGh(
+        () => gh("pr", "close", String(pr.number), "--repo", slug, "--delete-branch"),
+        `PR #${pr.number}`,
+      );
       if (ok && !job.dryRun) job.changes++;
     }
     if (prs.length === 0) console.log("  No open PRs");
@@ -278,12 +299,14 @@ function purgePullRequests(slug) {
 function purgeWorkflowRuns(slug) {
   try {
     const runs =
-      JSON.parse(ghExec(`gh api repos/${slug}/actions/runs?per_page=100`) || '{"workflow_runs":[]}').workflow_runs ||
-      [];
+      JSON.parse(gh("api", `repos/${slug}/actions/runs?per_page=100`) || '{"workflow_runs":[]}').workflow_runs || [];
     let deleted = 0;
     for (const run of runs) {
       if (run.status === "in_progress" || run.status === "queued") continue;
-      if (job.dryRun || tryGh(() => ghExec(`gh api repos/${slug}/actions/runs/${run.id} -X DELETE`), `run ${run.id}`)) {
+      if (
+        job.dryRun ||
+        tryGh(() => gh("api", `repos/${slug}/actions/runs/${run.id}`, "-X", "DELETE"), `run ${run.id}`)
+      ) {
         deleted++;
       }
     }
@@ -296,12 +319,9 @@ function purgeWorkflowRuns(slug) {
 
 function purgeBranches(slug) {
   try {
-    const branches = JSON.parse(ghExec(`gh api repos/${slug}/branches?per_page=100`) || "[]");
-    const current = execSync("git rev-parse --abbrev-ref HEAD", {
-      cwd: job.target,
-      encoding: "utf8",
-      timeout: 5000,
-    }).trim();
+    const branches = JSON.parse(gh("api", `repos/${slug}/branches?per_page=100`) || "[]");
+    // With no commit yet, HEAD still names the branch.
+    const current = git(job.target, "symbolic-ref", "--short", "HEAD");
     const keep = new Set(["main", "master", "template", "gh-pages", current]);
     let deleted = 0;
     for (const b of branches) {
@@ -309,7 +329,16 @@ function purgeBranches(slug) {
       console.log(`  DELETE: branch ${b.name}`);
       if (
         job.dryRun ||
-        tryGh(() => ghExec(`gh api repos/${slug}/git/refs/heads/${b.name} -X DELETE`), `branch ${b.name}`)
+        tryGh(
+          () =>
+            gh(
+              "api",
+              `repos/${slug}/git/refs/heads/${b.name.split("/").map(encodeURIComponent).join("/")}`,
+              "-X",
+              "DELETE",
+            ),
+          `branch ${b.name}`,
+        )
       ) {
         deleted++;
       }
@@ -328,9 +357,7 @@ function initPurgeGitHub() {
     console.log("  SKIP: no GitHub origin remote detected");
     return;
   }
-  try {
-    execSync("gh --version", { timeout: 5000, stdio: "pipe" });
-  } catch {
+  if (spawnSync("gh", ["--version"]).error) {
     console.log("  SKIP: gh CLI not found");
     return;
   }

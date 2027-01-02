@@ -12,12 +12,16 @@ export const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 export const VERSION = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version;
 export const COMMAND = `npx -y --min-release-age=0 @polycode-public/agentic-lib@${VERSION}`;
 
+// A path as one word of a shell.
+export function quoted(path) {
+  const escaped = path.replaceAll("'", String.raw`'\''`);
+  return /^[\w./-]+$/.test(path) ? path : `'${escaped}'`;
+}
+
 // The command that replaces the person's files, as they can paste it. It names a target that is not the current folder, or
 // it would replace files in another repository.
 export function adoptCommand(target, words) {
   const command = `${COMMAND} ${words} --adopt`;
   if (target === process.cwd()) return command;
-  const escaped = target.replaceAll("'", String.raw`'\''`);
-  const quoted = /^[\w./-]+$/.test(target) ? target : `'${escaped}'`;
-  return `${command} --target ${quoted}`;
+  return `${command} --target ${quoted(target)}`;
 }

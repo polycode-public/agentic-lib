@@ -154,6 +154,11 @@ test("the skill takes the settings of GitHub along when the repository becomes p
   assert.ok(inOrder.every((at, index) => at > (inOrder[index - 1] ?? -1)), `${inOrder}`);
 });
 
+test("the skill replaces no file of the person by --adopt without their yes, and says what to do where nobody answers", { skip: !existsSync(SKILL) && "there is no skill build-intent" }, () => {
+  const [step] = readFileSync(SKILL, "utf8").split("## 4. Add the parts")[1].split("\n## ");
+  assert.match(step, /`--adopt`[^]*without the person's yes[^]*where nobody answers/);
+});
+
 const FORMS = join(HERE, ".claude/skills/build-intent/forms.md");
 test("the example of the skill is read as one intent, its plan, its wave set and its board", { skip: !existsSync(FORMS) && "there is no skill build-intent" }, () => {
   const [intent, result, planned, set, row] = [...readFileSync(FORMS, "utf8").matchAll(/^```markdown\n([\s\S]*?)^```$/gm)].map(([, text]) => text);
