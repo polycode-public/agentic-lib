@@ -197,9 +197,9 @@ test("the setup adds us-east-1 to the deploy role alone, and writes nothing in a
 test("the stacks of /onboard give what bin/aws-setup and bin/site-setup give together, in one region and in two", async (t) => {
   const world = await makeSite(t);
   const at = (path) => import(pathToFileURL(join(world.root, path)));
-  const [{ makeWorld, ACCOUNT, SUBJECT }, { bootstrapOf, parametersOf, resolve, templateText }] = await Promise.all([at("test/kit/aws-world.mjs"), at("lib/onboard/access.mjs")]);
+  const [{ makeWorld, ACCOUNT, REPOSITORY_ID, SUBJECT }, { bootstrapOf, parametersOf, resolve, templateText }] = await Promise.all([at("test/kit/aws-world.mjs"), at("lib/onboard/access.mjs")]);
   const template = JSON.parse(templateText());
-  const own = { project: "app", repository: "owner/app", subject: SUBJECT };
+  const own = { project: "app", repository: "owner/app", repositoryId: REPOSITORY_ID, subject: SUBJECT };
   for (const region of ["us-east-1", "eu-west-2"]) {
     const account = makeWorld({ facts: `aws_region = "${region}"\n` });
     t.after(account.remove);
@@ -227,6 +227,12 @@ test("bin/site-setup makes no second bootstrap after /onboard, and bin/aws-remov
   const done = more.run("site-setup");
   assert.equal(done.status, 0, done.text);
   assert.deepEqual(done.writes, ["aws iam put-role-policy"]);
+  const closed = { Statement: [{ Condition: { ArnEquals: { "aws:PrincipalArn": `arn:aws:iam::${ACCOUNT}:role/other-deploy` } } }] };
+  const other = makeWorld({ bootstrap: ["eu-west-2"], roles: { ...more.read().roles, [`cdk-hnb659fds-deploy-role-${ACCOUNT}-us-east-1`]: { tags: {}, trust: closed, policies: {} } } });
+  t.after(other.remove);
+  const refused = other.run("site-setup");
+  assert.deepEqual([refused.status, refused.writes], [1, []], refused.text);
+  assert.match(refused.text, /bootstrap of us-east-1 is for .*other-deploy alone/);
   assert.match(account.run("aws-remove", "--dry-run").text, /First run: bin\/site empty --confirm app-site-files\n/);
 });
 

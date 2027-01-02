@@ -46,6 +46,7 @@ After the first look at the account, choose the options and run the program agai
 | The stack ends with | Do this |
 |---|---|
 | `already exists` for the provider, or a name with `cdk-hnb659fds` | Delete the stack that failed, and use the option of the table above |
+| `CREATE_COMPLETE`, and the deploy says `Incorrect token audience` | The provider that was `there` has no audience `sts.amazonaws.com`. Its owner adds it in IAM, **Identity providers**, **Audiences**, **Actions**, **Add audience** |
 | `already exists` for `<project>-deploy` | Another repository has a folder of that name, or `bin/aws-setup` made the role. Ask the person. Do not delete it |
 
 ## With the part site
@@ -63,6 +64,7 @@ Each of these deletes something, so each waits for the person's yes.
 1. Delete the other stacks of this repository first, because the access stack holds the role that deletes them. `AWS_ACCOUNT.md` lists them. In the console: CloudFormation, the stack, **Delete**.
 2. With the part `deploy`, delete each parameter `/<project>/<stage>/last-good`. In the console: Systems Manager, **Parameter Store**. On a command line, `bin/aws-remove` deletes them with the stacks.
 3. In S3, open the bucket `cdk-hnb659fds-assets-<account>-<region>` and choose **Empty**. AWS does not delete a bucket that has files. Leave this out when `CdkBootstrap` was `there`.
-4. When another repository came to use the identity provider that this stack made, stop: the provider goes with the stack. IAM, **Roles**, shows each role that trusts it.
-5. Delete the stack `<project>-access`, and the one of that name in `us-east-1` when there are two: empty its bucket first too. It takes all that it made. A provider and a bootstrap that were `there` stay.
-6. Delete the variable `AWS_DEPLOY_ROLE_ARN` in the settings of the repository.
+4. Delete the stack `<project>-access`, and the one of that name in `us-east-1` when there are two: empty its bucket first too. It takes all that it made but the identity provider. A bootstrap that was `there` stays.
+5. The identity provider stays, because a repository that came later can use it. It costs nothing. IAM, **Roles**, shows each role that trusts `token.actions.githubusercontent.com`. When there is none, delete it in IAM, **Identity providers**.
+6. When the person uploaded the template, CloudFormation made a bucket for it in that region, and no stack deletes it. It has each template that somebody uploaded in the region. In S3, empty it and delete it when no other project uses it.
+7. Delete the variable `AWS_DEPLOY_ROLE_ARN` in the settings of the repository.

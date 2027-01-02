@@ -8,12 +8,12 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { accessProblems, bootstrapOf, parametersOf, publicationProblem, published, quickCreateLink, resolve, subjectOf, templateText } from "../../lib/onboard/access.mjs";
 import { needsIn, readAccess, textOf } from "../../lib/onboard/read.mjs";
-import { ACCOUNT, SUBJECT, makeWorld } from "./aws-world.mjs";
+import { ACCOUNT, REPOSITORY_ID, SUBJECT, makeWorld } from "./aws-world.mjs";
 
 const template = JSON.parse(templateText());
 const PLACE = { account: ACCOUNT, region: "eu-west-2" };
-const OWN = { ...PLACE, project: "app", repository: "owner/app" };
-const parameters = (more) => parametersOf({ project: "app", repository: "owner/app", subject: SUBJECT, ...more });
+const OWN = { ...PLACE, project: "app", repository: "owner/app", repositoryId: REPOSITORY_ID };
+const parameters = (more) => parametersOf({ project: "app", repository: "owner/app", repositoryId: REPOSITORY_ID, subject: SUBJECT, ...more });
 const resources = (more) => resolve(template, { ...parameters(), ...more }, PLACE);
 
 test("the role of the access stack is the role of bin/aws-setup: its name, its trust, its policy and its tags", (t) => {
@@ -36,6 +36,20 @@ test("after the access stack, bin/aws-setup makes no second bootstrap", (t) => {
   assert.match(text, /present, in a stack that is not CDKToolkit/);
 });
 
+test("a bootstrap that lets another repository alone in stops bin/aws-setup before its first write", (t) => {
+  const other = resolve(template, { ...parameters(), Project: "other" }, PLACE);
+  const roles = Object.fromEntries(Object.values(other).filter(({ Type, Properties }) => Type === "AWS::IAM::Role" && Properties.RoleName.startsWith("cdk-")).map(({ Properties }) => [Properties.RoleName, { tags: {}, trust: Properties.AssumeRolePolicyDocument, policies: {} }]));
+  const world = makeWorld({ provider: true, roles });
+  t.after(world.remove);
+  const { status, text, writes } = world.run("aws-setup");
+  assert.equal(status, 1, text);
+  assert.match(text, /the CDK bootstrap of eu-west-2 is for arn:aws:iam::111122223333:role\/other-deploy alone/);
+  assert.deepEqual(writes, []);
+  const own = makeWorld({ provider: true, roles: Object.fromEntries(Object.entries(roles).map(([name, role]) => [name, JSON.parse(JSON.stringify(role).replaceAll("other-deploy", "app-deploy"))])) });
+  t.after(own.remove);
+  assert.equal(own.run("aws-setup").status, 0);
+});
+
 test("what is there is not made, and so the stack cannot take it away", () => {
   const types = (more) => Object.values(resources(more)).map(({ Type }) => Type);
   assert.ok(types().includes("AWS::IAM::OIDCProvider") && types().includes("AWS::S3::Bucket"));
@@ -44,7 +58,7 @@ test("what is there is not made, and so the stack cannot take it away", () => {
 });
 
 test("the second stack makes the bootstrap of its region for the role of the first, and nothing else", () => {
-  const given = bootstrapOf({ project: "app", repository: "owner/app", subject: SUBJECT });
+  const given = bootstrapOf({ project: "app", repository: "owner/app", repositoryId: REPOSITORY_ID, subject: SUBJECT });
   const place = { ...PLACE, region: "us-east-1" };
   const made = resolve(template, { ...given, BudgetMail: "sam@example.com" }, place);
   const ids = Object.keys(resources()).filter((id) => !["Provider", "DeployRole"].includes(id));
@@ -61,9 +75,9 @@ test("the role gets the right to the region of the site only when the site is th
   assert.deepEqual([policies(), policies({ Site: "yes" })], [["deploy"], ["deploy", "site"]]);
 });
 
-test("a stack that is removed keeps nothing of its own", () => {
+test("a stack that is removed keeps the identity provider alone, which another repository can use by then", () => {
   const kept = Object.entries(template.Resources).filter(([, { DeletionPolicy = "Delete" }]) => DeletionPolicy !== "Delete");
-  assert.deepEqual(kept, []);
+  assert.deepEqual(kept.map(([id, { DeletionPolicy }]) => [id, DeletionPolicy]), [["Provider", "RetainExceptOnCreate"]]);
   assert.equal(resources().ContainerAssetsRepository.Properties.EmptyOnDelete, true);
 });
 
@@ -85,11 +99,15 @@ test("the stack passes, and a trust of another repository, a wildcard, a name wi
   assert.match(problems({ Subject: "repo:other/app:ref:refs/heads/main" }), /DeployRole trusts repo:other\/app:.* not main of owner\/app/);
   assert.match(problems({ Subject: "repo:owner/app:ref:refs/heads/next" }), /does not take Subject/);
   assert.match(problems({ Subject: "repo:owner/*:ref:refs/heads/main" }), /does not take Subject[^]*DeployRole trusts/);
+  // The name can go to another owner, and the number cannot. A subject with no ids is then the same text.
+  assert.match(problems({ RepositoryId: "35" }), /^DeployRole does not ask for the number 34 of owner\/app$/);
+  const nameAlone = ({ DeployRole }) => delete DeployRole.Properties.AssumeRolePolicyDocument.Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:repository_id"];
+  assert.match(problems({}, nameAlone), /^DeployRole does not ask for the number 34/);
   const like = ({ DeployRole }) => {
     const [statement] = DeployRole.Properties.AssumeRolePolicyDocument.Statement;
     statement.Condition = { StringLike: statement.Condition.StringEquals };
   };
-  assert.match(problems({}, like), /DeployRole trusts another audience\nDeployRole trusts a pattern/);
+  assert.match(problems({}, like), /DeployRole trusts another audience\nDeployRole trusts a pattern[^]*does not ask for the number/);
   assert.match(problems({}, ({ DeployRole }) => (DeployRole.Properties.RoleName = "deploy")), /DeployRole has the name deploy, which does not start with app-/);
   assert.match(problems({}, ({ LookupRole }) => delete LookupRole.Properties.AssumeRolePolicyDocument.Statement[0].Condition), /LookupRole can be used by another role than app-deploy/);
 });
@@ -98,7 +116,7 @@ test("the link opens the review page of the region, with the template and each p
   const link = quickCreateLink({ region: "eu-west-2", project: "app", templateUrl: "https://bucket.s3.eu-west-2.amazonaws.com/x.json", parameters: parameters({ provider: "there" }) });
   const [before, query] = link.split("#/stacks/create/review?");
   assert.equal(before, "https://eu-west-2.console.aws.amazon.com/cloudformation/home?region=eu-west-2");
-  assert.deepEqual(Object.fromEntries(new URLSearchParams(query)), { templateURL: "https://bucket.s3.eu-west-2.amazonaws.com/x.json", stackName: "app-access", param_Project: "app", param_Repository: "owner/app", param_Subject: SUBJECT, param_GitHubProvider: "there", param_CdkBootstrap: "make" });
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(query)), { templateURL: "https://bucket.s3.eu-west-2.amazonaws.com/x.json", stackName: "app-access", param_Project: "app", param_Repository: "owner/app", param_Subject: SUBJECT, param_RepositoryId: REPOSITORY_ID, param_GitHubProvider: "there", param_CdkBootstrap: "make" });
 });
 
 test("the published template is used only when it is at S3 and has the hash of this one", () => {
@@ -107,6 +125,9 @@ test("the published template is used only when it is at S3 and has the hash of t
   const templateUrl = "https://bucket.s3.eu-west-2.amazonaws.com/x.json";
   assert.equal(publicationProblem({ sha256, templateUrl }, templateText), null);
   assert.match(publicationProblem({ sha256, templateUrl }, () => "{}"), /holds another template/);
+  // The address and its hash agree, and they are of another version than the template here.
+  const older = createHash("sha256").update("{}").digest("hex");
+  assert.match(publicationProblem({ sha256: older, templateUrl }, () => "{}") ?? "no problem", /template\.json is not the template whose hash/);
   assert.match(publicationProblem({ sha256, templateUrl: "https://example.com/x.json" }, templateText), /no address of S3/);
   assert.match(publicationProblem({ sha256, templateUrl: "" }, templateText), /no public address/);
   assert.match(publicationProblem({ sha256, templateUrl }, () => { throw new Error("403"); }), /was not read: 403/);
@@ -124,12 +145,18 @@ test("the needs are those of the parts that are added", () => {
   assert.deepEqual(needsIn(catalogue).map(({ part, kind, text }) => `${part} ${kind} ${text}`), ["aws account an AWS account", "mail secret `MAIL_KEY`: the key of the mail", "mail secret `MAIL_TWO`: two", "mail person look at it"]);
 });
 
-// GitHub as paths with their answers. A path that is not there is absent.
+// GitHub as paths with their answers. A path that is not there is absent, but for the files of main, which are those here.
+const own = (path) => Buffer.from(path);
+const blob = (bytes) => createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
 function onboard(answers, more = {}) {
-  const gh = (path) => answers[path.replace("repos/owner/app", "")] ?? { absent: true };
+  const gh = (path) => {
+    const at = path.replace("repos/owner/app", "");
+    const file = at.match(/^\/contents\/(.+)\?ref=main$/)?.[1];
+    return answers[at] ?? (file ? { value: { sha: blob(own(file)) } } : { absent: true });
+  };
   const facts = { github: "owner/app", folder: "app", aws_account: ACCOUNT, aws_region: "eu-west-2" };
   const packages = Object.fromEntries(["aws-cdk", "aws-cdk-lib", "constructs"].map((name) => [`node_modules/${name}`, {}]));
-  return readAccess({ gh, get: templateText, facts, project: "app", catalogue, packages, template, published: { ...published(), templateUrl: "https://bucket.s3.eu-west-2.amazonaws.com/x.json" }, ...more });
+  return readAccess({ gh, get: templateText, own, facts, project: "app", catalogue, packages, template, published: { ...published(), templateUrl: "https://bucket.s3.eu-west-2.amazonaws.com/x.json" }, ...more });
 }
 const RUNS = "/actions/workflows/deploy.yml/runs?branch=main&per_page=1";
 const VARIABLE = "/actions/variables/AWS_DEPLOY_ROLE_ARN";
@@ -144,12 +171,16 @@ test("each run gives the one step that comes next, until nothing is open", () =>
   assert.match(step(there, { facts: { github: "owner/app", folder: "app" } }), /^Ask the person for two facts/);
   assert.match(step(there, { packages: {} }), /npm install --save-dev aws-cdk@2/);
   const access = step(there);
+  assert.match(access, /its \*\*Audiences\*\* must have sts\.amazonaws\.com/);
   assert.match(access, /review\?templateURL=https%3A%2F%2Fbucket\.s3/);
   assert.match(access, /param_Subject=repo%3Aowner%4012%2Fapp%4034%3Aref/);
   assert.match(access, /settings\/variables\/actions\/new\. Name: AWS_DEPLOY_ROLE_ARN\. Value: arn:aws:iam::111122223333:role\/app-deploy\n/);
   assert.match(step({ ...there, [VARIABLE]: { value: { value: "x" } } }), /^Correct the variable/);
   const made = { ...there, [VARIABLE]: right };
   assert.match(step(made), /^The person starts the first deploy/);
+  const rows = textOf(onboard(made));
+  assert.match(rows, /^met {7}aws: the variable AWS_DEPLOY_ROLE_ARN$/m);
+  assert.match(rows, /^not read {2}aws: the role app-deploy in AWS\. The first deploy shows/m);
   assert.match(step({ ...made, [RUNS]: run(null, "in_progress") }), /^Wait for the deploy/);
   assert.match(step({ ...made, [RUNS]: run("failure") }), /^The last deploy ended with failure/);
   const live = { ...made, [RUNS]: run("success") };
@@ -157,6 +188,40 @@ test("each run gives the one step that comes next, until nothing is open", () =>
   const done = onboard({ ...live, "/actions/secrets/MAIL_KEY": { value: {} }, "/actions/secrets/MAIL_TWO": { value: {} } });
   assert.equal(done.step, undefined);
   assert.match(textOf(done), /not read {2}mail: look at it[^]*Nothing that can be read here is open/);
+});
+
+test("a repository with a subject of its own form gets no link, because the role would trust another text", () => {
+  const form = (answer) => onboard({ "": { value: repository }, "/actions/oidc/customization/sub": { value: { sub_claim_prefix: "repo:owner@12/app@34", ...answer } } }).step;
+  for (const keys of [["repo", "context", "job_workflow_ref"], ["repository_owner_id"]]) {
+    const step = form({ use_default: false, include_claim_keys: keys });
+    assert.ok(step.includes(`a subject of its own form (${keys.join(", ")})`), step);
+    assert.doesNotMatch(step, /review\?/);
+  }
+  for (const answer of [{ use_default: true }, { use_default: false, include_claim_keys: ["repo", "context"] }]) assert.match(form(answer), /review\?/);
+});
+
+test("no step opens a file or a workflow that main of GitHub does not have as it is here", () => {
+  const there = { "": { value: repository } };
+  for (const path of ["lib/onboard/template.json", ".github/workflows/deploy.yml", "repositories.toml"]) {
+    for (const answer of [{ absent: true }, { value: { sha: blob(Buffer.from("an older one")) } }]) {
+      const { step, rows } = onboard({ ...there, [`/contents/${path}?ref=main`]: answer });
+      assert.ok(step.startsWith(`This step is the session's own: bring ${path} to main`), step);
+      assert.ok(rows.some(({ state, text }) => state === "open" && text.endsWith(`not ${path}`)));
+    }
+  }
+  const unread = onboard({ ...there, "/contents/repositories.toml?ref=main": REFUSED });
+  assert.match(unread.step, /^The person makes the access/);
+  assert.ok(unread.rows.some(({ state, text }) => state === "not read" && text.includes("on main of GitHub")));
+});
+
+test("a deploy that passed before the variable went or changed does not say that the access is there", () => {
+  const passed = { "": { value: repository }, [RUNS]: run("success"), "/actions/workflows/deploy.yml/runs?branch=main&status=success&per_page=1": { value: { workflow_runs: [{ head_sha: "abc" }] } }, "/contents/infra/stacks/site.mjs?ref=abc": { value: {} } };
+  for (const [variable, step] of [[{ absent: true }, /^The person makes the access to AWS/], [{ value: { value: "arn:aws:iam::123456789012:role/app-deploy" } }, /^Correct the variable/]]) {
+    const read = onboard({ ...passed, [VARIABLE]: variable }, inRegion("eu-west-2"));
+    assert.match(read.step, step);
+    const met = read.rows.filter(({ state, text }) => state === "met" && /the role app-deploy|a deploy of main|the bootstrap of/.test(text));
+    assert.deepEqual(met, []);
+  }
 });
 
 test("in a cloud session, what GitHub refuses is not read, and the run of the deploy is the proof", () => {
@@ -209,5 +274,6 @@ test("an access that is older than the site gets its step, and a failed deploy n
 test("with no public address, the person uploads the file of the repository and types the parameters", () => {
   const { step } = onboard({ "": { value: repository } }, { published: published().templateUrl ? { ...published(), templateUrl: "" } : published() });
   assert.match(step, /blob\/main\/lib\/onboard\/template\.json[^]*Upload a template file[^]*- Subject: repo:owner@12\/app@34:ref:refs\/heads\/main/);
+  assert.match(step, /a bucket that CloudFormation makes for uploaded templates, and that bucket stays/);
   assert.doesNotMatch(step, /review\?/);
 });

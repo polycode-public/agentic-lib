@@ -27,6 +27,7 @@ need_cdk
 aws_ready
 SUBJECT=$(github_subject)
 own_role "$PROJECT-deploy" "$SUBJECT" || die "the role $PROJECT-deploy is not there. Run bin/aws-setup first"
+need_open_bootstrap us-east-1
 
 if present aws cloudformation describe-stacks --stack-name CDKToolkit --region us-east-1 --output json; then
   echo "CDK bootstrap in us-east-1: present"

@@ -87,6 +87,8 @@ test("the setup makes a role that reads alarms and addresses, and takes it away 
   assert.equal(variables.AWS_OPERATION_ROLE_ARN, "arn:aws:iam::111122223333:role/app-operation");
   const { trust, policies } = roles["app-operation"];
   assert.equal(trust.Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"], "repo:owner/app:ref:refs/heads/main");
+  assert.equal(trust.Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:repository_id"], "34");
+  assert.doesNotMatch(JSON.stringify({ trust, policies }), /__[A-Z_]+__/, "each word of the policies is filled");
   for (const { Action, Resource } of policies.operation.Statement) {
     assert.match(Action, /^[a-z]+:Describe[A-Za-z]+$/);
     for (const resource of Resource) assert.match(resource, /:(eu-west-2|us-east-1):111122223333:(alarm:\*|stack\/app-\*\/\*)$/);

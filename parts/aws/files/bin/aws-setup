@@ -42,7 +42,8 @@ command -v jq >/dev/null || die "jq is not installed"
 need_cdk
 aws_ready
 SUBJECT=$(github_subject)
-echo "account $ACCOUNT, region $REGION, subject $SUBJECT"
+REPOSITORY_ID=$(github_number)
+echo "account $ACCOUNT, region $REGION, subject $SUBJECT, repository $REPOSITORY_ID"
 
 # The roles are read before the first write, so that a role of another repository stops the program with nothing done.
 NAMES=deploy
@@ -50,6 +51,8 @@ NAMES=deploy
 for name in $NAMES; do
   if own_role "$PROJECT-$name" "$SUBJECT"; then touch "$WORK/$name.present"; fi
 done
+
+need_open_bootstrap "$REGION"
 
 PROVIDER=arn:aws:iam::$ACCOUNT:oidc-provider/token.actions.githubusercontent.com
 if present aws iam get-open-id-connect-provider --open-id-connect-provider-arn "$PROVIDER" --output json; then
@@ -74,7 +77,7 @@ else
   echo "CloudFormation deploys with: AdministratorAccess, the default of the bootstrap"
 fi
 
-fill() { sed "s|__ACCOUNT__|$ACCOUNT|g; s|__REGION__|$REGION|g; s|__PROJECT__|$PROJECT|g; s|__SUBJECT__|$SUBJECT|g" "infra/iam/$1.json" >"$WORK/$1.json"; }
+fill() { sed "s|__ACCOUNT__|$ACCOUNT|g; s|__REGION__|$REGION|g; s|__PROJECT__|$PROJECT|g; s|__SUBJECT__|$SUBJECT|g; s|__REPOSITORY_ID__|$REPOSITORY_ID|g" "infra/iam/$1.json" >"$WORK/$1.json"; }
 fill trust-main
 
 role() { # name after the project, which is also its policy file; description; variable

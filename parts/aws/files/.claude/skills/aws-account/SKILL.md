@@ -117,6 +117,6 @@ This deletes the stacks and the data in them. Say which data that is, from `AWS_
    It stops before its first write when a stack has a bucket that holds files, and gives the command that empties each one. Say what is in the bucket, and run that command after a yes of its own.
 3. Give the person each line that starts with `kept`. A bucket or a table that a stack keeps by its own setting still costs money until the person deletes it.
 4. The provider and the bootstrap stay, because other projects can use them. So do the files that the CDK uploaded. `cdk gc` finds uploaded files that no stack uses: https://docs.aws.amazon.com/cdk/v2/guide/ref-cli-cmd-gc.html
-5. When the access came from the skill `onboard`, its stack has the roles, the bootstrap and perhaps the provider. Remove it last, by "Take the access away" of that skill.
+5. When the access came from the skill `onboard`, its stack has the deploy role and perhaps the bootstrap. Remove it last, by "Take the access away" of that skill.
 6. When the account was for this repository alone, the person can close it. AWS keeps it for 90 days, in which it can be opened again. https://docs.aws.amazon.com/accounts/latest/reference/manage-acct-closing.html
 7. Take the `aws_` lines out of `repositories.toml` and remove the part.

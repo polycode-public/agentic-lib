@@ -74,20 +74,32 @@ case " $ROLES " in
 esac
 regions=$(aws ec2 describe-regions --region "$REGION" --output json) || die "cannot read the regions of the account"
 : >"$WORK/stacks"
+: >"$WORK/access"
 for region in $(jq -r '.Regions[].RegionName' <<<"$regions" | sort); do
   if ! stacks=$(aws cloudformation describe-stacks --region "$region" --output json 2>"$WORK/region.err"); then
     # An organisation can close a region. Nothing of this repository was deployed there.
     if [ "$region" != "$REGION" ] && grep -q 'AccessDenied' "$WORK/region.err"; then echo "region $region: closed to this sign-in, so it was not read"; continue; fi
     die "cannot read the stacks of $region: $(cat "$WORK/region.err")"
   fi
+  # The access stack of the skill onboard has no tag. It says in its parameters whose it is. It holds the role and perhaps the
+  # bootstrap, which the stacks here need until they are gone, so the person deletes it last.
+  jq -r --arg region "$region" --arg repository "$REPOSITORY" --arg name "$PROJECT-access" '
+    .Stacks[] | select(.StackName == $name) | [.Parameters[]? | {(.ParameterKey): .ParameterValue}] | add // {}
+    | select(.Repository == $repository) | "\($region) \(.Makes // "access")"' <<<"$stacks" >>"$WORK/access"
   # A nested stack goes with its parent.
   jq -r --arg region "$region" --arg repository "$REPOSITORY" '
     .Stacks[] | select(.ParentId | not) | select(any(.Tags[]?; .Key == "repository" and .Value == $repository))
     | "\($region) \(.StackName) \(.StackId)"' <<<"$stacks" >>"$WORK/stacks"
   jq -r --arg region "$region" --arg repository "$REPOSITORY" --arg start "$PROJECT-" '
-    .Stacks[] | select(.ParentId | not) | select(.StackName | startswith($start)) | select(any(.Tags[]?; .Key == "repository" and .Value == $repository) | not)
+    .Stacks[] | select(.ParentId | not) | select(any(.Parameters[]?; .ParameterKey == "Repository" and .ParameterValue == $repository) | not) | select(.StackName | startswith($start)) | select(any(.Tags[]?; .Key == "repository" and .Value == $repository) | not)
     | "kept: the stack \(.StackName) in \($region). Its name starts with \($start) and it has no tag of this repository"' <<<"$stacks"
 done
+
+while read -r region makes; do
+  echo "kept: the stack $PROJECT-access in $region, which the skill onboard made for this repository. Delete it last, by \"Take the access away\" of that skill"
+  # Its role goes with it. Without the role, its bootstrap would wait for the next role of that name.
+  [ "$makes" != access ] || ROLES=" $(tr ' ' '\n' <<<"$ROLES" | grep -vx "$PROJECT-deploy" | tr '\n' ' ')"
+done <"$WORK/access"
 
 # CloudFormation deletes no bucket that holds files. So each one is named before the first write, with the command that empties it.
 HELD=

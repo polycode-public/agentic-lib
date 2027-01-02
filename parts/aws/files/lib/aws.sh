@@ -92,7 +92,30 @@ own_role() { # role name, subject
 # The subject of a job on main, in GitHub's own words, because it can hold the ids of the owner and the repository.
 github_subject() {
   local prefix
-  prefix=$(gh api "repos/$REPOSITORY/actions/oidc/customization/sub" --jq .sub_claim_prefix) || die "cannot read the OIDC subject of $REPOSITORY from GitHub"
+  # A repository can have a subject of its own form. The role trusts GitHub's own form, and would refuse each job.
+  prefix=$(gh api "repos/$REPOSITORY/actions/oidc/customization/sub" --jq 'if .use_default == false and .include_claim_keys != ["repo", "context"] then "own form (" + ((.include_claim_keys // []) | join(", ")) + ")" else .sub_claim_prefix end') || die "cannot read the OIDC subject of $REPOSITORY from GitHub"
+  [[ $prefix != own\ form* ]] || die "GitHub signs the jobs of $REPOSITORY with a subject of its ${prefix}, which the role does not trust. When no other system needs it, set GitHub's own: gh api -X PUT repos/$REPOSITORY/actions/oidc/customization/sub -F use_default=true"
   [[ $prefix == repo:* ]] || die "GitHub gave no subject for $REPOSITORY: '$prefix'"
   echo "$prefix:ref:refs/heads/main"
+}
+
+# GitHub's number of this repository. The subject can hold names alone, and a name can go to another owner. So the trust also asks
+# for the number, which infra/iam/trust-main.json holds as __REPOSITORY_ID__.
+github_number() {
+  local number
+  number=$(gh api "repos/$REPOSITORY" --jq .id) || die "cannot read the number of $REPOSITORY from GitHub"
+  [[ $number =~ ^[0-9]+$ ]] || die "GitHub gave no number for $REPOSITORY: '$number'"
+  echo "$number"
+}
+
+# Stops when the bootstrap of a region lets only the deploy role of another repository in. The access stack of the skill onboard
+# makes such a one, and it goes away with that stack. Without this the setup would pass, and each deploy would be refused.
+need_open_bootstrap() { # region
+  local only
+  present aws iam get-role --role-name "cdk-hnb659fds-deploy-role-$ACCOUNT-$1" --output json || return 0
+  only=$(jq -r '[.Role.AssumeRolePolicyDocument | .. | objects | .ArnEquals? // empty | .["aws:PrincipalArn"] // empty] | flatten | unique | join(" ")' <<<"$FOUND")
+  case " $only " in
+    "  " | *" arn:aws:iam::$ACCOUNT:role/$PROJECT-deploy "*) ;;
+    *) die "the CDK bootstrap of $1 is for $only alone. The access stack of another repository made it. Use another region or another account" ;;
+  esac
 }

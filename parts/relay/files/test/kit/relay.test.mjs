@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { promisify } from "node:util";
 import { LIMITS, fillGap, holdRelay } from "../../lib/relay/hold.mjs";
-import { eventFile, holderOf, listEvents, pathsOf, readEvent, readJson, releaseLock, startOf, takeLock, writeEvent } from "../../lib/relay/store.mjs";
+import { eventFile, holderOf, listEvents, pathsOf, readEvent, readJson, readMarks, releaseLock, startOf, takeLock, writeEvent } from "../../lib/relay/store.mjs";
 import { HERE } from "../../lib/repositories.mjs";
 
 const LISTENER = join(HERE, ".claude/skills/collab-loop/relay-listen.mjs");
@@ -388,6 +388,8 @@ test("a new session prints what no session has read, then each new event, and a 
   assert.equal(first.lines()[2], `relay anvil ${idOf(START + 9)} claude/anvil-ab2 def5678 done`);
   await until(() => existsSync(join(root, "acks")), "the acknowledgement");
   assert.equal(readFileSync(join(root, "acks"), "utf8").trim(), idOf(START + 9));
+  // The mark comes after the line. A listener that stops between the two prints the line again, and that is right.
+  await until(() => readMarks(paths).size === 3, "the mark of the new event");
   await first.stop();
   assert.ok(holderOf(paths), "the relay outlives the listener");
 

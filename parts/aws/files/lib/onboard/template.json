@@ -17,6 +17,11 @@
       "AllowedPattern": "repo:[A-Za-z0-9_.@-]+/[A-Za-z0-9_.@-]+:ref:refs/heads/main",
       "Description": "What GitHub says of a job on main of this repository. Keep it as the link gives it"
     },
+    "RepositoryId": {
+      "Type": "String",
+      "AllowedPattern": "[0-9]+",
+      "Description": "GitHub's number for this repository. Another repository that gets the same name later has another number"
+    },
     "GitHubProvider": {
       "Type": "String",
       "AllowedValues": [
@@ -130,6 +135,7 @@
     "Provider": {
       "Type": "AWS::IAM::OIDCProvider",
       "Condition": "MakeProvider",
+      "DeletionPolicy": "RetainExceptOnCreate",
       "Properties": {
         "Url": "https://token.actions.githubusercontent.com",
         "ClientIdList": [
@@ -165,6 +171,9 @@
                   "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
                   "token.actions.githubusercontent.com:sub": {
                     "Fn::Sub": "${Subject}"
+                  },
+                  "token.actions.githubusercontent.com:repository_id": {
+                    "Fn::Sub": "${RepositoryId}"
                   }
                 }
               }

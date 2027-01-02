@@ -64,7 +64,7 @@ function bootstrapResources() {
   );
 }
 
-const FILLS = { __ACCOUNT__: "${AWS::AccountId}", __REGION__: "${AWS::Region}", __PROJECT__: "${Project}", __SUBJECT__: "${Subject}" };
+const FILLS = { __ACCOUNT__: "${AWS::AccountId}", __REGION__: "${AWS::Region}", __PROJECT__: "${Project}", __SUBJECT__: "${Subject}", __REPOSITORY_ID__: "${RepositoryId}" };
 function policy(name, part = PART) {
   const text = Object.entries(FILLS).reduce((all, [from, to]) => all.replaceAll(from, to), readFileSync(join(part, `infra/iam/${name}.json`), "utf8"));
   return JSON.parse(text, (_key, value) => (typeof value === "string" && value.includes("${") ? { "Fn::Sub": value } : value));
@@ -88,6 +88,7 @@ export function makeTemplate() {
         AllowedPattern: "repo:[A-Za-z0-9_.@-]+/[A-Za-z0-9_.@-]+:ref:refs/heads/main",
         Description: "What GitHub says of a job on main of this repository. Keep it as the link gives it",
       },
+      RepositoryId: { Type: "String", AllowedPattern: "[0-9]+", Description: "GitHub's number for this repository. Another repository that gets the same name later has another number" },
       GitHubProvider: choice("The identity provider token.actions.githubusercontent.com. An account has one: choose there when IAM lists it"),
       CdkBootstrap: choice("The bootstrap of the CDK in this region. Choose there when CloudFormation lists the stack CDKToolkit"),
       Makes: { Type: "String", AllowedValues: ["access", "bootstrap"], Default: "access", Description: "access: the role and the rest. bootstrap: only the bootstrap of a second region, for the role of the first stack" },
@@ -106,6 +107,9 @@ export function makeTemplate() {
       Provider: {
         Type: "AWS::IAM::OIDCProvider",
         Condition: "MakeProvider",
+        // An account has one, and each repository that comes later uses it. So it stays when this stack goes, and a stack that
+        // was not made leaves none, or the next try would fail at it.
+        DeletionPolicy: "RetainExceptOnCreate",
         Properties: { Url: "https://token.actions.githubusercontent.com", ClientIdList: ["sts.amazonaws.com"] },
       },
       DeployRole: {

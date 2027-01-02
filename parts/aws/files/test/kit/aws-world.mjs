@@ -15,6 +15,7 @@ import { HERE } from "../../lib/repositories.mjs";
 
 export const ACCOUNT = "111122223333";
 export const SUBJECT = "repo:owner/app:ref:refs/heads/main";
+export const REPOSITORY_ID = "34";
 const REGIONS = ["eu-west-2", "us-east-1", "ap-south-1"];
 const tagged = (tags) => Object.entries(tags).map(([Key, Value]) => ({ Key, Value }));
 
@@ -167,7 +168,8 @@ function answer(program, words, world) {
     "gh api": () => {
       const path = words[1];
       if (path.startsWith("repos/owner/app/branches")) return { out: world.branches.join("\n") };
-      if (path.endsWith("/oidc/customization/sub")) return { out: "repo:owner/app" };
+      if (path.endsWith("/oidc/customization/sub")) return { out: spawnSync("jq", ["-r", option("--jq")], { input: JSON.stringify(world.oidc ?? { use_default: true, sub_claim_prefix: "repo:owner/app" }), encoding: "utf8" }).stdout.trim() };
+      if (path === "repos/owner/app") return { out: REPOSITORY_ID };
       if (path.includes("/workflows/deploy.yml/runs")) return world.runs ? json({ workflow_runs: world.runs }) : absent("gh: Not Found (HTTP 404)");
       const variable = path.match(/^repos\/owner\/app\/actions\/variables\/(\w+)$/)?.[1];
       if (!variable) return absent(`unknown path ${path}`);

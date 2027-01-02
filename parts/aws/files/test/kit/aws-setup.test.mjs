@@ -45,7 +45,7 @@ test("the setup trusts main of this repository alone, and gives the bootstrap's 
   assert.deepEqual(Object.keys(roles), ["app-deploy"]);
   assert.deepEqual(roles["app-deploy"].tags, OWN);
   const [{ Condition, Principal }] = roles["app-deploy"].trust.Statement;
-  assert.deepEqual(Condition, { StringEquals: { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com", "token.actions.githubusercontent.com:sub": SUBJECT } });
+  assert.deepEqual(Condition, { StringEquals: { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com", "token.actions.githubusercontent.com:sub": SUBJECT, "token.actions.githubusercontent.com:repository_id": "34" } });
   assert.equal(Principal.Federated, `arn:aws:iam::${ACCOUNT}:oidc-provider/token.actions.githubusercontent.com`);
   const [{ Action, Resource }] = roles["app-deploy"].policies.deploy.Statement;
   assert.equal(Action, "sts:AssumeRole");
@@ -91,6 +91,7 @@ test("the setup stops with no write: another account, no sign-in, a role of anot
     [{ roles: { "app-deploy": role({ repository: "other/app" }) } }, /belongs to 'other\/app', not to owner\/app/],
     [{ roles: { "app-deploy": role({}, "repo:other/app:ref:refs/heads/main") } }, /belongs to 'a repository that it does not name'/],
     [{ denied: true }, /cannot read .*AccessDenied/],
+    [{ oidc: { use_default: false, include_claim_keys: ["repo", "context", "job_workflow_ref"], sub_claim_prefix: "repo:owner/app" } }, /a subject of its own form \(repo, context, job_workflow_ref\)/],
     [{ provider: true, audiences: ["other"] }, /does not have the audience sts\.amazonaws\.com/],
   ]) {
     const { status, text, writes } = world(t, given).run("aws-setup");
@@ -171,6 +172,21 @@ test("the removal names each bucket that holds files before its first write, and
   assert.doesNotMatch(stopped.text, /bucket (empty|stays|others)/);
   assert.deepEqual(stopped.writes, []);
   assert.ok("AWS_DEPLOY_ROLE_ARN" in read().variables);
+});
+
+test("the removal leaves the access stack of this repository whole, and says how it goes", (t) => {
+  const access = (region, repository, Makes) => stackOf("app-access", {}, { region, Parameters: Object.entries({ Repository: repository, Makes }).map(([ParameterKey, ParameterValue]) => ({ ParameterKey, ParameterValue })) });
+  const { run, read } = world(t, { ...full(), stacks: [...full().stacks, access("eu-west-2", "owner/app", "access"), access("us-east-1", "owner/app", "bootstrap")] });
+  const { status, text, writes } = run("aws-remove", "--confirm", "owner/app");
+  assert.equal(status, 0, text);
+  for (const region of ["eu-west-2", "us-east-1"]) assert.match(text, new RegExp(`kept: the stack app-access in ${region}, which the skill onboard made for this repository\\. Delete it last`));
+  assert.doesNotMatch(text, /stack app-access .* has no tag of this repository/);
+  assert.ok("app-deploy" in read().roles, "the role is the stack's");
+  assert.ok(!writes.includes("aws iam delete-role"));
+  assert.ok(!("/app/prod/last-good" in read().parameters));
+
+  const others = world(t, { ...full(), stacks: [access("eu-west-2", "owner/other", "access")] }).run("aws-remove", "--dry-run");
+  assert.match(others.text, /kept: the stack app-access in eu-west-2\. Its name starts with app- and it has no tag/);
 });
 
 test("with no deploy role, the removal keeps the last good versions and names them", (t) => {

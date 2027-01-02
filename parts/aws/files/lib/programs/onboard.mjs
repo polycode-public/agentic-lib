@@ -32,6 +32,7 @@ try {
   const access = readAccess({
     gh,
     get,
+    own: (path) => (existsSync(join(HERE, path)) ? readFileSync(join(HERE, path)) : Buffer.alloc(0)),
     facts,
     project: projectOf(facts.folder),
     catalogue: textAt(".agentic-lib/PARTS.md"),

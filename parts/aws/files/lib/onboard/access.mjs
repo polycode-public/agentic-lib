@@ -29,6 +29,14 @@ export function subjectOf(repository, prefix) {
   return `${prefix ?? (withIds ? `repo:${login}@${owner.id}/${own}@${id}` : `repo:${name}`)}:ref:refs/heads/main`;
 }
 
+// The keys of a subject that the repository has in place of GitHub's own form, or null. The role trusts GitHub's own form, and a
+// subject with other keys is another text. `answer` is GitHub's, as subjectOf takes its prefix from.
+export function ownForm(answer) {
+  if (answer?.use_default !== false) return null;
+  const keys = answer.include_claim_keys ?? [];
+  return keys.join() === "repo,context" ? null : keys;
+}
+
 // A value of the template with its functions worked out, for these parameters.
 export function resolve(template, given, { account, region }) {
   const defaults = Object.entries(template.Parameters).map(([name, { Default }]) => [name, Default]);
@@ -61,6 +69,9 @@ export const SITE_REGION = "us-east-1";
 
 const AUDIENCE = "token.actions.githubusercontent.com:aud";
 const SUBJECT = "token.actions.githubusercontent.com:sub";
+// A subject with no ids names the repository alone, and a name can go to another owner. The number of a repository cannot.
+// https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html
+const REPOSITORY_ID = "token.actions.githubusercontent.com:repository_id";
 
 // Whether a subject is main of this repository, with its ids or without them.
 function isOwnSubject(subject, repository) {
@@ -69,7 +80,7 @@ function isOwnSubject(subject, repository) {
 }
 
 // What is wrong with the stack for this repository. `parameters` are those of the link.
-export function accessProblems(template, parameters, { account, region, project, repository }) {
+export function accessProblems(template, parameters, { account, region, project, repository, repositoryId }) {
   const problems = [];
   for (const [name, value] of Object.entries(parameters)) {
     const { AllowedPattern: pattern, AllowedValues: values } = template.Parameters[name] ?? {};
@@ -84,6 +95,7 @@ export function accessProblems(template, parameters, { account, region, project,
         if (Condition.StringEquals?.[AUDIENCE] !== "sts.amazonaws.com") problems.push(`${id} trusts another audience`);
         const subject = Condition.StringEquals?.[SUBJECT];
         if (!isOwnSubject(subject, repository)) problems.push(`${id} trusts ${subject ?? "a pattern"}, which is not main of ${repository}`);
+        if (!repositoryId || Condition.StringEquals?.[REPOSITORY_ID] !== repositoryId) problems.push(`${id} does not ask for the number ${repositoryId} of ${repository}`);
       } else if (Condition.ArnEquals?.["aws:PrincipalArn"] !== roleArn({ account, project })) problems.push(`${id} can be used by another role than ${project}-deploy`);
     }
     // The CDK finds its bootstrap by names of its own. The name of an inline policy is inside its role.
@@ -95,10 +107,10 @@ export function accessProblems(template, parameters, { account, region, project,
 
 // The parameters that the link fills in. The address for the budget's mail is not one: the person types it on the page,
 // so that it is in no link and in no file.
-export const parametersOf = ({ project, repository, subject, provider = "make", bootstrap = "make", site = false }) => ({ Project: project, Repository: repository, Subject: subject, GitHubProvider: provider, CdkBootstrap: bootstrap, ...(site && { Site: "yes" }) });
+export const parametersOf = ({ project, repository, repositoryId, subject, provider = "make", bootstrap = "make", site = false }) => ({ Project: project, Repository: repository, Subject: subject, RepositoryId: repositoryId, GitHubProvider: provider, CdkBootstrap: bootstrap, ...(site && { Site: "yes" }) });
 
 // Those of the second stack, which makes the bootstrap of one more region and nothing else.
-export const bootstrapOf = ({ project, repository, subject }) => ({ Project: project, Repository: repository, Subject: subject, Makes: "bootstrap" });
+export const bootstrapOf = ({ project, repository, repositoryId, subject }) => ({ Project: project, Repository: repository, Subject: subject, RepositoryId: repositoryId, Makes: "bootstrap" });
 
 const consoleOf = (region) => `https://${region}.console.aws.amazon.com/cloudformation/home?region=${region}#/stacks/create`;
 
@@ -109,9 +121,13 @@ export function quickCreateLink({ region, project, templateUrl, parameters }) {
 }
 export const uploadPage = (region) => consoleOf(region);
 
-// Why the published template cannot be used, or null. `get` gives the bytes of an address.
-export function publicationProblem({ sha256, templateUrl }, get) {
+const hashOf = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+// Why the published template cannot be used, or null. `get` gives the bytes of an address, and `text` is the template here, which
+// is the one that accessProblems reads.
+export function publicationProblem({ sha256, templateUrl }, get, text = templateText()) {
   if (!templateUrl) return "this version of the template has no public address yet";
+  if (hashOf(text) !== sha256) return `${TEMPLATE_PATH} is not the template whose hash is in published.json`;
   if (!/^https:\/\/[a-z0-9.-]+\.s3\.[a-z0-9-]+\.amazonaws\.com\//.test(templateUrl)) return `${templateUrl} is no address of S3`;
   let bytes;
   try {
@@ -119,5 +135,5 @@ export function publicationProblem({ sha256, templateUrl }, get) {
   } catch (error) {
     return `${templateUrl} was not read: ${error.message.split("\n")[0]}`;
   }
-  return createHash("sha256").update(bytes).digest("hex") === sha256 ? null : `${templateUrl} holds another template than this repository`;
+  return hashOf(bytes) === sha256 ? null : `${templateUrl} holds another template than this repository`;
 }
