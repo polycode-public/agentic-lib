@@ -3,7 +3,7 @@
 
 // The text of each view. The skills read these lines, so a line keeps its form.
 
-import { scopeOf } from "./board.mjs";
+import { boardElsewhere, scopeOf } from "./board.mjs";
 import { ageText } from "./reading.mjs";
 import { taskNow } from "./workers.mjs";
 
@@ -76,6 +76,28 @@ export function issuesView({ repositories }, now) {
     `## ${name}: ${github}`,
     ...linesOf(issues, "the issues were not read", (value) => (value.length ? value.map(({ number, title, labels, createdAt, updatedAt }) => `- issue #${number} ${title} [${labels.join(", ")}] opened ${createdAt.slice(0, 10)}, changed ${updatedAt.slice(0, 10)}`) : ["- no open issue"]), now),
   ]);
+}
+
+// Whether a text names an issue: by its address, as <owner>/<name>#18, or by its number after the name of its repository. In a list such as
+// "app #17 and #18" each number has that name. A number with no name is of this repository, when there is no other one.
+function namesIssue(text, { names, github, isAlone }, number) {
+  const own = `#${number}(?!\\d)`;
+  const after = `(?<![\\w-])(?:${names.map(RegExp.escape).join("|")})\\b[^\\n#]{0,20}(?:#\\d+(?:,| and|\\s)*)*${own}`;
+  const forms = [`${RegExp.escape(github)}/issues/${number}(?!\\d)`, `${RegExp.escape(github)}${own}`, after, ...(isAlone ? [own] : [])];
+  return new RegExp(forms.join("|"), "i").test(text);
+}
+
+// The open issues that have no place on the board yet: no text of `texts`, which are NEXT.md and the plans, names them. Part 3 of the board has
+// the alarms. With none there is no line. A repository whose board is in its supervisor cannot say which issues are new: the rows are there.
+export function newIssuesView({ repositories }, texts, now) {
+  const elsewhere = boardElsewhere(texts[0]);
+  if (elsewhere) return elsewhereLines({ elsewhere });
+  const isAlone = Object.keys(repositories).length === 1;
+  return Object.entries(repositories).flatMap(([name, { github, folder, issues }]) => {
+    const about = { names: [name, folder, github.split("/")[1]].filter(Boolean), github, isAlone };
+    const isNew = ({ number, labels }) => !labels.includes("alarm") && !texts.some((text) => namesIssue(text, about, number));
+    return linesOf(issues, `the issues of ${name} were not read`, (value) => value.filter(isNew).map(({ number, title }) => `- ${name} #${number} ${title}`), now);
+  });
 }
 
 const columns = (worker, setup, task, branch, status, landed) => [worker.padEnd(8), setup.padEnd(14), task.padEnd(22), branch.padEnd(18), status.padEnd(9), landed].join(" ");

@@ -109,6 +109,6 @@ test("the section of a new supervisor takes the place of the old one alone, once
 });
 
 test("the table of a build repository has its values, and none that is about a supervisor", () => {
-  const own = { name: "supervisor", path: "/x", folder: "old", github: "org/app", check: "npm test", worktrees: "../w", board_page: "https://x.example" };
+  const own = { name: "supervisor", path: "/x", folder: "old", github: "org/app", check: "npm test", worktrees: "../w", board_page: "https://x.example", compact_ready_remaining: "off" };
   assert.equal(tableOf("app", own, "clone"), '[app]\nfolder = "clone"\ngithub = "org/app"\ncheck = "npm test"\n');
 });

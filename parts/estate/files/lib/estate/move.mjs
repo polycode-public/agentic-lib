@@ -288,7 +288,7 @@ This repository plans and supervises that product, and the repositories that com
 `;
 
 // These values of [supervisor] are about the repository that supervises, so the table of a build repository has none of them.
-const OF_THE_SUPERVISOR = ["worktrees", "cloud_environment", "cloud_tick_model", "cloud_worker_model", "cloud_minute", "board_page", "claude_app", "relay_namespace"];
+const OF_THE_SUPERVISOR = ["worktrees", "cloud_environment", "cloud_tick_model", "cloud_worker_model", "cloud_minute", "board_page", "claude_app", "relay_namespace", "compact_ready_remaining"];
 
 // The table of a build repository, from the values of its own [supervisor]. `folder` is where it is beside the supervisor.
 export function tableOf(short, { name: _name, path: _path, ...values }, folder) {

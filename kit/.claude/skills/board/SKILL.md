@@ -209,7 +209,7 @@ Branch names follow `CLAUDE.md`, and `/do-next` for a batch. A branch with an ol
 - Show only open and in-flight work.
 - Never annotate an item "deferred" or "later". A status word gives state, not priority.
 - Drop the reference to an issue that is closed.
-- After Part 5, give one line for each issue that `NEXT.md` cites and that has no row. Then give one line for each repository with open issues: its name, the count, and the numbers that no row names.
+- **After Part 5, the open issues that have no place yet.** Run `bin/state issues --new` and print its lines: the repository, the number and the title of each open issue that no row of `NEXT.md` and no plan names. It leaves out the alarms, which are in Part 3. When it prints nothing, print nothing and write no heading.
 - Add no commentary beyond the tables, the lists and those lines. Add one sentence for each file fix that the render made, with its commit.
 - **Keep `NEXT.md` in board order.** It has five headings: `## In flight`, `## Machine-only`, `## Machine-ask`, `## Human-driven`, `## Blocked`. The heading is the classification, so a row has no separate tag for it. Each blocked row names its blocker. Each in-flight row names its branch, pull request and running run. Inside a heading, rows run as in Part 1. Move each row whose class, state or position changed, before you render. A row of another roadmap keeps its text and its place among the rows of its own roadmap.
 - **Each alarm issue has a home on `NEXT.md`.** A cause to close joins the operator's item that lists issues to close. A cause to `fix`, `tune` or `investigate` gets an item `AL<n>` with its file, owner and model. `keep open and watch` needs no item.

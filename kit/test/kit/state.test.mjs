@@ -14,7 +14,7 @@ import { HERE } from "../../lib/repositories.mjs";
 import { boardElsewhere } from "../../lib/state/board.mjs";
 import { handoverPath } from "../../lib/state/handover.mjs";
 import { joinState, readEvents, readFile, readState, writeFile } from "../../lib/state/state.mjs";
-import { boardView, handoverView, issuesView, repositoriesView, roadmapView, workersView } from "../../lib/state/views.mjs";
+import { boardView, handoverView, issuesView, newIssuesView, repositoriesView, roadmapView, workersView } from "../../lib/state/views.mjs";
 
 const NOW = new Date("2027-01-05T12:00:00Z");
 const LATER = new Date("2027-01-05T12:14:00Z");
@@ -150,6 +150,26 @@ test("the view of the issues has the label and the days of each, and never none 
   const lines = ["## supervisor: org/factory", "- no open issue", "## garden: org/garden", "- issue #9 [ALARM] prod-env-x [alarm, ops] opened 2027-01-02, changed 2027-01-03"];
   assert.deepEqual(issuesView(await read(), NOW), lines);
   assert.equal(issuesView(await read({ down: ["gh api"] }), NOW).filter((line) => line.startsWith("- UNKNOWN: the issues were not read")).length, 2);
+});
+
+test("an open issue that no row and no plan names is listed one time, and with none there is no line", async () => {
+  const issue = (number, title, labels = []) => ({ number, title, labels });
+  const at = "2027-01-05T12:00:00Z";
+  const stateOf = (issuesOf) => ({ repositories: Object.fromEntries(Object.entries(issuesOf).map(([name, value]) => [name, { github: name === "supervisor" ? "org/factory" : `org/${name}`, folder: name, issues: { at, value } }])) });
+  const garden = [18, 19, 20, 21, 22, 23].map((number) => issue(number, `Title ${number}`));
+  const texts = ["- [ ] **AB1. One.** Text, garden #18 and #19.\n- [ ] **AB2. Two.** https://github.com/org/garden/issues/20.", "# PLAN: x\n\n- [ ] **AB3. Three.** org/garden#21, and shop #22. 1 of garden #230.\n"];
+  assert.deepEqual(newIssuesView(stateOf({ supervisor: [issue(18, "Of this one")], garden }), texts, NOW), ["- supervisor #18 Of this one", "- garden #22 Title 22", "- garden #23 Title 23"]);
+  assert.deepEqual(newIssuesView(stateOf({ garden: garden.slice(0, 4) }), texts, NOW), [], "each has its place");
+  // Part 3 of the board has the alarms.
+  assert.deepEqual(newIssuesView(stateOf({ garden: [issue(40, "[ALARM] x", ["alarm"])] }), texts, NOW), []);
+  // In a repository that stands alone a number needs no name before it.
+  assert.deepEqual(newIssuesView(stateOf({ supervisor: [issue(5, "a"), issue(6, "b")] }), ["- [ ] **AB1. One.** #5."], NOW), ["- supervisor #6 b"]);
+  // The rows are in the supervisor, so each issue would look new here.
+  const [line, ...more] = newIssuesView(stateOf({ supervisor: [issue(5, "a")] }), ["# NEXT\n\n**The board is in**: `../factory/NEXT.md` of `org/factory`.\n"], NOW);
+  assert.match(line, /^- THE BOARD IS IN \.\.\/factory\/NEXT\.md of org\/factory\./);
+  assert.deepEqual(more, []);
+  const unread = newIssuesView(await read({ down: ["gh api"] }), texts, NOW);
+  assert.ok(unread.every((line) => /^- UNKNOWN: the issues of (supervisor|garden) were not read/.test(line)) && unread.length === 2, unread.join("\n"));
 });
 
 test("the view of the workers, with and without a base", async () => {

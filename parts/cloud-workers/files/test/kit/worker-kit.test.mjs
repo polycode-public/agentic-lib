@@ -23,7 +23,7 @@ const bare = join(work, "org/app-cloud-anvil.git");
 const pool = join(factory, SKILL, "pool-app.txt");
 mkdirSync(join(work, "programs"));
 // It says that each repository is there, and creates none.
-writeFileSync(join(work, "programs/gh"), '#!/bin/sh\ncase "$*" in *actions/permissions*--jq*) echo false ;; *contents*) echo "HTTP 404" >&2; exit 1 ;; "api repos/"*) [ -d "$HUB/${2#repos/}.git" ] ;; esac\n');
+writeFileSync(join(work, "programs/gh"), '#!/bin/sh\ncase "$*" in *installations*repository_selection*) [ -n "$APP_HAS" ] || { echo "HTTP 403" >&2; exit 1; }; echo "{\\"repository_selection\\":\\"$APP_HAS\\",\\"suspended_at\\":null,\\"created_at\\":\\"2026-10-01T00:00:00Z\\"}" ;; *installations*) echo https://example.com/the-app ;; *actions/permissions*--jq*) echo false ;; *contents*) echo "HTTP 404" >&2; exit 1 ;; "api repos/"*) [ -d "$HUB/${2#repos/}.git" ] ;; esac\n');
 chmodSync(join(work, "programs/gh"), 0o755);
 writeFileSync(join(work, "task.md"), "task: ab1\n");
 
@@ -42,7 +42,7 @@ function works(...args) {
   return stdout;
 }
 
-for (const part of [`${SKILL}/new-cloud-session.sh`, `${SKILL}/names`, "lib/pools.sh", "worker"]) cpSync(join(HERE, part), join(factory, part), { recursive: true });
+for (const part of [`${SKILL}/new-cloud-session.sh`, `${SKILL}/names`, "lib/pools.sh", "lib/state", "worker"]) cpSync(join(HERE, part), join(factory, part), { recursive: true });
 writeFileSync(join(factory, "repositories.toml"), '[supervisor]\nfolder = "factory"\ngithub = "org/factory"\n\n[app]\nfolder = "app"\ngithub = "org/app"\nworkers = "app-cloud"\nworker_setup = "CLAUDE.md"\n\n[site]\nfolder = "site"\ngithub = "org/site"\nworkers = "site-cloud"\nworker_setup = "CLAUDE.md"\n');
 writeFileSync(pool, "# The pool\nanvil\n");
 mkdirSync(bare, { recursive: true });
@@ -165,6 +165,21 @@ test("a repository that stands alone has a pool of its own, and its sessions hav
   git(hub, "branch", "claude/anvil-ab1", "main");
   assert.match(from(loop, "fetch", "anvil", "AB1").stdout, /^refs\/remotes\/cloud-anvil\/claude\/anvil-ab1 /);
   assert.equal(git(alone, "branch", "--show-current"), "main");
+});
+
+test("a new work repository asks for a visit to the Claude app, but not when GitHub says that the app has each repository", () => {
+  const name = readFileSync(join(factory, SKILL, "names/worker-any.txt"), "utf8").split("\n").findLast((line) => /^[a-z]+$/.test(line));
+  const first = () => works("--repo", "app", name, "--dry-run").split("\n").filter((line) => line.startsWith("  1. "));
+  assert.deepEqual(first(), [`  1. Open https://example.com/the-app, under 'Repository access' add app-cloud-${name}, and click Save.`]);
+  try {
+    env.APP_HAS = "all";
+    assert.deepEqual(first(), [`  1. None on GitHub: the Claude app has app-cloud-${name}. org gave the app all its repositories.`]);
+    // The app has some repositories, and the log cannot be read.
+    env.APP_HAS = "selected";
+    assert.match(first()[0], /Open https:\/\/example\.com\/the-app/);
+  } finally {
+    delete env.APP_HAS;
+  }
 });
 
 test("a worker reads from git which task is next: at its start, after a restart and after each task", () => {

@@ -352,6 +352,11 @@ claude_app_page() {
     head -1 | grep . || echo "https://github.com/organizations/$ORG/settings/installations"
 }
 
+# Why the Claude GitHub App has a repository, when GitHub says so, or nothing: then a person must look.
+claude_app_has() {
+  node "$SUPERVISOR_ROOT/lib/state/claude-app.mjs" "$1" 2>/dev/null | sed -n 's/^has [^ ]*: //p' || true
+}
+
 # Keeps the id of the claude.ai/code environment in the file that lib/pools.sh reads.
 cmd_environment() {
   local key
@@ -431,7 +436,7 @@ cmd_task() {
 }
 
 cmd_start() {
-  local cn="" base=main coordinator="" no_launch=0 state env_id="" env_note prompt deep_link dir repo url session source_main
+  local cn="" base=main coordinator="" no_launch=0 state env_id="" env_note prompt deep_link dir repo url session source_main app_has
   while [ $# -gt 0 ]; do
     case $1 in
       --base) base=${2:?--base needs a branch}; shift 2 ;;
@@ -535,7 +540,12 @@ cmd_start() {
   if [ "$NEW" = 1 ]; then
     echo
     echo "one-time steps for the operator, before the first session on $repo:"
-    echo "  1. Open $(claude_app_page), under 'Repository access' add $PREFIX$cn, and click Save."
+    app_has=$(claude_app_has "$repo")
+    if [ -n "$app_has" ]; then
+      echo "  1. None on GitHub: the Claude app has $PREFIX$cn. $app_has."
+    else
+      echo "  1. Open $(claude_app_page), under 'Repository access' add $PREFIX$cn, and click Save."
+    fi
     echo "  2. Run in a terminal:"
     echo "     ! git -C $source_main remote add cloud-$cn $url"
     echo "the coordinator commits $POOL_FILE to main of $MAIN_REPO."

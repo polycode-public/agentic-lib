@@ -80,6 +80,8 @@ The kit is what each repository gets. A part is one capability more. [`parts/REA
 | `tick`            | One tick at a time does the commands of the board page and moves a set in the cloud. `/cloud-supervisor` sets it up      |
 | `youtube`         | The films of YouTube as files. A film is unlisted until a person publishes it                                            |
 
+**Before a compaction**, a hook asks a session on the laptop once for `/compact-ready`, so that the handover file is fresh. `compact_ready_remaining` in `repositories.toml` says when, or `off`.
+
 ## The six levels
 
 A repository works at the highest level whose sign holds. The skill `capabilities` says which, and the command that moves it up.

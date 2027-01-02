@@ -108,7 +108,7 @@ the name to the pool file. Commit that file to `main` of this repository in the 
 
 The operator then has one step for each new repository, which the script prints with its address: open the Claude app's page of
 the organisation, under **Repository access** add the repository, and click **Save**. To save visits, make several repositories
-with `--no-launch` first.
+with `--no-launch` first. An organisation that gave the app all its repositories needs no visit: the script asks GitHub first, and says so.
 
 An archived product (`archived = "yes"`) can have workers, and nothing of theirs lands until the operator unarchives it on GitHub.
 

@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { accessSteps, MADE, setUpCalls, settingsOf, startForm, stopCalls, withoutProof } from "../../.claude/skills/cloud-supervisor/calls.mjs";
 import { HERE } from "../../lib/repositories.mjs";
@@ -132,6 +132,16 @@ test("before the first call a person gives the app this repository and the produ
   assert.match(steps(two, made), /has each repository/);
 });
 
+test("no visit is asked for when GitHub says that the app has both, and a repository that it took away again is named with its day", () => {
+  const has = (github) => [github, { answer: "has", why: "given to the app on 2026-12-01 10:00, by the audit log" }];
+  const steps = (...found) => accessSteps("shop", { made: nothing(), repositories: two, found: Object.fromEntries(found) });
+  assert.match(steps(has("org/factory"), has("org/shop")), /so no visit is needed\.\nhas org\/factory: given[^]*has org\/shop: given/);
+  const one = steps(has("org/factory"), ["org/shop", { answer: "lacks", why: "taken from the app on 2026-12-02 10:00, by the audit log" }]);
+  assert.match(one, /needs org\/shop before the first call[^]*add shop\.[^]*What GitHub says:\nlacks org\/shop: taken/);
+  assert.doesNotMatch(one, /org\/factory/);
+  assert.match(steps(...["org/factory", "org/shop"].map((github) => [github, { answer: "unknown", why: "x" }])), /needs org\/factory and org\/shop/);
+});
+
 test("an event counts for the repository that it was made for, and an old record for the one that the table has", () => {
   const made = recorded(setUp("shop", two));
   const moved = { ...two, shop: { ...two.shop, github: "other/shop" } };
@@ -217,7 +227,10 @@ test("the program prints the calls, the stop and the form, and says what is wron
     writeFileSync(join(folder, ".claude/skills/cloud-supervisor/made.json"), JSON.stringify(nothing()));
     writeFileSync(join(folder, "repositories.toml"), '[supervisor]\nfolder = "factory"\ngithub = "org/factory"\ncloud_minute = "9"\n');
     writeFileSync(join(folder, "WAVE_SET_HERON.md"), "# WAVE SET: heron\n");
-    const run = (...args) => spawnSync(process.execPath, [join(folder, ".claude/skills/cloud-supervisor/calls.mjs"), ...args], { encoding: "utf8" });
+    // GitHub refuses each read of the app, as for a person's own account, until the file `all` is there.
+    mkdirSync(join(folder, "programs"));
+    writeFileSync(join(folder, "programs/gh"), `#!/bin/sh\n[ -e "${folder}/all" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }\necho '{"repository_selection":"all","suspended_at":null,"created_at":"2026-10-01T00:00:00Z"}'\n`, { mode: 0o755 });
+    const run = (...args) => spawnSync(process.execPath, [join(folder, ".claude/skills/cloud-supervisor/calls.mjs"), ...args], { encoding: "utf8", env: { ...process.env, PATH: `${join(folder, "programs")}${delimiter}${process.env.PATH}` } });
     const early = run("supervisor", "--environment", "env_test");
     assert.deepEqual([early.status, early.stdout], [1, ""]);
     assert.match(early.stderr, /The Claude GitHub App needs org\/factory[^]*give --app-has-them/);
@@ -225,6 +238,10 @@ test("the program prints the calls, the stop and the form, and says what is wron
     const calls = JSON.parse(run("supervisor", "--app-has-them", "--environment", "env_test").stdout);
     assert.equal(calls.length, 6);
     assert.equal(calls[0].body.cron_expression, "9 * * * *");
+    writeFileSync(join(folder, "all"), "");
+    assert.match(run("access", "supervisor").stdout, /so no visit is needed\.\nhas org\/factory: org gave the app all its repositories/);
+    assert.equal(JSON.parse(run("supervisor", "--environment", "env_test").stdout).length, 6, "GitHub's word is enough");
+    rmSync(join(folder, "all"));
     assert.deepEqual(JSON.parse(run("stop").stdout), []);
     assert.match(run("form", "heron").stdout, /^https:\/\/github\.com\/org\/factory\/new\/main\?filename=commands%2F\S+\n$/);
     for (const [args, wrong] of [[["supervisor", "--app-has-them"], /cloud_environment/], [["access"], /give one product/], [["form", "wren"], /there is no WAVE_SET_WREN\.md/], [["form"], /give one product/], [[], /give one product/], [["stop", "now"], /give one product/]]) {

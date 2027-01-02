@@ -146,6 +146,8 @@ const documents = (here, pattern) =>
 const textOf = (here, file) => readFileSync(join(here, file), "utf8");
 
 export const readBoard = (here) => parseBoard(textOf(here, "NEXT.md"));
+// The words of the board and of each plan, for a view that looks for a name in them.
+export const boardTexts = (here) => ["NEXT.md", ...documents(here, /^PLAN_.*\.md$/)].map((file) => textOf(here, file));
 export const readPlans = (here, rows) => documents(here, /^PLAN_.*\.md$/).map((file) => parsePlan(file, textOf(here, file), rows));
 export const readWaveSets = (here) => documents(here, /^WAVE_SET_.*\.md$/).map((file) => parseWaveSet(file, textOf(here, file)));
 
