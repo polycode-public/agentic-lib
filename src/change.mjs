@@ -6,6 +6,7 @@
 
 import { applyWrites, readState } from "./disk.mjs";
 import { desiredFiles } from "./desired.mjs";
+import { FACTS_FILE } from "./facts.mjs";
 import { useHooks } from "./git.mjs";
 import { MERGES } from "./merge/index.mjs";
 import { VERSION } from "./package.mjs";
@@ -33,6 +34,13 @@ class Plan {
     this.target = target;
     this.before = new Map(Object.entries(pin?.files ?? {}));
     this.adopt = adopt;
+  }
+
+  // A new text of the facts is the first write, so that a run that stops part-way can go on with an update.
+  facts(text) {
+    if (text === undefined) return;
+    const bytes = Buffer.from(text);
+    if (!this.read(FACTS_FILE).bytes?.equals(bytes)) this.writes.push({ path: FACTS_FILE, action: "replace", bytes });
   }
 
   once(want) {
@@ -136,11 +144,12 @@ class Plan {
 }
 
 // Gives the writes, in order, the new pin's files, and the parts with those that they require. With `dryRun` it writes
-// nothing.
-export function change({ target, pin, parts: asked, adopt = false, dryRun = false }) {
+// nothing. `factsText` is a new text of the facts.
+export function change({ target, pin, parts: asked, adopt = false, dryRun = false, factsText }) {
   const parts = withRequired(asked);
-  const { desired, missingFacts, facts } = desiredFiles({ target, parts, pin });
+  const { desired, missingFacts, facts } = desiredFiles({ target, parts, pin, factsText });
   const plan = new Plan({ target, pin, adopt });
+  plan.facts(factsText);
   for (const want of desired.values()) {
     if (want.kind === "once") {
       plan.once(want);

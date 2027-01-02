@@ -23,6 +23,13 @@ check = "npm run test:kit"
 # deploy = "deploy.yml"
 # site = "www.example.com"
 
+# The names of the product. /build-intent writes them before the first task, and each sub-agent uses them letter for letter.
+# product = "the name that a person sees"
+# organisation = "the owner of the product"
+# licence = "MIT"
+# workflows = "check.yml, deploy.yml"
+# tests = "test/<behaviour>.test.js"
+
 # Where bin/worktree-add puts the worktrees of this repository, as a path from this folder. Without the key it is
 # "../worktrees-" and the name of the folder.
 # worktrees = ".claude/worktrees"

@@ -1,9 +1,22 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (C) 2026 Polycode Limited -->
 
-# /build-intent in a cloud session, and where nobody answers
+# /build-intent in a copy of a template, in a cloud session, and where nobody answers
 
-Read this once, at the start. The steps are those of `SKILL.md`, with these differences.
+Read the section that fits once, at the start. The steps are those of `SKILL.md`, with these differences.
+
+## A copy of a template
+
+GitHub copies a template whole, so `repositories.toml` has the facts of the template. Correct them before step 1, and ask nothing:
+
+```bash
+bin/worktree-add supervisor factory
+npx -y --min-release-age=0 @polycode-public/agentic-lib@{{kit_version}} update --here --target <worktree>
+```
+
+It reads the owner and the name from `origin` and the visibility from GitHub, and fills the files again. When it says that the folder stays because of a part, run it again with `--folder`: in a new repository nothing has the old name yet. When the repository is not new, and only got another name, leave the folder.
+
+Commit in the worktree and push its branch. Until it is merged, read the facts there. Step 4 goes on in the same worktree, without its first line, and merges it, also with no part to add and with the answer "only the plan". When the branch `claude/factory` is there from an earlier session, go on with it.
 
 ## In a cloud session
 

@@ -155,6 +155,18 @@ test("bin/worktree-add of a product starts from origin/main, and refuses a check
   assert.equal(git(tree, "log", "-1", "--format=%s"), "first");
 });
 
+test("bin/worktree-add works in a copy of a template, whose file names the template, and says so", () => {
+  const copy = repository(join(work, "copy/shop"), table("supervisor", "template"));
+  const add = (name) => program(copy, "bin/worktree-add", "supervisor", name);
+  git(copy, "remote", "add", "upstream", join(work, "copy/other.git"));
+  assert.match(add("none").err, /has no origin remote/);
+  execFileSync("git", ["clone", "-q", "--bare", copy, join(work, "copy/person/shop.git")], { stdio: "pipe" });
+  git(copy, "remote", "add", "origin", join(work, "copy/person/shop.git"));
+  const { status, out, err } = add("factory");
+  assert.deepEqual([status, out], [0, join(work, "copy/worktrees-shop/factory")]);
+  assert.match(err, /not org\/template\. In the worktree, agentic-lib update --here/);
+});
+
 test("bin/worktree-add refuses a wrong name and a repository with no commit, and makes nothing", () => {
   assert.equal(program(alone, "bin/worktree-add", "supervisor", "Fix A").status, 2);
   const empty = join(work, "empty/new");

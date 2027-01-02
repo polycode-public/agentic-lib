@@ -120,6 +120,17 @@ const full = () => ({
   parameters: { "/app/prod/last-good": "1", "/app/ci/last-good": "2", "/app/prod/own": "3", "/app-two/prod/last-good": "4" },
 });
 
+test("after a new name of the repository, the setup stops until the role has the tag, and then its trust follows", (t) => {
+  const old = "repo:owner/old:ref:refs/heads/main";
+  const before = world(t, { roles: { "app-deploy": role({ repository: "owner/old" }, old) } });
+  const refused = before.run("aws-setup");
+  assert.equal(refused.status, 1);
+  assert.match(refused.text, /the role app-deploy is in the account and belongs to 'owner\/old', not to owner\/app/);
+  const after = world(t, { roles: { "app-deploy": role({ repository: "owner/app" }, old) } });
+  assert.equal(after.run("aws-setup").status, 0);
+  assert.equal(after.read().roles["app-deploy"].trust.Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"], SUBJECT);
+});
+
 test("the removal takes this repository's variables, stacks and roles, and nothing of a repository with a name like it", (t) => {
   const { run, read } = world(t, full());
   const before = read();

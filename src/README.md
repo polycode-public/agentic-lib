@@ -21,6 +21,7 @@ The command lays a versioned set of files in a repository, records them, moves t
 | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
 | `init`                                                                   | Lays the kit in a repository that has no pin                                                                                |
 | `update`                                                                 | Moves the repository from the pinned version to the version that runs. It also lays a new value of a fact                   |
+| `update --here`                                                          | The same, and first corrects `folder`, `github` and `visibility` from `origin` and GitHub ("A copy of a template")          |
 | `check`                                                                  | Compares the repository with its pin and with the package                                                                   |
 | `list`                                                                   | Prints one line for each part: its name, "added" or "-", its summary and what it requires                                   |
 | `add <part>...`                                                          | Lays each part, and each part that it requires. It needs a pin at the version that runs                                     |
@@ -73,6 +74,12 @@ The flag also lets in a new version of each dependency of the package. So `packa
 A missing fact stops the command, with the name of the fact and of each file that has it.
 
 A repository with no `repositories.toml` gets `kit/repositories.toml`, and the facts come from it. That template can use two values: `{{folder}}` is the name of the folder, and `{{github}}` is read from the remote `origin`. With no remote it is `local/<folder>`, and `init` says so.
+
+**A copy of a template, or a repository with another name.** `update --here` writes three facts in `repositories.toml` and keeps each other character of it. The owner and the name are the last two steps of the address of `origin`, so a port or the proxy of a cloud session changes nothing. With no `origin` it stops. Then it asks GitHub (`gh api`), which also knows the new name of a repository whose remote has the old one.
+
+- `visibility` is what GitHub says, and an internal repository is private. When GitHub does not answer, it stays as it was. In a repository with another name than before it is then `public`, which keeps the private documents out of git.
+- `folder` is the start of names outside the repository, such as the stacks of AWS. A new one would leave them behind. So with a part that names things after it, `folder` stays, and the command names each such part. `update --here --folder` changes it, which is right in a new repository. `NAMED_BY_FOLDER` in `src/here.mjs` is the list, and `npm test` finds a part that is not in it. The folder of the worktrees has the name of the checkout, and not this fact.
+- `github` is also the name that the deploy role of the part `aws` trusts. When it changes, the command says how the role follows: after a new name of the same repository, its tag and then `bin/aws-setup`. A copy of a template gets a role of its own.
 
 To add a fact, use it in a file and give it a default in `kit/repositories.toml`. A repository that exists must add it before its next `update`.
 

@@ -1,7 +1,7 @@
 ---
 name: build-intent
 description: Turn INTENT.md into a factory made for it and then into the thing itself. Write the intent with the person, show which parts of the kit suit it and what they cost, ask once, add them, plan each criterion with a task and a proof, and build the wave sets until each criterion is proved. Safe to run again at any time. Invoke as /build-intent [one paragraph], in a new repository, when INTENT.md changed, or when the person says "build this", "set up the factory" or "what can this repository do for me".
-argument-hint: "[what must exist, for whom]"
+argument-hint: "[what must exist, for whom | the path of a document]"
 ---
 
 <!-- SPDX-License-Identifier: MIT -->
@@ -28,14 +28,14 @@ bin/intent
 | Tasks are open | step 7 |
 | Each criterion has its proof | say so in one line, and stop |
 
-In a cloud session (`CLAUDE_CODE_REMOTE` is `true`), and in a run where nobody can answer, read `.claude/skills/build-intent/places.md` now.
+In a cloud session (`CLAUDE_CODE_REMOTE` is `true`), and in a run where nobody can answer, read `.claude/skills/build-intent/places.md` now. When `github` in `repositories.toml` is not the owner and the name of the remote `origin`, which the start of the session also says, do its section "A copy of a template" before step 1.
 
 ## 1. The intent
 
 Take the paragraph from the command or from `INTENT.md`. With neither, ask in one plain sentence: "In a few sentences: what must exist, who is it for, and what do they do with it?" Then write `INTENT.md` in the form of `.claude/skills/build-intent/forms.md`.
 
-- Keep the person's words as they are. Never improve them.
-- Write 3 to 7 criteria, `C1`, `C2` and so on. Each one is a single thing that a person can look at and answer with yes or no. A criterion that the person wrote keeps its words and gets a label.
+- Keep the person's words as they are. Never improve them. For a document in place of a paragraph, `forms.md` says what to copy.
+- Write 3 to 7 criteria, and more when a document has more, `C1`, `C2` and so on. Each one is a single thing that a person can look at and answer with yes or no. A criterion that the person wrote keeps its words and gets a label.
 - **Add no wish.** Write what you had to assume under `## Assumptions`: where it is served, what happens to data that a visitor types, what is left out.
 - **Never make up a fact that only the person has,** such as opening hours, a price or an address. Name each one that is missing in step 3. When it does not come, it is a row for the person, and the work goes on with a text that says that the fact is to come.
 
@@ -59,7 +59,7 @@ Read who can see the repository: `gh api repos/<owner/name> --jq .visibility`.
 
 ## 3. Show it, and ask once
 
-Print these four things, then call `AskUserQuestion` one time with all the questions.
+Say in one line who can read the repository now, and that the person can change it at any time. Print these four things, then call `AskUserQuestion` one time with all the questions.
 
 1. The criteria, the assumptions, and each fact that you need from the person.
 2. **What I would add**, a table: `What it gives you (part) | Why you need it | Cost in a month | What only you can do`. Give the cost for this repository, public or private, and not the general sentence. List a person's step only when you cannot do it. You can install packages.
@@ -71,7 +71,6 @@ Print these four things, then call `AskUserQuestion` one time with all the quest
 | Parts | Which parts do I add? | the whole first table; the same without the parts that need an account or money; only the ones that guard the repository |
 | Set size | How much goes live at a time? | the rows of `bin/intent size`: the tasks, the time and the cost. Leave the question out when there is one row |
 | How far | How far do I go without you? | to the last criterion, and I stop only for a step that is yours; to the end of the first set; only the plan |
-| Who sees it | Who can read this repository? | what it is now; the other one |
 
 - Give each option in the words of this intent, with what it leaves out. The person can always type another answer, such as a number of hours: run `bin/intent size --hours <n>` for it.
 - When the work is billed by use, say so in the size question, and ask for the most that it can cost. Then run `size` with `--budget <usd>`.
@@ -89,7 +88,7 @@ npx -y --min-release-age=0 @polycode-public/agentic-lib@{{kit_version}} add <par
 
 `add` lays the parts that a part requires before it. In that worktree:
 
-1. In `repositories.toml`, set `visibility` to the answer. Then run the same command with `update --target <worktree>`, which fills the files with it.
+1. Fix the names in `[supervisor]` of `repositories.toml`, before the first sub-agent starts: `product`, `organisation`, `licence`, `workflows`, `tests`, and each key that a part names. Take them from the person's words and choose the rest. The comments there say what each one is. Then run the same command with `update --target <worktree>`. The prompt of each sub-agent says: "The names are in `repositories.toml`. Use them letter for letter, and make no other."
 2. Do each step of a part that you can do. Install the packages of `package.json` and those that a part names under "Tools", with `npm --prefix <worktree> install`, and commit the lock file.
 3. Run `check --target <worktree>`, commit, push the branch, open the pull request and run `/auto-merge`.
 
@@ -126,7 +125,7 @@ node --test test/kit/next-shape.test.mjs test/kit/plans.test.mjs
 
 ## 6. The first set is a walking skeleton
 
-Its first task is the smallest use of the intent from one end to the other, with plain looks: the person does the thing once, and the result arrives. Its test is the journey that proves it. The next tasks make it right and complete, in the order of what teaches most. In the same task, set `check` in `repositories.toml` to a command that also runs the tests of the product.
+Its first task is the smallest use of the intent from one end to the other, with plain looks: the person does the thing once, and the result arrives. Its test is the journey that proves it. The next tasks make it right and complete, in the order of what teaches most. In the same task, set `check` in `repositories.toml` to a command that also runs the tests of the product, and write what the product is in `README.md` and at the start of `CLAUDE.md`.
 
 When the first page, journey or stack of the intent works, take the examples of the parts away, in the same task or the next:
 

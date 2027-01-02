@@ -21,7 +21,12 @@ if [ "$1" = supervisor ] && [ -z "$(git -C "$checkout" remote)" ]; then
   git -C "$checkout" rev-parse -q --verify "$base^{commit}" >/dev/null || fail "$checkout has no commit $base: make the first commit, then run this again"
 else
   problem=$(product_problem "$1")
-  [ -z "$problem" ] || fail "$problem"
+  if [ -n "$problem" ]; then
+    # This repository is where its file is, whatever the file says. A copy of a template has the facts of the template, and a
+    # worktree is where they are corrected.
+    [ "$1" = supervisor ] && [ -z "${PRODUCT_CHECKOUT:-}" ] && git -C "$checkout" remote get-url origin >/dev/null 2>&1 || fail "$problem"
+    echo "worktree-add: $problem. In the worktree, agentic-lib update --here corrects repositories.toml" >&2
+  fi
   base=${3:-origin/main}
   [ -n "${3:-}" ] || git -C "$checkout" fetch -q origin main
 fi

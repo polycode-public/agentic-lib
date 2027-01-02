@@ -23,9 +23,13 @@ function git(target, ...args) {
   return status === 0 ? stdout.trim() : undefined;
 }
 
-// The owner and the name of the remote `origin`, as "owner/name".
-export const originOf = (target) =>
-  git(target, "remote", "get-url", "origin")?.match(/[:/]([^:/]+\/[^:/]+?)(?:\.git)?$/)?.[1];
+// The owner and the name of the remote `origin`, as "owner/name": the last two steps of its path. So a host, a port and the
+// folder of a proxy before them change nothing. An address with one step has no owner.
+export function originOf(target) {
+  const address = git(target, "remote", "get-url", "origin") ?? "";
+  const path = address.replace(/^[a-z][a-z+.-]*:\/\/[^/]*/i, "").replace(/^[^/:]+:/, "/");
+  return /(?:^|\/)(?!\.{1,2}\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(path)?.[1];
+}
 
 // Every file that git has or that it could take, as paths; undefined when the target is not the root of a repository.
 export function filesOf(target) {

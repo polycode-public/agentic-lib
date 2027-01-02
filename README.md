@@ -52,6 +52,7 @@ Each is `npx -y --min-release-age=0 @polycode-public/agentic-lib@9.1.0 <command>
 | ----------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `init`            | Lays the kit in a repository that has no pin                                                                     |
 | `update`          | Moves the repository to the version that runs, and fills a changed fact                                          |
+| `update --here`   | The same, and corrects the owner, the name and the visibility in a copy of a template                            |
 | `check`           | Ends with 1 when a laid file or a merged value differs                                                           |
 | `list`            | Lists the parts, and says which are added                                                                        |
 | `add <part>`      | Lays a part, and each part that it requires                                                                      |

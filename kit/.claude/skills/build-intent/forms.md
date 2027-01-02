@@ -28,6 +28,14 @@ What /build-intent assumed. Correct a line, and type /build-intent again.
 - A message is kept for 90 days and is then deleted.
 ```
 
+**From a document.** The command gives its path, or the person attaches it. Read all of it, then:
+
+- Copy each statement of its owner word for word, one paragraph or item for each: what must exist, for whom, each decision and each limit. Background and reasons stay in the document.
+- Each measure of success in it is a criterion, with its words.
+- Each phase becomes one or more tasks of the plan, in its order, with the name of the phase. A phase that serves no criterion shows that a criterion is missing: write it.
+- Show two statements that conflict, and each one that you leave out, in step 3. Never choose in silence.
+- The document goes in git only when the person says so. It can hold names or prices.
+
 Each criterion that is proved has a tick and a line:
 
 ```markdown
@@ -55,7 +63,7 @@ Each criterion that is proved has a tick and a line:
 
 > A page for the repair café in our village hall. We open on the first Saturday of the month, 10:00 to 13:00. Visitors see when we open and where the hall is, and send us a message about the thing that they want repaired. (INTENT.md, 2026-12-29)
 
-> Parts: the whole table. Set size: 2 tasks. How far: to the last criterion. Who sees it: public. (the answers, 2026-12-29)
+> Parts: the whole table. Set size: 2 tasks. How far: to the last criterion. (the answers, 2026-12-29)
 
 ## Assumptions
 
