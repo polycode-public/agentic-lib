@@ -8,7 +8,7 @@
 
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { CfnOutput, Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
+import { CfnCondition, CfnOutput, CfnParameter, Duration, Fn, RemovalPolicy, Stack } from "aws-cdk-lib";
 import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import { FunctionUrlOrigin, S3BucketOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
@@ -23,7 +23,7 @@ import { copyFiles, emptyBucket, filesOf } from "../../lib/site/files.mjs";
 import settings from "../../site/settings.mjs";
 import { holdingPage } from "../lib/holding.mjs";
 import { holdingCode, requestCode, responseCode } from "../lib/site-edge.mjs";
-import { firewall, subscribe, watchCost } from "../lib/site-protection.mjs";
+import { firewall, limitsApi, subscribe, watchCost } from "../lib/site-protection.mjs";
 import { ask } from "../lib/proof.mjs";
 
 export const REGION = "us-east-1";
@@ -44,8 +44,24 @@ function certificateOf(stack, { name, zone, zoneId, certificate }) {
   return { hostedZone, certificate: new acm.Certificate(stack, "Certificate", { domainName: name, validation: acm.CertificateValidation.fromDns(hostedZone) }) };
 }
 
+// `concurrency: "auto"`: the API keeps 5 of the quota when the account can give them. AWS lets a function keep what leaves 100 for the others:
+// https://docs.aws.amazon.com/lambda/latest/dg/configuration-concurrency.html. A new account has 10 in all, and there the quota itself is the limit.
+const RESERVE = "ApiReserve";
+const KEEPS = 5;
+const isAuto = ({ concurrency = "auto" }) => concurrency === "auto";
+export function choose(names, live, set = settings) {
+  if (!isAuto(set)) return null;
+  const found = live.quota(REGION, `${names.prefix}-site-api`);
+  const keeps = found === null || found.free - KEEPS >= 100;
+  const text = found === null
+    ? `the quota of the account was not read, so the API keeps ${KEEPS} requests at once. When AWS refuses that, set \`concurrency: null\` in site/settings.mjs`
+    : `the API keeps ${keeps ? `${KEEPS} of the ${found.quota} requests at once` : `no part of the ${found.quota} requests at once, because that is too few to divide`} of this account`;
+  return { parameters: { [RESERVE]: String(keeps ? KEEPS : 0) }, text };
+}
+
 export function create(app, { id, env, names, values = {} }) {
   const set = { ...settings, ...values };
+  if (!isAuto(set) && set.concurrency !== null && !Number.isInteger(set.concurrency)) throw new Error('site/settings.mjs: concurrency must be "auto", null or a whole number');
   const prod = names.stage === "prod";
   const stack = new Stack(app, id, { env: { ...env, region: REGION }, description: `${names.project}: the site, its API and what protects them` });
 
@@ -71,9 +87,15 @@ export function create(app, { id, env, names, values = {} }) {
     handler: "index.handler",
     role,
     logGroup,
-    // The throttle too: an address of a function takes ten times this number of requests in a second.
-    reservedConcurrentExecutions: set.concurrency ?? undefined,
+    // The throttle too: an address of a function takes ten times this number of requests in a second. AWS refuses it in an account whose quota is 10.
+    reservedConcurrentExecutions: typeof set.concurrency === "number" ? set.concurrency : undefined,
   });
+  if (isAuto(set)) {
+    // The template is the same in each account, and the deploy gives the number.
+    const reserve = new CfnParameter(stack, RESERVE, { type: "Number", default: KEEPS, minValue: 0, description: "The requests at once that the API keeps of the quota of the account. 0 keeps nothing" });
+    const keeps = new CfnCondition(stack, "KeepsReserve", { expression: Fn.conditionNot(Fn.conditionEquals(reserve.valueAsString, "0")) });
+    api.node.defaultChild.addPropertyOverride("ReservedConcurrentExecutions", { "Fn::If": [keeps.logicalId, { Ref: reserve.logicalId }, { Ref: "AWS::NoValue" }] });
+  }
   // AWS refuses each request to this address that is not signed, and only this distribution may sign.
   const apiUrl = api.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.AWS_IAM });
 
@@ -151,7 +173,12 @@ export async function prove({ Url, ApiUrl, BucketUrl }) {
   return `${Url} serves the site with its headers, and the bucket and the API refuse a direct request`;
 }
 
-export const publish = ({ Bucket, PublishRole }, { as, root, version }) => copyFiles({ bucket: Bucket, env: as(PublishRole), region: REGION, root, settings, version });
+// A setting of an earlier version that a plan does not take is left out, and the deploy of prod says so.
+export const unused = ({ plan, apiRequests }) =>
+  (apiRequests ?? null) === null || limitsApi({ plan, apiRequests }) ? "" : `. apiRequests of site/settings.mjs is not used, because a plan of CloudFront takes one limit for each address: \`requests\` counts the requests to /api/ too`;
+
+export const publish = async ({ Bucket, PublishRole }, { as, root, version, names }) =>
+  `${await copyFiles({ bucket: Bucket, env: as(PublishRole), region: REGION, root, settings, version })}${names?.stage === "prod" ? unused(settings) : ""}`;
 
 // CloudFormation does not delete a bucket that holds files.
 export const empty = ({ Bucket, PublishRole }, { as }) => emptyBucket({ bucket: Bucket, env: as(PublishRole), region: REGION });

@@ -5,7 +5,7 @@
 
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { readRepositories } from "../repositories.mjs";
+import { otherOrigin, readRepositories, saysOther } from "../repositories.mjs";
 import { answerOf, linesOf, mergePull, openOnce, ownGate, pass, pullGates, pullOf, readAll, stop, tipGate } from "../state/merge.mjs";
 import { makeRun } from "../state/run.mjs";
 
@@ -35,6 +35,15 @@ if (!Object.hasOwn(repositories, values.repo)) end(2, `no repository "${values.r
 const repository = repositories[values.repo];
 const { github, name, archived } = repository;
 const run = makeRun();
+
+// A write to a repository that origin does not name can reach the template that this one is a copy of. A repository with a new name has
+// the old one in origin, and GitHub answers for the two with one name.
+const other = otherOrigin(repository);
+if (other) {
+  const known = ["open", "merge"].includes(verb) ? await run("gh", ["api", `repos/${other}`, "--jq", ".full_name"], { seconds: 40 }).then((name) => name.trim(), () => null) : undefined;
+  if (known !== undefined && known?.toLowerCase() !== github.toLowerCase()) end(2, `${verb} did nothing. ${saysOther(github, other)}`);
+  if (known === undefined) console.error(`bin/merge: ${saysOther(github, other)}`);
+}
 
 async function readPull() {
   const pull = JSON.parse(await run("gh", ["api", `repos/${github}/pulls/${number}`], { seconds: 40 }));

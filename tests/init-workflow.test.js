@@ -3,6 +3,7 @@
 
 // Runs the shell of init.yml that ends a run, against a local bare repository and with stand-ins for `gh` and `aws`.
 
+import "../kit/test/kit/own-env.mjs";
 import { spawnSync } from "child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
@@ -38,8 +39,7 @@ function run(name, programs, more = {}) {
   for (const [program, text] of Object.entries(programs)) writeFileSync(at("bin", program), text, { mode: 0o755 });
   writeFileSync(at("env"), "");
   const env = {
-    // A git setting of this machine is none of a runner.
-    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_CONFIG_"))),
+    ...process.env,
     PATH: `${at("bin")}:${process.env.PATH}`,
     WORLD: world,
     GITHUB_ENV: at("env"),

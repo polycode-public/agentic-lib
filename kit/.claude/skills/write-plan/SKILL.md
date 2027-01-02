@@ -20,7 +20,7 @@ A plan holds the operator's goal, the facts, the design and the tasks. `NEXT.md`
    | Stands alone: `repositories.toml` has `[supervisor]` and no other table | `PLAN_<SUBJECT>.md` | `PLAN_REPAIR_CAFE.md` |
    | Has products beside it | `PLAN_<REPOSITORY>_<SUBJECT>.md`, or `PLAN_<REPOSITORY>.md` for the main plan of a repository | `PLAN_APP_SEARCH.md`, `PLAN_SUPERVISOR_BOARD.md` |
 
-   `<SUBJECT>` is one to four words in capitals, with `_` between them. `<REPOSITORY>` is the short name in `repositories.toml` of the repository that the plan is about, in capitals, with `_` for each `-`. When a repository that stood alone gets its first product, rename its plans (`git mv <old name> <new name> # this repository`), and correct each row and wave set that names one.
+   `<SUBJECT>` is one to four words in capitals, with `_` between them. `<REPOSITORY>` is the short name in `repositories.toml` of the repository that the plan is about, in capitals, with `_` for each `-`. When a repository that stood alone gets its first product with no such move, rename its plans (`git mv <old name> <new name> # this repository`), and correct each row and wave set that names one. When it gets a supervisor, `/spawn-repository` moves its plans there and gives them these names. A repository whose `NEXT.md` has the line **The board is in** holds no plan: write it in its supervisor.
 3. A repository that is not in `repositories.toml` gets its table there first.
 4. A strategy with no task in delivery goes in `plans/strategy/`, with the same form of name.
 5. A goal of more than about 12 tasks is several plans: a main plan with the decisions, the order and the proof of the whole, and one plan for each stream. Each stream owns its files, so that lanes can build at the same time.

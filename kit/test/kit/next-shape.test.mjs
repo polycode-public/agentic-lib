@@ -6,6 +6,7 @@
 // Discipline heading, which ends the board rows, comes after Blocked. Each row has a label of its own and names a
 // repository. With no NEXT.md there is nothing to check. The skills run this file alone after a change of the board.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -42,9 +43,10 @@ test("NEXT.md has its five headings in order, with every open row under one of t
 
 // Rows that a program cannot read, or that name no repository of the list.
 export function rowProblems(text, names) {
-  const { rows } = parseBoard(text);
+  const { rows, elsewhere } = parseBoard(text);
   const labels = rows.map(({ label }) => label);
   return [
+    ...(elsewhere && rows.length ? [`the board is in ${elsewhere.github}, and ${labels.join(", ")} came here. Move that there`] : []),
     ...labels.filter((label, index) => labels.indexOf(label) !== index).map((label) => `${label} is on the board twice`),
     ...rows.flatMap(({ label, repository }) => (repository ?? "").split(", ").filter((name) => !names.includes(name)).map((name) => `${label} names ${name ? `the repository ${name}, which is not in repositories.toml` : "no repository"}`)),
   ];
@@ -60,6 +62,12 @@ test("the check finds a row with no label, a label twice, and a repository that 
   assert.deepEqual(problems(row("AB1", "supervisor"), row("AB2", "app, supervisor")), []);
   assert.deepEqual(problems(row("AB1", "supervisor"), row("AB1", "shop"), row("AB2")), ["AB1 is on the board twice", "AB1 names the repository shop, which is not in repositories.toml", "AB2 names no repository"]);
   assert.throws(() => problems("- [ ] a task\n"), /a row with no label/);
+});
+
+test("the check finds a row in a repository whose board is in its supervisor", () => {
+  const there = "**The board is in**: `../factory/NEXT.md` of `org/factory`.\n\n## Machine-only\n";
+  assert.deepEqual(rowProblems(there, ["supervisor"]), []);
+  assert.deepEqual(rowProblems(`${there}- [ ] **AB1. A task.** Text. **Repository**: supervisor.\n`, ["supervisor"]), ["the board is in org/factory, and AB1 came here. Move that there"]);
 });
 
 const board = [...REQUIRED.flatMap((heading, i) => [heading, `- [ ] **ROW${i}. A task.** Text.`]), END, "- A rule."];

@@ -26,7 +26,10 @@ export async function treeOf(root, { stage = "prod", holding = process.env.DEPLO
 
 const sha = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
 
-// Writes the templates to a folder of the tree, and answers { folder, stacks: [{ name, id, region, digest, prove, publish, publishes, empty }] }.
+// The requests at once that the functions of a template keep for themselves.
+const reservesOf = ({ Resources = {} }) => Object.values(Resources).reduce((sum, { Type, Properties }) => sum + ((Type === "AWS::Lambda::Function" && Number(Properties.ReservedConcurrentExecutions)) || 0), 0);
+
+// Writes the templates to a folder of the tree, and answers { folder, stacks: [{ name, id, region, digest, prove, publish, publishes, empty, reserves, choose }] }.
 // CloudFormation knows a stack by its name, and the command line of the CDK by its id. The digest is of the template, which names
 // each uploaded file by its hash, so a changed function changes it.
 export async function synthesise({ root, load, names }, out = "target/cdk.out") {
@@ -39,11 +42,26 @@ export async function synthesise({ root, load, names }, out = "target/cdk.out") 
   const assembly = app.synth();
   return {
     folder,
-    stacks: stacks.map(({ stack: { stackName: name }, prove, publish, publishes, empty }) => {
+    stacks: stacks.map(({ stack: { stackName: name }, prove, publish, publishes, empty, choose }) => {
       const { template, tags, environment, hierarchicalId: id } = assembly.getStackByName(name);
-      return { name, id, region: environment.region, prove, publish, publishes, empty, digest: sha([template, tags, environment]) };
+      return { name, id, region: environment.region, prove, publish, publishes, empty, choose, reserves: reservesOf(template), digest: sha([template, tags, environment]) };
     }),
   };
+}
+
+// Gives the stacks the parameters that their files choose by what the account has, and answers the words for the CDK. A value is part of the digest, so
+// an account whose quota grew gets its change. `has` says whether the template to deploy has a parameter, which that of a branch may not.
+export async function chooseFor(names, live, stacks, has = () => true) {
+  const words = [];
+  for (const stack of stacks) {
+    const { parameters = {}, text } = (await stack.choose?.(names, live)) ?? {};
+    const given = Object.entries(parameters).filter(([name]) => has(stack.name, name));
+    if (given.length === 0) continue;
+    stack.digest = sha([stack.digest, given]);
+    if (text) console.log(`${stack.name}: ${text}`);
+    words.push([stack.name, given.flatMap(([name, value]) => ["--parameters", `${stack.name}:${name}=${value}`])]);
+  }
+  return (wanted = () => true) => words.filter(([name]) => wanted(name)).flatMap(([, list]) => list);
 }
 
 // The files that the stacks publish, beside the templates, for the step that has the keys.

@@ -53,9 +53,20 @@ jobs:
       - run: npm run build --if-present
       - name: Test the templates of the stacks
         run: node --test test/kit/aws-stacks.test.mjs
+      # The CDK refuses to deploy an app with no stack, as a repository has after `remove-examples`. No step below runs then. A
+      # stack whose file is gone stays in AWS, also with other stacks beside it: bin/aws-remove deletes. The context is in cdk.json,
+      # which the command line of the CDK reads and an app does not, and it can turn a stack on.
+      - name: Count the stacks of this stage
+        id: stacks
+        run: |
+          context=$(jq -c '.context // {}' cdk.json)
+          CDK_CONTEXT_JSON="$context" CDK_OUTDIR=target/stacks node infra/bin/app.mjs
+          count=$(jq '[(.artifacts // {})[] | select(.type == "aws:cloudformation:stack")] | length' target/stacks/manifest.json)
+          echo "count=$count" >>"$GITHUB_OUTPUT"
+          if [ "$count" = 0 ]; then echo "::notice::infra/stacks/ has no stack for the stage $DEPLOY_STAGE, so there is nothing to deploy."; fi
       # Before the deploy, so that a browser that does not arrive changes nothing that is live.
       - name: Install the browser of the smoke journeys
-        if: hashFiles('bin/deploy') != ''
+        if: steps.stacks.outputs.count != '0' && hashFiles('bin/deploy') != ''
         run: npx playwright install --with-deps chromium
       - name: Read the region from repositories.toml
         id: names
@@ -63,6 +74,7 @@ jobs:
           region=$(node infra/bin/names.mjs region)
           echo "region=$region" >>"$GITHUB_OUTPUT"
       - name: Take the deploy role by GitHub OIDC
+        if: steps.stacks.outputs.count != '0'
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           role-to-assume: ${{ inputs.stage == 'ci' && vars.AWS_DEPLOY_ROLE_ARN_CI || vars.AWS_DEPLOY_ROLE_ARN }}
@@ -70,25 +82,25 @@ jobs:
           aws-region: ${{ steps.names.outputs.region }}
 
       - name: Deploy each stack
-        if: hashFiles('bin/deploy') == ''
+        if: steps.stacks.outputs.count != '0' && hashFiles('bin/deploy') == ''
         run: npx --no-install cdk deploy --all --require-approval never --outputs-file target/outputs.json
       - name: Each stack answers
-        if: hashFiles('bin/deploy') == ''
+        if: steps.stacks.outputs.count != '0' && hashFiles('bin/deploy') == ''
         run: bin/aws-prove target/outputs.json
 
       # A run that a person starts deploys each stack, also one with no change, because somebody can have changed it by hand.
       - name: Deploy each stack that changed
-        if: hashFiles('bin/deploy') != ''
+        if: steps.stacks.outputs.count != '0' && hashFiles('bin/deploy') != ''
         timeout-minutes: 30
         env:
           ALL: ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
         run: bin/deploy change --stage "$DEPLOY_STAGE" ${ALL:+"$ALL"}
       - name: Follow the smoke journeys on the live address
-        if: hashFiles('bin/deploy') != ''
+        if: steps.stacks.outputs.count != '0' && hashFiles('bin/deploy') != ''
         timeout-minutes: 10
         run: bin/deploy smoke --stage "$DEPLOY_STAGE"
       - name: Keep this version as the last good one
-        if: hashFiles('bin/deploy') != ''
+        if: steps.stacks.outputs.count != '0' && hashFiles('bin/deploy') != ''
         run: bin/deploy good --stage "$DEPLOY_STAGE"
       # For deploy-film.yml. The deploy is good already, so nothing that goes wrong here may make it red and start the way back.
       - name: Keep what this deploy changed
@@ -101,7 +113,7 @@ jobs:
           path: target/good.json
           overwrite: true
       - name: Keep the screenshots of the smoke journeys
-        if: ${{ !cancelled() && hashFiles('bin/deploy') != '' }}
+        if: ${{ !cancelled() && steps.stacks.outputs.count != '0' && hashFiles('bin/deploy') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: smoke-${{ inputs.stage }}

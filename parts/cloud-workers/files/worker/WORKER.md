@@ -53,7 +53,8 @@ age --version; jq --version; aws --version
 The setup script is `environment-setup.sh` of the kit: `git show origin/collab:.collab/worker/environment-setup.sh > /tmp/setup.sh`,
 then `sudo bash /tmp/setup.sh`, from the repository root. It installs what the files of the repository need. The disk of this VM can
 come from a session on another product, so a tool can be missing until you run it. When a tool that your repository needs is still missing after it, reply with the list of what
-is missing and take no task.
+is missing and take no task. The script makes this clone ignore what it leaves beside the files of git, such as a `uv.lock` that the product does
+not track: never commit such a file unless the brief asks for it.
 
 The environment's setup script also puts a hook in this VM that denies each question and each permission prompt, because no
 person answers one. Check it with this command, in a Bash call of its own:
@@ -63,7 +64,7 @@ echo never-wait-probe
 ```
 
 The hook is in place when the call is denied and the reason says so. When the call prints `never-wait-probe`, work without the
-hook: "Never wait on a person" still holds. Then write `ready: <codename>, no hook` in place of the reply below. Never install the
+hook: "Never wait on a person" still holds. Then write `ready: <codename>, no hook` in place of the line `ready: <codename>` below. Never install the
 hook yourself.
 
 Then make sure the coordinator has your public key. It tells the coordinator that you started, and the relay and the AWS
@@ -92,7 +93,33 @@ When the push is rejected, the coordinator pushed to `collab` first: remove the 
 `collab` again and repeat. The private key `~/.ssh/aws-handoff` never leaves the VM. Do not print
 it, copy it or commit it.
 
-Then reply `ready: <codename>` and end the turn.
+Then look for your queue, because the coordinator can post it before you start and sends no message for it. This is the **queue check**:
+
+```bash
+cn=<codename>
+git fetch -q origin collab:refs/remotes/origin/collab "+refs/heads/claude/$cn-*:refs/remotes/origin/claude/$cn-*"
+last() { git log -1 --format=%H origin/collab -- ".collab/$1"; }
+next=
+if git cat-file -e origin/collab:.collab/lease 2>/dev/null && [ -n "$(last "$cn.md")" ] && git merge-base --is-ancestor "$(last lease)" "$(last "$cn.md")"; then
+  for row in $(git show "origin/collab:.collab/$cn.md" | sed -n 's/^task: *\([^ ]*\).*/\1/p' | tr A-Z a-z); do
+    status=new
+    if git rev-parse -q --verify "origin/claude/$cn-$row" >/dev/null; then status=$(git log -1 --format=%B "origin/claude/$cn-$row" | sed -n 's/^Collab-Status: *//p' | tail -1); fi
+    echo "$row: ${status:=wip}"
+    case $status in new | wip) next=${next:-$row} ;; esac
+  done
+fi
+if [ -n "$next" ]; then echo "queue: begin with $next"; else echo "queue: none"; fi
+```
+
+It prints each task of your queue with its state, and then one of two lines:
+
+- **`queue: begin with <row>`:** write the line `ready: <codename>`, and in the same turn do the task `<row>` of `.collab/<codename>.md` ("The task message",
+  below). Wait for no message. A task that says `wip` has commits of yours from before a restart: go on with them.
+- **`queue: none`:** reply `ready: <codename>` and end the turn. Each task is answered, or no queue is yours. The check leaves out a queue from before the
+  lease, because it is of an earlier worker. Never do a task of such a file.
+
+**The relay comes later.** The coordinator registers your key after you pushed it, so `.collab/relay` is often not there yet. Do not wait for
+it. Each report looks for it again, and until it is there the push is the whole reply.
 
 ## The task message
 
@@ -110,7 +137,8 @@ On a task:
 1. Run `git fetch origin <base>:refs/remotes/origin/<base> main:refs/remotes/origin/main collab:refs/remotes/origin/collab`
    (the clone may track `main` only). Read `git show origin/collab:.collab/worker/WORKER.md` again when its commit is not the
    one that you read (`git log -1 --format=%h origin/collab -- .collab/worker`).
-2. Run `git switch -c claude/<codename>-<row> origin/<base>`.
+2. Run `git switch -c claude/<codename>-<row> origin/<base>`. When the queue check says `wip` for this task, its branch is there already: run
+   `git switch -c claude/<codename>-<row> origin/claude/<codename>-<row>` in its place, read what the branch has (`git log -p origin/<base>..`), and go on from there.
 3. Read the product's `CLAUDE.md`, or `AGENTS.md` when it has no other, and what the brief names. The brief holds the task's
    whole text. A copy of the board in this clone can be old, so the brief decides. Build the task by the brief. Keep to its
    scope; an adjacent bug goes in the report.
@@ -124,9 +152,9 @@ On a task:
 
 **A queue of tasks.** A message, or `.collab/<codename>.md` on `collab`, may hold several tasks,
 each starting with `task:`, separated by a line `---`. Do them in order, each on its own branch.
-After the push and the relay line of one task, run `git fetch origin collab` and read the file
-again, because the coordinator appends tasks to it; a task whose branch is already on `origin`
-with `Collab-Status: done` is done. A base named `claude/<codename>-<row>` is your own branch of
+After the push and the relay line of one task, run the queue check of "At the start" again and read the file again, because the
+coordinator appends tasks to it. Do the task that the check names, and end the turn at `queue: none`. A task is answered when its branch is on
+`origin` with `Collab-Status: done` or `not-done`: never do it again. The coordinator gives the work another row id when it wants more. A base named `claude/<codename>-<row>` is your own branch of
 an earlier task.
 
 **An integration task** (`task: integrate-<row>`) builds no row. Merge the named branch onto the base with one merge commit
@@ -161,7 +189,7 @@ stopped.
 
 The relay is an option that not each coordinator has. It wakes the coordinator at once. Without it the coordinator finds your push
 on its next poll, and the push is the whole reply. The relay is in use when `collab` holds `.collab/relay` (the coordinator writes it after
-it registers your key) and the kit holds `coordinator.pub`. When either is missing, skip
+it registers your key) and the kit holds `coordinator.pub`. Look for both after the fetch of each report, because the registration can come while you work. When either is missing, skip
 this section. The commands need `age`, `jq`, `curl` and `ssh-keygen`.
 
 The message is one line, `<branch> <sha> <done|not-done|wip>`. It carries no file: git stays the
@@ -269,9 +297,7 @@ Use it when the operator starts the session with the word `--loop` after the fir
 message from the coordinator did not reach an idle session. Run the checks above, then start:
 
 ```
-/loop 10m Read .collab/<codename>.md on the collab branch (git fetch origin collab:refs/remotes/origin/collab, then git show origin/collab:.collab/<codename>.md). When its task id has no branch claude/<codename>-<row> on origin yet (git ls-remote origin refs/heads/claude/<codename>-<row>), do that task by .collab/worker/WORKER.md on the collab branch.
+/loop 10m Run the queue check of .collab/worker/WORKER.md on the collab branch (git fetch origin collab:refs/remotes/origin/collab, then git show origin/collab:.collab/worker/WORKER.md). When it says "queue: begin with <row>", do that task of .collab/<codename>.md by that file.
 ```
 
-The file holds one task in the form of "The task message". The coordinator writes it with
-`new-cloud-session.sh post`. A task with a branch already on `origin` is done; wait for the next
-tick.
+The coordinator writes the queue with `new-cloud-session.sh post`. At `queue: none`, wait for the next tick.

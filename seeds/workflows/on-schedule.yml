@@ -16,6 +16,7 @@ on:
         required: false
         default: "0"
 permissions:
+  actions: read # fix-ci reads the log of the failed job
   contents: write
   issues: read # transform.yml reads the work item
   pull-requests: write

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Polycode Limited
 
+import "../kit/test/kit/own-env.mjs";
 import { spawnSync } from "child_process";
 import { chmodSync, existsSync } from "fs";
 import { join } from "path";

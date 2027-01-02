@@ -41,7 +41,8 @@ A person who starts `deploy.yml` by hand deploys each stack, also those with no 
    | `the last good version, serves again` | Find the fault in the screenshots `smoke-prod` of the run. Repair it in a new commit |
    | `A step after them failed` | The version is live and good. Read the failed step, such as the upload of the screenshots |
    | `changed nothing that is live` | The fault came before the deploy. Read the failed step |
-   | `nothing to go back to` | No version was ever good. Repair forward |
+   | `nothing to go back to` | No version was ever good. The same line says what AWS refused and what to do. Repair forward: the next push deploys again, and a stack that stayed empty is made anew |
+   | `AWS refused` | A stack was not accepted. The line names the resource, the words of AWS and the next step |
    | `the way back ... failed` | Tell the person at once. Read the stack events, as `aws-stack` says |
 
 2. The bad commit is still on `main`, so the next push deploys it again with its repair. Revert it when the repair takes long.

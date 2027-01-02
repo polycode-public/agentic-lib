@@ -6,7 +6,8 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { synthesise, treeOf } from "./tree.mjs";
+import { changedSince, checkReserves, explainAll, lastRefusal, marksOf } from "./causes.mjs";
+import { chooseFor, synthesise, treeOf } from "./tree.mjs";
 
 const short = (version) => version.slice(0, 12);
 
@@ -44,11 +45,20 @@ export async function change(tree, live, { force = false } = {}) {
   // GitHub starts the runs that wait in the order in which each one began to wait. A person can still run an old one again.
   if (isOlder(tree, version, good?.version)) throw new Error(`${good.version} is newer than ${version}, and it is the last good version. To serve an older one, revert the commits after it on main`);
   const { folder, stacks } = await synthesise(tree);
+  const parametersFor = await chooseFor(tree.names, live, stacks);
   const changed = stacks.filter(({ name, digest }) => force || good?.stacks[name] !== digest).map(({ id }) => id);
-  if (changed.length > 0 || stacks.some(({ publish }) => publish)) live.keep({ version: good?.version ?? null, stacks: {} });
+  if (changed.length > 0) checkReserves(live, stacks);
+  if (changed.length > 0 || stacks.some(({ publish }) => publish)) live.keep({ version: good?.version ?? null, stacks: {}, tried: { version, at: new Date().toISOString() } });
   if (changed.length > 0) {
     await live.settled(stacks);
-    run(tree.root, { ...live.signedIn, ...tree.environment }, "npx", "--no-install", "cdk", "deploy", ...changed, "--app", folder, "--require-approval", "never");
+    const mine = stacks.filter(({ id }) => changed.includes(id));
+    const marks = marksOf(live, mine);
+    try {
+      run(tree.root, { ...live.signedIn, ...tree.environment }, "npx", "--no-install", "cdk", "deploy", ...changed, "--app", folder, "--require-approval", "never", ...parametersFor((name) => stacks.some((one) => one.name === name && changed.includes(one.id))));
+    } catch (error) {
+      const why = explainAll(live, () => changedSince(live, mine, marks));
+      throw new Error(why || `the CDK stopped, and AWS took no stack back. The lines of the CDK above name the cause (${error.message})`, { cause: error });
+    }
   } else console.log("no template changed, so the CDK does not run");
 
   const outputs = {};
@@ -114,8 +124,11 @@ export function good(tree, live, { version, stacks, address }) {
 export async function back(tree, live, { load = treeOf } = {}) {
   const now = tree.version();
   const last = live.lastGood();
+  // Before the way back, because it changes the stacks.
+  // A run that stopped before its first change has no refusal, and that of an earlier run is not its fault.
+  const why = (last?.tried?.version === now && lastRefusal(live, tree.names, Date.parse(last.tried.at))) || "The last lines of the job deploy name the fault";
   if (!last?.version) {
-    say(`${now} did not become good, and no version before it passed the smoke journey. There is nothing to go back to.`, { bad: true });
+    say(`${now} did not become good. There is nothing to go back to, because no version before it passed the smoke journey. ${why}. Correct that and push to main: the next deploy starts again by itself.`, { bad: true });
     return false;
   }
   const { version } = last;
@@ -124,7 +137,7 @@ export async function back(tree, live, { load = treeOf } = {}) {
     return true;
   }
   if (Object.keys(last.stacks).length > 0) {
-    say(`${now} did not become good. Its run changed nothing that is live, so ${last.held ? "the holding page" : version} still serves.`, { bad: true });
+    say(`${now} did not become good. Its run changed nothing that is live, so ${last.held ? "the holding page" : version} still serves. ${why}.`, { bad: true });
     return true;
   }
   const git = (...words) => run(tree.root, process.env, "git", ...words);
@@ -146,6 +159,6 @@ export async function back(tree, live, { load = treeOf } = {}) {
     return false;
   }
   const again = tree.names.holding ? `The holding page serves, in front of ${version}, the last good version.` : `${version}, the last good version, serves again.`;
-  say(`${now} did not become good. ${again}`, { bad: true });
+  say(`${now} did not become good. ${again} ${why}.`, { bad: true });
   return true;
 }

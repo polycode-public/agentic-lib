@@ -3,6 +3,7 @@
 
 // The words, the times and the places of a film, with no browser and no ffmpeg.
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { captionLines, fromVtt, toTranscript, toVtt } from "../files/lib/film/captions.mjs";

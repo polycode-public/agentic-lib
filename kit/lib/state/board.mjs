@@ -57,14 +57,14 @@ export function parseTask(line) {
 // The roadmap that a line of its own names: "**Roadmap**: factory".
 const roadmapOf = (text, name) => text.match(new RegExp(`^\\*\\*${name}\\*\\*: ([a-z][a-z0-9-]*)\\.?$`, "m"))?.[1] ?? null;
 
-// NEXT.md: { coolDown, defaultRoadmap, roadmaps, rows }, each row with its section and its line. The section
+// NEXT.md: { elsewhere, coolDown, defaultRoadmap, roadmaps, rows }, each row with its section and its line. The section
 // "Roadmaps" holds the line of the default and one line for each name: "- `factory`: what it brings."
 export function parseBoard(text) {
   const rows = [];
   const roadmaps = [];
   let section = null;
   let listed = false;
-  for (const [index, line] of text.split("\n").entries()) {
+  for (const [index, line] of text.split(/\r?\n/).entries()) {
     const heading = line.match(/^## (.*)$/)?.[1];
     if (heading) [section, listed] = [SECTIONS.includes(heading) ? heading : null, heading === "Roadmaps"];
     const roadmap = listed && line.match(/^- `([a-z][a-z0-9-]*)`/)?.[1];
@@ -75,13 +75,20 @@ export function parseBoard(text) {
     const { done: _done, follows: _follows, ...row } = task;
     rows.push({ section, line: index + 1, ...row });
   }
-  return { coolDown: text.match(/^\*\*(COOL-DOWN is on since [^*]*)/m)?.[1] ?? null, defaultRoadmap: roadmapOf(text, "Default roadmap"), roadmaps, rows };
+  return { elsewhere: boardElsewhere(text), coolDown: text.match(/^\*\*(COOL-DOWN is on since [^*]*)/m)?.[1] ?? null, defaultRoadmap: roadmapOf(text, "Default roadmap"), roadmaps, rows };
 }
 
 const paragraphAfter = (lines, heading) => {
   const start = lines.findIndex((line) => line.trim() === heading);
   return start === -1 ? null : (lines.slice(start + 1).find((line) => line.trim()) ?? null);
 };
+
+// Where the board of a repository is that another one supervises: { file, github }, from the line that bin/spawn-repository of the
+// part estate writes in its NEXT.md. Null for a board that is here.
+export function boardElsewhere(text) {
+  const [, file, github] = text.match(/^\*\*The board is in\*\*: `([^`]+)` of `([\w.-]+\/[\w.-]+)`\./m) ?? [];
+  return file ? { file, github } : null;
+}
 
 // One plan. The tasks of a plan that has only a table have `done: null`, because a table does not say which are
 // done, except where its first cell does.
@@ -139,6 +146,8 @@ const documents = (here, pattern) =>
 const textOf = (here, file) => readFileSync(join(here, file), "utf8");
 
 export const readBoard = (here) => parseBoard(textOf(here, "NEXT.md"));
+// The words of the board and of each plan, for a view that looks for a name in them.
+export const boardTexts = (here) => ["NEXT.md", ...documents(here, /^PLAN_.*\.md$/)].map((file) => textOf(here, file));
 export const readPlans = (here, rows) => documents(here, /^PLAN_.*\.md$/).map((file) => parsePlan(file, textOf(here, file), rows));
 export const readWaveSets = (here) => documents(here, /^WAVE_SET_.*\.md$/).map((file) => parseWaveSet(file, textOf(here, file)));
 

@@ -7,6 +7,11 @@
 //
 //   node .claude/skills/cloud-supervisor/calls.mjs <product> [--environment <env_ id>] [--tick-model <id>]
 //                                                            [--worker-model <id>] [--minute <0 to 59>]
+//                                                            --app-has-them
+//   node .claude/skills/cloud-supervisor/calls.mjs access <product>
+//                                                               what a person gives the Claude GitHub App first, in one visit. With
+//                                                               each repository there, as GitHub says it, no visit and no
+//                                                               --app-has-them
 //   node .claude/skills/cloud-supervisor/calls.mjs stop
 //   node .claude/skills/cloud-supervisor/calls.mjs form <set>   the address of GitHub's own form, filled in with the
 //                                                               command that starts the set
@@ -24,7 +29,9 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { formAddress, makeId, textOf } from "../../../lib/board/send.mjs";
 import { HERE, isAlone, readRepositories } from "../../../lib/repositories.mjs";
+import { readClaudeApp } from "../../../lib/state/claude-app.mjs";
 import { parseCommand } from "../../../lib/state/command-list.mjs";
+import { makeRun } from "../../../lib/state/run.mjs";
 
 export const MADE = join(HERE, ".claude/skills/cloud-supervisor/made.json");
 const HALF_A_YEAR = 180 * 24 * 60 * 60 * 1000;
@@ -92,12 +99,16 @@ const jobOf = (sources, environment, model, content) => ({
 });
 
 const idOf = (made, task) => made[task].id ?? `<the id that the create call of the ${task} answers>`;
-const eventCall = (does, made, [task, event], { github }, clauses) =>
-  !made[task].events.includes(event) && {
+// The record of an event is its name and the address of its repository, because a table of repositories.toml can get another repository, and a copy of a
+// template has the made.json of the template. A record of an earlier version has the name alone, and counts for the repository that the table has now.
+const recordOf = (event, { github }) => `${event}=${github.toLowerCase()}`;
+const hasEvent = (made, [task, event], repository) => [recordOf(event, repository), event].some((one) => made[task].events.includes(one));
+const eventCall = (does, made, [task, event], repository, clauses) =>
+  !hasEvent(made, [task, event], repository) && {
     does,
-    records: [task, event],
+    records: [task, recordOf(event, repository)],
     action: "create_webhook_trigger",
-    body: { hook_type: "app", source: "github", scope_id: `github.com/${github}`, events: ["push"], routine_trigger_id: idOf(made, task), filter: { clauses } },
+    body: { hook_type: "app", source: "github", scope_id: `github.com/${repository.github}`, events: ["push"], routine_trigger_id: idOf(made, task), filter: { clauses } },
   };
 // Each call that switches a task on takes the connectors away, because somebody can have added one on claude.ai since.
 const updateCall = (does, id, body) => ({ does, action: "update", trigger_id: id, body: { enabled: true, clear_mcp_connections: true, ...body } });
@@ -139,6 +150,36 @@ export function setUpCalls(productName, { made, repositories, settings, now = ne
   ].filter(Boolean);
 }
 
+const APP_PAGE = "https://github.com/apps/claude/installations/select_target";
+
+// The repositories for which nothing proves that the Claude GitHub App has them. claude.ai refuses a task for a private repository that the app
+// lacks, and an event for each one that it lacks. So a recorded event is a proof, and so is what GitHub
+// says of the app, when the person may read it (`found`, from lib/state/claude-app.mjs).
+export function withoutProof(productName, { made, repositories, found = {} }) {
+  const { supervisor } = repositories;
+  const product = productOf(repositories, productName);
+  const proven = new Set();
+  if (hasEvent(made, ["tick", `branches:${productName}`], product)) proven.add(product);
+  if (hasEvent(made, ["worker", "tasks"], supervisor) || hasEvent(made, ["tick", "commands"], supervisor)) proven.add(supervisor);
+  return [...new Set([supervisor, product])].filter((one) => !proven.has(one) && found[one.github]?.answer !== "has");
+}
+
+// The one visit of the person, as text. Two owners are two pages.
+export function accessSteps(productName, { made, repositories, found = {} }) {
+  const missing = withoutProof(productName, { made, repositories, found });
+  const known = Object.entries(found).filter(([github]) => missing.length === 0 || missing.some((one) => one.github === github)).map(([github, { answer, why }]) => `${answer} ${github}: ${why}`);
+  if (missing.length === 0) return ["The Claude GitHub App has each repository, so no visit is needed.", ...(known.length ? known : ["An event of each is made."])].join("\n");
+  const owners = Object.groupBy(missing, ({ github }) => github.split("/")[0]);
+  // The key is the page of this repository's owner.
+  const pageOf = (owner) => (owner === repositories.supervisor.github.split("/")[0] && repositories.supervisor.claude_app) || APP_PAGE;
+  const steps = Object.entries(owners).flatMap(([owner, list]) => [
+    `Open ${pageOf(owner)} and choose ${owner}.`,
+    `Under "Repository access" choose "Only select repositories", and add ${list.map(nameOf).join(" and ")}. "All repositories" has them too.`,
+    "Press Save. A repository that the page only offers in its search is not in the list yet.",
+  ]);
+  return [`The Claude GitHub App needs ${missing.map(({ github }) => github).join(" and ")} before the first call:`, ...steps.map((step, index) => `${index + 1}. ${step}`), ...(known.length ? ["What GitHub says:", ...known] : [])].join("\n");
+}
+
 export const stopCalls = ({ tick, worker }) => [tick, worker].filter(({ id }) => id).map(({ id }) => ({ does: "off", action: "update", trigger_id: id, body: { enabled: false } }));
 
 // GitHub's own form for a new file, filled in with the command start-set. Only a person can press Commit there.
@@ -149,11 +190,11 @@ export function startForm(set, { github, now = new Date() }) {
   return formAddress(github, makeId(now), text).address;
 }
 
-function main() {
+async function main() {
   const text = { type: "string" };
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: Object.fromEntries(Object.values(SETTINGS).map(({ option }) => [option, text])) });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { ...Object.fromEntries(Object.values(SETTINGS).map(({ option }) => [option, text])), "app-has-them": { type: "boolean" } } });
   const [what, set, ...rest] = positionals;
-  if (!what || rest.length || (what === "form") !== Boolean(set)) throw new Error("give one product of repositories.toml, stop, or form <set>");
+  if (!what || rest.length || ["form", "access"].includes(what) !== Boolean(set)) throw new Error("give one product of repositories.toml, access <product>, stop, or form <set>");
   const repositories = readRepositories();
   if (what === "form") {
     const file = `WAVE_SET_${set.toUpperCase()}.md`;
@@ -161,13 +202,20 @@ function main() {
     return startForm(set, repositories.supervisor);
   }
   const made = JSON.parse(readFileSync(MADE, "utf8"));
+  const product = what === "access" ? set : what;
+  const ask = async () => ({ made, repositories, found: await readClaudeApp(makeRun(), withoutProof(product, { made, repositories }).map(({ github }) => github)) });
+  if (what === "access") return accessSteps(product, await ask());
+  if (what !== "stop" && !values["app-has-them"]) {
+    const about = await ask();
+    if (withoutProof(product, about).length > 0) throw new Error(`a call would fail part-way. ${accessSteps(product, about)}\nWhen the person did this, give --app-has-them`);
+  }
   return JSON.stringify(what === "stop" ? stopCalls(made) : setUpCalls(what, { made, repositories, settings: settingsOf(repositories.supervisor, values, keptEnvironment()) }), null, 2);
 }
 
 // Node gives the module its real path, and keeps a symbolic link in argv.
 if (existsSync(process.argv[1] ?? "") && import.meta.filename === realpathSync(process.argv[1])) {
   try {
-    console.log(main());
+    console.log(await main());
   } catch (error) {
     console.error(`calls.mjs: ${error.message}`);
     process.exit(1);

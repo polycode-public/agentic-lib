@@ -7,6 +7,7 @@
 //   node --test tests/laid.mjs              every part together, in one run
 //   LAID=each node --test tests/laid.mjs    each part alone with what it requires, one after the other. It takes minutes
 
+import "../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";

@@ -1,0 +1,17 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026-2027 Polycode Limited
+
+// Runs a skill with nobody there, and holds its cost by a cap for a run, a day and a month. The skill headless describes it.
+//
+//   bin/headless look                 the switch, the caps, each run of this month, and what the day and the month have left
+//   bin/headless on --run <usd> --day <usd> --month <usd>
+//                                     sets the three caps and the switch. With no caps it keeps those that are set
+//   bin/headless off                  the switch, and it stops the runs that are at work
+//   bin/headless daily <skill>|off    what starts once a day
+//   bin/headless accept               accepts a change of the ledger that somebody made by hand
+//   bin/headless take|collect|close|propose
+//                                     the steps of the workflows headless.yml and headless-run.yml
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/programs/headless.mjs");

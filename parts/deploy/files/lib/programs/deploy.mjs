@@ -7,10 +7,10 @@ import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { HERE } from "../repositories.mjs";
-import { dueOf, problemsOfAssembly, regionsOfRole, stageOfBranch, sweep } from "../deploy/branches.mjs";
+import { dueOf, parametersIn, problemsOfAssembly, regionsOfRole, stageOfBranch, sweep } from "../deploy/branches.mjs";
 import { liveOf, outputsOf } from "../deploy/live.mjs";
 import { back, change, changed, good, run, say, smoke } from "../deploy/steps.mjs";
-import { packFiles, synthesise, treeOf } from "../deploy/tree.mjs";
+import { chooseFor, packFiles, synthesise, treeOf } from "../deploy/tree.mjs";
 
 const USAGE = "usage: bin/deploy status|change|smoke|good|back|synth [--stage <stage>] [--force], stage-of <branch>, branch <folder> --stage <stage>, sweep [--dry-run]";
 
@@ -42,7 +42,9 @@ const commands = {
     const regions = [...new Set([tree.names.region, ...stacks.map(({ region }) => region)])];
     const problems = tree.names.stage.startsWith("b-") ? problemsOfAssembly(folder, tree.names, regions) : [`${tree.names.stage} is no stage of a branch`];
     if (problems.length > 0) throw new Error(`nothing was deployed:\n${problems.join("\n")}`);
-    run(tree.root, live.signedIn, "npx", "--no-install", "cdk", "deploy", "--all", "--app", folder, "--require-approval", "never");
+    const inBranch = parametersIn(folder);
+    const parametersFor = await chooseFor(tree.names, live, stacks, (stack, name) => inBranch[stack]?.includes(name));
+    run(tree.root, live.signedIn, "npx", "--no-install", "cdk", "deploy", "--all", "--app", folder, "--require-approval", "never", ...parametersFor());
     const mine = live.stacks(regions).filter(({ StackName }) => StackName.startsWith(`${tree.names.prefix}-`));
     for (const stack of mine) {
       const { publish } = stacks.find(({ name }) => name === stack.StackName) ?? {};
@@ -93,7 +95,8 @@ try {
     await commands[name](context);
   }
 } catch (error) {
-  const usage = error.usage || error.code?.startsWith("ERR_PARSE_ARGS");
+  // A program that this one started gives its exit status as the code.
+  const usage = error.usage || String(error.code).startsWith("ERR_PARSE_ARGS");
   console.error(usage ? USAGE : `bin/deploy: ${error.message}`);
   process.exitCode = usage ? 2 : 1;
 }

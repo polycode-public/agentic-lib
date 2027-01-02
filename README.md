@@ -15,7 +15,7 @@ You need Node.js 24 or later, git with your name and email (`git config --global
 2. Lay the kit.
 
    ```sh
-   npx -y --min-release-age=0 @polycode-public/agentic-lib@9.1.0 init
+   npx -y --min-release-age=0 @polycode-public/agentic-lib@9.2.0 init
    ```
 
 3. Start Claude Code.
@@ -32,7 +32,7 @@ A repository that has files of its own keeps them. No command replaces a file th
 
 ## The commands
 
-Each is `npx -y --min-release-age=0 @polycode-public/agentic-lib@9.1.0 <command>`. `--min-release-age=0` is there because the `.npmrc` of the kit makes npm wait 14 days for a new version.
+Each is `npx -y --min-release-age=0 @polycode-public/agentic-lib@9.2.0 <command>`. `--min-release-age=0` is there because the `.npmrc` of the kit makes npm wait 14 days for a new version.
 
 | Command                  | What it does                                                                                                       |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------ |
@@ -66,9 +66,10 @@ The kit is what each repository gets. A part is one capability more. [`parts/REA
 | `deploy`          | A journey on the live address decides whether a deploy is good. When it fails, the last good version serves again        |
 | `design`          | A page gets a direction first, then its components, a review of its screenshots, and accessibility last                  |
 | `engine`          | Issues and `INTENT.md` become draft pull requests in GitHub Actions                                                      |
-| `estate`          | The checkouts of several repositories stay current                                                                       |
+| `estate`          | `/spawn-repository` gives a repository its supervisor, or a supervisor its next repository. The checkouts stay current   |
 | `film`            | A film of a journey from its behaviour test, or a film cut from a recording of a screen                                  |
 | `github-settings` | The settings of the GitHub repository in one file, with a plan and an apply                                              |
+| `headless`        | A skill runs with nobody there, and a cap for a run, a day and a month holds its cost                                    |
 | `npm`             | A package on npm from a tag, with provenance and no token, installed and run before and after the publication            |
 | `operation`       | One issue for one cause, which closes when the cause ends, and the measures of delivery                                  |
 | `relay`           | A signed, encrypted channel that wakes the coordinator when a cloud worker reports                                       |
@@ -78,6 +79,8 @@ The kit is what each repository gets. A part is one capability more. [`parts/REA
 | `site`            | A site on CloudFront with a private bucket, an API, strict headers, a firewall and a cost alarm, for about 0 USD a month |
 | `tick`            | One tick at a time does the commands of the board page and moves a set in the cloud. `/cloud-supervisor` sets it up      |
 | `youtube`         | The films of YouTube as files. A film is unlisted until a person publishes it                                            |
+
+**Before a compaction**, a hook asks a session on the laptop once for `/compact-ready`, so that the handover file is fresh. `compact_ready_remaining` in `repositories.toml` says when, or `off`.
 
 ## The six levels
 
@@ -89,8 +92,10 @@ A repository works at the highest level whose sign holds. The skill `capabilitie
 | 2     | The cycle runs until the board is clear                       | `/iterate`            |
 | 3     | Many tasks in one push and one deploy                         | `/wave-set`           |
 | 4     | Cloud sessions build                                          | `add cloud-workers`   |
-| 5     | A supervisor, with the repositories that it builds beside it  | `add estate`          |
+| 5     | A supervisor, with the repositories that it builds beside it  | `/spawn-repository`   |
 | 6     | The supervisor runs in the cloud, steered from the board page | `add tick board-page` |
+
+Level 5 starts with `add estate`. Then `/spawn-repository` makes the supervisor from the template after one yes, moves the board, the plans and the wave sets to it, and makes this repository its first build repository. In a supervisor, the same skill makes the next build repository. The template of the kit is [`polycode-public/repository0`](https://github.com/polycode-public/repository0). When GitHub does not know which template a repository was made from, `/spawn-repository` asks for it: give `--template polycode-public/repository0`, or a template of your own that `init` was run in.
 
 ## The engine
 

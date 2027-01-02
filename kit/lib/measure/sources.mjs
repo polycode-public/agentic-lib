@@ -3,11 +3,9 @@
 
 // The reads of the measures. Every process goes through `run` of lib/state, which limits how many run at once.
 
-import { existsSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { RUN_FIELDS } from "./ci.mjs";
+import { JOB_FIELDS, PULL_FIELDS, RUN_FIELDS } from "./ci.mjs";
 import { LOG_FORMAT, parseLog } from "./git.mjs";
-import { graphql, repositoryField } from "../state/github.mjs";
+import { openWork } from "../state/work.mjs";
 
 export function makeSources(run) {
   let rest = 0;
@@ -16,27 +14,7 @@ export function makeSources(run) {
     rest++;
     return JSON.parse(await run("gh", ["api", path, "--jq", jq], { seconds: 40 }));
   };
-  const query = async (fields) => {
-    const { data, causes } = await graphql(run, fields);
-    const [cause] = Object.values(causes);
-    if (cause) throw new Error(cause);
-    return data;
-  };
-
-  // Each page of a connection. `field` builds the query from a cursor, and `of` takes the connection out of the data.
-  async function pages(field, of) {
-    const nodes = [];
-    let after = null;
-    do {
-      const page = of(await query([field(after ? `, after: ${JSON.stringify(after)}` : "")]));
-      if (!page) return nodes;
-      nodes.push(...page.nodes);
-      after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
-    } while (after);
-    return nodes;
-  }
-
-  const inBatches = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, index) => list.slice(index * size, (index + 1) * size));
+  const works = new Map();
 
   return {
     restCalls: () => rest,
@@ -54,35 +32,29 @@ export function makeSources(run) {
       }
     },
 
-    // The jobs of each check suite, with the attempts that a rerun replaced.
-    async jobs(suites) {
-      const checkRuns = (after) => `checkRuns(first: 100, filterBy: { checkType: ALL }${after}) { pageInfo { hasNextPage endCursor } nodes { name conclusion startedAt completedAt } }`;
-      const jobs = new Map();
-      await Promise.all(
-        inBatches(suites, 20).map(async (ids) => {
-          const data = await query([`nodes(ids: ${JSON.stringify(ids)}) { ... on CheckSuite { id ${checkRuns("")} } }`]);
-          for (const suite of data.nodes) {
-            const list = [...suite.checkRuns.nodes];
-            if (suite.checkRuns.pageInfo.hasNextPage) {
-              const after = `, after: ${JSON.stringify(suite.checkRuns.pageInfo.endCursor)}`;
-              list.push(...(await pages((cursor) => `node(id: ${JSON.stringify(suite.id)}) { ... on CheckSuite { ${checkRuns(cursor || after)} } }`, (answer) => answer.node.checkRuns)));
-            }
-            jobs.set(suite.id, list);
-          }
-        }),
-      );
-      return jobs;
+    // The jobs of each check suite, with the attempts that a rerun replaced. By REST, which a cloud session has too.
+    async jobs(repository, suites) {
+      const read = async (suite) => {
+        const all = [];
+        for (let page = 1; ; page++) {
+          const { total, jobs } = await api(`repos/${repository.github}/check-suites/${suite}/check-runs?filter=all&per_page=100&page=${page}`, JOB_FIELDS);
+          all.push(...jobs);
+          if (all.length >= total || jobs.length === 0) return [suite, all];
+        }
+      };
+      return new Map(await Promise.all(suites.map(read)));
     },
 
-    // The pull requests merged on a day, by repository name.
-    async merged(repositories, day) {
-      const data = await query(repositories.map(({ github }, index) => `r${index}: search(query: "repo:${github} is:pr is:merged merged:${day}", type: ISSUE, first: 100) { issueCount nodes { ... on PullRequest { createdAt mergedAt } } }`));
-      return Object.fromEntries(
-        repositories.map(({ name }, index) => {
-          if (data[`r${index}`].issueCount > 100) throw new Error("more than 100 pull requests merged on the day");
-          return [name, data[`r${index}`].nodes];
-        }),
-      );
+    // The pull requests merged on a day. A merge is also an update, so the list ends at the first one that was last updated before
+    // the day. GitHub's search would ask for less, and it takes 30 questions a minute alone. An update while this reads moves the others
+    // down the list, so one can come on two pages.
+    async merged(repository, day) {
+      const all = new Map();
+      for (let page = 1; ; page++) {
+        const pulls = await api(`repos/${repository.github}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`, PULL_FIELDS);
+        for (const { number, createdAt, mergedAt } of pulls) if (mergedAt?.startsWith(day)) all.set(number, { createdAt, mergedAt });
+        if (pulls.length < 100 || pulls.at(-1).updatedAt.slice(0, 10) < day) return [...all.values()];
+      }
     },
 
     async setPulls(repository) {
@@ -110,63 +82,40 @@ export function makeSources(run) {
       return runs;
     },
 
-    // One worker: when its repository was made, and the versions of its task file since a time.
-    async taskFile(github, name, since) {
-      const path = JSON.stringify(`.collab/${name}.md`);
-      let createdAt;
-      const versions = await pages(
-        (after) => `${repositoryField("r", github)} { createdAt ref(qualifiedName: "refs/heads/collab") { target { ... on Commit { history(path: ${path}, since: "${new Date(since).toISOString()}", first: 50${after}) { pageInfo { hasNextPage endCursor } nodes { committedDate file(path: ${path}) { object { ... on Blob { text } } } } } } } } }`,
-        (data) => {
-          createdAt = Date.parse(data.r.createdAt);
-          return data.r.ref?.target.history;
+    // One cloud worker of a repository, read by one fetch of its work repository. `here` is the folder of the supervisor.
+    worker(here, repository, github) {
+      works.has(github) || works.set(github, openWork(run, { here, repository, github }));
+      const work = works.get(github);
+      // The first one who reads it gets the cause. Until then a failure waits here, and does not end the program.
+      work.catch(() => {});
+      return {
+        createdAt: async () => Date.parse(await api(`repos/${github}`, ".created_at | tojson")),
+
+        // The versions of its task file since a time.
+        versions: async (name, since) => (await work).versions(`.collab/${name}.md`, [`--since=${new Date(since).toISOString()}`]),
+
+        // The branch of each task: { task: { oid, committedDate, message, commits } }.
+        async taskBranches(name, tasks) {
+          const { tips, commits } = await work;
+          const there = [...new Set(tasks)].map((task) => [task, `claude/${name}-${task}`]).filter(([, branch]) => tips[branch]);
+          return Object.fromEntries(await Promise.all(there.map(async ([task, branch]) => [task, { ...tips[branch], commits: await commits(branch, 20) }])));
         },
-      );
-      return { createdAt, versions: versions.map((node) => ({ at: Date.parse(node.committedDate), text: node.file?.object?.text ?? "" })) };
-    },
 
-    // The branch of each task: { task: { committedDate, message, commits } }.
-    async taskBranches(github, name, tasks) {
-      const found = {};
-      for (const batch of inBatches(tasks, 30)) {
-        const refs = batch.map((task, index) => `t${index}: ref(qualifiedName: ${JSON.stringify(`refs/heads/claude/${name}-${task}`)}) { target { ... on Commit { oid committedDate message history(first: 20) { nodes { oid messageHeadline committedDate } } } } }`);
-        const data = await query([`${repositoryField("r", github)} { ${refs.join(" ")} }`]);
-        batch.forEach((task, index) => {
-          const target = data.r[`t${index}`]?.target;
-          if (target) found[task] = { oid: target.oid, committedDate: target.committedDate, message: target.message, commits: target.history.nodes };
-        });
-      }
-      return found;
-    },
+        // The files that each commit of those branches writes, by commit.
+        async writesOf(branches) {
+          const commits = new Set(Object.values(branches).flatMap((branch) => branch.commits.map(({ oid }) => oid)));
+          if (commits.size === 0) return new Map();
+          const log = await run("git", ["-C", (await work).folder, "-c", "core.quotePath=false", "log", "--stdin", "--no-walk=unsorted", `--format=${LOG_FORMAT}`, "--raw", "--no-abbrev", "--no-renames"], { seconds: 60, input: `${[...commits].join("\n")}\n` });
+          return new Map(parseLog(log).map(({ sha, writes }) => [sha, writes]));
+        },
 
-    // The files that each commit of the work branches writes, by commit. The commits are fetched into a bare
-    // repository in `folder`, which borrows the objects of the checkout, so the checkout gets nothing.
-    async writesOf(repository, folder, github, name, branches) {
-      const tasks = Object.keys(branches);
-      if (tasks.length === 0) return new Map();
-      if (!existsSync(join(folder, "HEAD"))) {
-        await run("git", ["init", "-q", "--bare", folder]);
-        const objects = (await git(repository, "rev-parse", "--path-format=absolute", "--git-common-dir")).trim();
-        writeFileSync(join(folder, "objects/info/alternates"), `${join(objects, "objects")}\n`);
-      }
-      const tips = tasks.map((task) => branches[task].oid);
-      const answers = await run("git", ["-C", folder, "cat-file", "--batch-check"], { input: `${tips.join("\n")}\n` });
-      const lines = answers.split("\n");
-      const missing = tasks.filter((_, index) => lines[index].endsWith("missing"));
-      if (missing.length) {
-        const specs = missing.map((task) => `+refs/heads/claude/${name}-${task}:refs/workers/${name}/${task}`);
-        await run("git", ["-C", folder, "fetch", "-q", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance", `git@github.com:${github}.git`, ...specs], { seconds: 180 });
-      }
-      const commits = tasks.flatMap((task) => branches[task].commits.map(({ oid }) => oid));
-      const log = await run("git", ["-C", folder, "-c", "core.quotePath=false", "log", "--stdin", "--no-walk=unsorted", "--ignore-missing", `--format=${LOG_FORMAT}`, "--raw", "--no-abbrev", "--no-renames"], { seconds: 60, input: `${[...new Set(commits)].join("\n")}\n` });
-      return new Map(parseLog(log).map(({ sha, writes }) => [sha, writes]));
-    },
-
-    async branches(github) {
-      const nodes = await pages(
-        (after) => `${repositoryField("r", github)} { refs(refPrefix: "refs/heads/claude/", first: 100${after}) { pageInfo { hasNextPage endCursor } nodes { name target { ... on Commit { history(first: 4) { nodes { oid messageHeadline committedDate } } } } } } }`,
-        (data) => data.r.refs,
-      );
-      return nodes.map(({ name, target }) => ({ name, commits: target.history.nodes }));
+        // Each branch claude/*, by its name after that, with its newest four commits.
+        async branches() {
+          const { tips, commits } = await work;
+          const names = Object.keys(tips).filter((name) => name.startsWith("claude/"));
+          return Promise.all(names.map(async (name) => ({ name, commits: await commits(name, 4) })));
+        },
+      };
     },
   };
 }

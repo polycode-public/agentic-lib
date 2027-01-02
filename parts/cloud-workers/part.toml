@@ -7,7 +7,7 @@ suits = [
   "work that goes on while the laptop sleeps",
   "tests that are too heavy for one computer",
 ]
-proof = "A worker replies `ready: <codename>`, and its branch claude/<codename>-<task> lands."
+proof = "A worker takes its queue by itself, and its branch claude/<codename>-<task> lands."
 
 # The repository chooses its own code names.
 once = [".claude/skills/new-cloud-session/names/worker-any.txt"]
@@ -17,10 +17,10 @@ accounts = [
   "claude.ai with Claude Code cloud sessions",
   "a GitHub organisation or user that can hold private repositories",
 ]
-tools = ["gh, git, jq and the claude CLI"]
-cost = "None for a month on its own. The sessions count in the usage of the Claude plan."
+tools = ["gh, git, jq and the claude CLI, on the laptop", "the part tick, for a start from a session in the cloud"]
+cost = "None for a month on its own. The sessions count in the usage of the Claude plan, and a worker that waits uses nothing."
 person = [
   "make the cloud environment on claude.ai/code one time",
   "give the Claude GitHub App access to each work repository",
-  "start each session in a terminal or from a link",
+  "start each session in a terminal or from a link. A start by a push needs neither: the part tick has its steps",
 ]

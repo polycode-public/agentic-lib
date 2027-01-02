@@ -14,10 +14,10 @@ once = [".claude/skills/cloud-supervisor/made.json"]
 [needs]
 accounts = ["claude.ai with cloud scheduled tasks, for a tick in the cloud"]
 tools = ["gh and git"]
-cost = "None for a month on its own. A tick in the cloud counts in the usage of the Claude plan."
+cost = "None for a month on its own. A tick in the cloud counts in the usage of the Claude plan, also each hour with nothing to do. Switched off, it uses nothing."
 person = [
   "put the GitHub logins that may send commands in .agentic-lib/allowed.json",
+  "give the Claude GitHub App this repository and the product, in one visit, before /cloud-supervisor makes a call",
   "say one yes in /cloud-supervisor, which makes the two scheduled tasks on claude.ai and switches them on and off",
-  "give the Claude GitHub App access to the product, when it has none",
   "press Commit in GitHub's form to start each set",
 ]

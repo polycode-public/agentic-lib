@@ -16,7 +16,7 @@ npx -y --min-release-age=0 @polycode-public/agentic-lib@{{kit_version}} update -
 
 It reads the owner and the name from `origin` and the visibility from GitHub, and fills the files again. When it says that the folder stays because of a part, run it again with `--folder`: in a new repository nothing has the old name yet. When the repository is not new, and only got another name, leave the folder.
 
-Commit in the worktree and push its branch. Until it is merged, read the facts there. Step 4 goes on in the same worktree, without its first line, and merges it, also with no part to add and with the answer "only the plan". When the branch `claude/factory` is there from an earlier session, go on with it.
+Commit in the worktree and push its branch. Until it is merged, the facts of the main checkout are those of the template. So run each program that reads them, `bin/merge`, `bin/state` and `bin/intent size`, in the worktree, and read `repositories.toml` there. `bin/watch-ci` asks for the repository of `origin`, so it is right in both. In the main checkout `bin/merge open` and `bin/merge merge` stop, and say so. Step 4 goes on in the same worktree, without its first line, and merges it, also with no part to add and with the answer "only the plan". When the branch `claude/factory` is there from an earlier session, go on with it.
 
 ## In a cloud session
 
@@ -24,6 +24,7 @@ Commit in the worktree and push its branch. Until it is merged, read the facts t
 
 | In the steps | Here |
 |---|---|
+| Node | A machine of claude.ai has Node 22 first on `PATH`, and Node 24 in `/opt/node24/bin`. The hook of the session start puts Node 24 first. When `node --version` still says 22, as in a session with two repositories, start each call of Bash with `export PATH=/opt/node24/bin:$PATH`. It is there, so nobody installs it |
 | A command of GitHub | REST works: `bin/merge`, `bin/state`, `bin/watch-ci`, `gh run` and `gh api repos/<owner/name>/...`, for the repositories of the session alone. GraphQL gets a 403, so `gh pr`, `gh issue` and `gh api graphql` work on the laptop alone |
 | Open a pull request | `bin/merge open --head <branch> --title <title> --body-file <file>` |
 | `/auto-merge` and `/watch` | They work as on the laptop. `bin/merge gates <n>` reads an open review thread here too. A `question` is never a pass: put it on the board |

@@ -3,6 +3,7 @@
 
 // The commands of the page, and what a tick does with each.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, readFileSync, readdirSync } from "node:fs";

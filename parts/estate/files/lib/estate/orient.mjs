@@ -3,8 +3,9 @@
 
 // The text of a skill orient-<name>, from the template orient.md, the repository's table and the documents of its checkout.
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { boardElsewhere } from "../state/board.mjs";
 
 // The documents that a repository can have, in the order in which a session reads them.
 const DOCUMENTS = [
@@ -30,10 +31,13 @@ function factsOf({ name, check, deploy, site, direct_to_main: direct, visibility
   ].filter(Boolean);
 }
 
+// A repository whose board is here has a NEXT.md that only says so.
+const isToRead = (path, file) => existsSync(join(path, file)) && !(file === "NEXT.md" && boardElsewhere(readFileSync(join(path, file), "utf8")));
+
 export function orientSkill(template, repository, about) {
   const { name, folder, github, path } = repository;
   const sentence = about.trim().replace(/\s+/g, " ").replace(/\.$/, "");
-  const found = DOCUMENTS.filter(([file]) => existsSync(join(path, file)));
+  const found = DOCUMENTS.filter(([file]) => isToRead(path, file));
   const values = {
     name,
     folder,

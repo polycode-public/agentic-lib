@@ -5,13 +5,16 @@
 // the stand-ins of the part aws. The address of the world is a server on this machine that runs the function which the last
 // deploy put live, so a journey in a real browser sees what a person would see.
 
+import "../../../kit/test/kit/own-env.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+// The browsers are in the home of the person who runs the tests.
+const BROWSERS = process.env.PLAYWRIGHT_BROWSERS_PATH ?? join(homedir(), process.platform === "darwin" ? "Library/Caches" : ".cache", "ms-playwright");
 const PACKAGE = fileURLToPath(new URL("../../..", import.meta.url));
 export const PARAMETER = "/app/prod/last-good";
 
@@ -20,6 +23,9 @@ export const GOOD = (word) => HELLO(`{ statusCode: 200, headers: { "content-type
 // It passes the question of the stack, which reads JSON and no more, and a person sees a fault.
 export const BAD = GOOD("Traceback (most recent call last)");
 
+// These are the facts of a repository that a person set up with a browser alone. It has no aws_profile, which is a fact of a laptop, and a workflow
+// needs none. HOME is an empty folder, so that a step which reads a file of a person fails.
+//
 // `part` is the part to add, and `s3` is a program that answers `aws s3api`. `serve(base, read)` gives the listener of the address
 // for a part that serves in another way than the function of hello.
 export async function makeRepository(t, { part = "deploy", s3, serve } = {}) {
@@ -28,16 +34,17 @@ export async function makeRepository(t, { part = "deploy", s3, serve } = {}) {
   const programs = join(base, "programs");
   const file = join(base, "world.json");
   mkdirSync(root);
+  mkdirSync(join(base, "home"));
   mkdirSync(programs);
 
-  const env = { ...process.env, AWS_WORLD: file, AWS_ACCESS_KEY_ID: "main", AWS_SECRET_ACCESS_KEY: "main", DEPLOY_PAUSE: "1", PATH: `${programs}${delimiter}${process.env.PATH}` };
+  const env = { ...process.env, AWS_WORLD: file, AWS_ACCESS_KEY_ID: "main", AWS_SECRET_ACCESS_KEY: "main", HOME: join(base, "home"), PLAYWRIGHT_BROWSERS_PATH: BROWSERS, DEPLOY_PAUSE: "1", PATH: `${programs}${delimiter}${process.env.PATH}` };
   for (const name of ["NODE_TEST_CONTEXT", "AWS_PROFILE", "DEPLOY_STAGE", "DEPLOY_HOLDING", "GITHUB_ACTIONS", "GITHUB_STEP_SUMMARY", "CI"]) delete env[name];
   const git = (...words) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...words], { cwd: root, encoding: "utf8" }).trim();
   const lay = (...words) => execFileSync(process.execPath, [join(PACKAGE, "bin/agentic-lib.js"), ...words], { cwd: root, encoding: "utf8" });
 
   git("init", "-q", "-b", "main");
   lay("init");
-  writeFileSync(join(root, "repositories.toml"), readFileSync(join(root, "repositories.toml"), "utf8").replace(/^github = .*$/m, 'github = "owner/app"\naws_account = "111122223333"\naws_region = "eu-west-2"\naws_profile = "sandbox"'));
+  writeFileSync(join(root, "repositories.toml"), readFileSync(join(root, "repositories.toml"), "utf8").replace(/^github = .*$/m, 'github = "owner/app"\naws_account = "111122223333"\naws_region = "eu-west-2"'));
   lay("add", part);
   const standIn = join(root, "test/kit/aws-world.mjs");
   const script = (name, body) => {
@@ -84,6 +91,8 @@ exec "${real("npx")}" "$@"`);
   return {
     base,
     root,
+    env,
+    lay,
     address,
     read,
     set,

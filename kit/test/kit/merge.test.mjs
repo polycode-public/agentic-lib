@@ -4,6 +4,7 @@
 // The gates of a pull request, its merge and a new pull request, by bin/merge against a gh that refuses GraphQL.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
@@ -217,4 +218,26 @@ test("each rule says pass for the one state that proves it", () => {
   states((checks) => requiredGate(neededOf([], { protection: { required_status_checks: { contexts: ["test"], checks: [{ context: "test", app_id: -1 }] } } }), checks), [[app(9), "pass"]]);
   assert.equal(requiredGate([], []).state, "pass");
   assert.deepEqual([["pass", "wait", "question", "stop"], ["pass", "wait", "question"], ["pass", "wait"], ["pass"]].map((list) => answerOf(list.map((state) => ({ state })))), ["stop", "question", "wait", "pass"]);
+});
+
+test("in a copy of a template it writes nothing to the template, and says where the right facts are", () => {
+  const copy = makeGhWorld();
+  copy.set({ "repos/person/shop": { full_name: "person/shop" } });
+  const git = (...args) => assert.equal(spawnSync("git", ["-C", copy.home, ...args], { env: copy.env }).status, 0);
+  git("init", "-q");
+  git("remote", "add", "origin", "https://github.com/person/shop.git");
+  for (const args of [["open", "--head", "claude/a", "--title", "x"], ["merge", "7"]]) {
+    const { status, text } = copy.run("merge", ...args);
+    assert.equal(status, 2, text);
+    assert.match(text, /did nothing\. repositories\.toml here names org\/app, and origin is person\/shop.*worktree/);
+  }
+  assert.deepEqual(copy.writes(), []);
+  const { text } = copy.run("merge", "gates", "7");
+  assert.match(text, /names org\/app, and origin is person\/shop/);
+
+  // The same repository with a new name: origin has the old one, and GitHub answers with the new one.
+  copy.set({ "repos/person/shop": { full_name: "Org/app" } });
+  const renamed = copy.run("merge", "merge", "7");
+  assert.doesNotMatch(renamed.text, /did nothing/);
+  assert.equal(copy.writes().length, 1, renamed.text);
 });

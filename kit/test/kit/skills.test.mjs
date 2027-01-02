@@ -5,6 +5,7 @@
 // as `gh pr list` answers "none" with no error. So each command that a skill prints names its repository. In a repository
 // that stands alone there is no wrong folder, and the rule does not hold.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

@@ -70,24 +70,32 @@ export async function checkRefused(url, what) {
 // a fault: neither says that there is a limit for an address.
 const REFUSALS = [403, 404];
 
-// Sends requests until one is refused. The firewall counts with a delay, so it goes on for a time after the limit.
-export async function checkRate(address, { requests = 6000, seconds = 240, atOnce = 20 } = {}) {
-  const end = Date.now() + seconds * 1000;
+// Whether the firewall refuses an address above `limit` requests in five minutes. AWS WAF counts with a delay, so a quick flood is served whole
+// and refused some seconds later: https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based-caveats.html
+// So this sends the limit and a tenth more, and then asks slowly until the refusal comes. Each request that is served counts for the plan.
+// Answers { served, refused, waited, wrong }. `waited` is the seconds from the first request to the refusal.
+export async function checkRate(address, { limit = 2000, seconds = 120, pause = 2000, atOnce = 20 } = {}) {
+  const start = Date.now();
+  const most = Math.ceil(limit * 1.1);
   let sent = 0;
   let served = 0;
   let refused = null;
-  await Promise.all(
-    Array.from({ length: atOnce }, async () => {
-      while (refused === null && sent < requests && Date.now() < end) {
-        sent++;
-        const response = await get(address);
-        await response.arrayBuffer();
-        if (response.status === 200) served++;
-        else refused ??= response.status;
-      }
-    }),
-  );
-  if (served === 0) return { served, refused, wrong: [`the address never answered 200 (${refused})`] };
-  if (refused !== null && !REFUSALS.includes(refused)) return { served, refused, wrong: [`the address answers ${refused} after ${served} requests, which is no refusal of the firewall`] };
-  return { served, refused, wrong: refused === null ? [`${served} requests were served and none was refused`] : [] };
+  const ask = async () => {
+    sent++;
+    const response = await get(address);
+    await response.arrayBuffer();
+    if (response.status === 200) served++;
+    else refused ??= response.status;
+  };
+  await Promise.all(Array.from({ length: atOnce }, async () => { while (refused === null && sent < most) await ask(); }));
+  for (const end = Date.now() + seconds * 1000; refused === null && Date.now() < end; ) {
+    await new Promise((resolve) => setTimeout(resolve, pause));
+    await ask();
+  }
+  const waited = Math.round((Date.now() - start) / 1000);
+  const answer = (...wrong) => ({ served, refused, waited, wrong });
+  if (served === 0) return answer(`the address never answered 200 (${refused}). When this check ran a short time ago, this machine is still refused: wait five minutes`);
+  if (refused === null) return answer(`${served} requests were served in ${waited} seconds and none was refused. The limit is ${limit}`);
+  if (!REFUSALS.includes(refused)) return answer(`the address answers ${refused} after ${served} requests, which is no refusal of the firewall`);
+  return answer();
 }

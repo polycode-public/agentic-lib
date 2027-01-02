@@ -23,6 +23,10 @@ check = "npm run test:kit"
 # deploy = "deploy.yml"
 # site = "www.example.com"
 
+# When little of the context is left, a session on the laptop is asked once for /compact-ready, before the automatic compaction.
+# It is asked when this many tokens remain, or never with "off". Without the key it is 100000, or a third of a small window.
+# compact_ready_remaining = "100000"
+
 # The names of the product. /build-intent writes them before the first task, and each sub-agent uses them letter for letter.
 # product = "the name that a person sees"
 # organisation = "the owner of the product"

@@ -129,7 +129,10 @@ export async function readLanes(supervisor, product, cloudSet, repository, now) 
   for (const brief of briefs) {
     const branch = laneBranch(cloudSet.set, brief.key);
     const tip = await tipOfBranch(product, branch);
-    const posted = (await supervisor(["log", "-1", "--format=%cI", MAIN, "--", taskFile(cloudSet.set, brief.key)])).trim();
+    // Anyone whose pull request is merged can put other words at this path. So the file counts from the push that brought these ones,
+    // also when it is gone again.
+    const message = (await supervisor(["hash-object", "-w", "--stdin"], { input: brief.text })).trim();
+    const posted = (await supervisor(["log", "-1", "--format=%cI", `--find-object=${message}`, MAIN, "--", taskFile(cloudSet.set, brief.key)])).trim();
     const lane = { ...brief, branch, tip };
     if (landed[branch]) lanes.push({ ...lane, state: landed[branch] === tip ? "landed" : "moved" });
     else if (!tip) lanes.push({ ...lane, state: !posted ? "new" : minutesSince(posted, now) >= STALE_MINUTES ? "stale" : "busy" });
@@ -151,6 +154,12 @@ async function commitTree(git, tree, parent, message, person) {
 
 const trailers = ({ model, session }) => ["Co-Authored-By: Claude <noreply@anthropic.com>", `Claude-Model: ${model}`, ...(session ? [`Claude-Session: https://claude.ai/code/${session}`] : [])].join("\n");
 
+// Whether the task file with the words of this message is on main now. Other words at its place are no start, and the next one replaces them.
+export async function isPosted(supervisor, set, { key, text }) {
+  const message = (await supervisor(["hash-object", "--stdin"], { input: text })).trim();
+  return (await supervisor(["ls-tree", "--format=%(objectname)", MAIN, "--", taskFile(set, key)])).trim() === message;
+}
+
 // Writes the task file on main, in a push of its own, so that each push starts one worker. No workflow of GitHub reads a
 // task file, and main can be the main of a product with a deploy. So the commit skips the workflows. The cloud task reads
 // the push itself, and still starts.
@@ -158,7 +167,7 @@ export async function startLane(run, supervisor, { path, set, brief, by }) {
   if (brief.wrong) throw new Error(`the task message of ${brief.task}: ${brief.wrong}`);
   const file = taskFile(set, brief.key);
   const main = (await supervisor(["rev-parse", MAIN])).trim();
-  if ((await supervisor(["ls-tree", main, "--", file])).trim()) return { started: false, reason: `${file} is on main already` };
+  if (await isPosted(supervisor, set, brief)) return { started: false, file };
   const folder = mkdtempSync(join(tmpdir(), "lane-"));
   try {
     const env = { GIT_INDEX_FILE: join(folder, "index") };
@@ -187,8 +196,13 @@ export async function claimLane(run, supervisor, repositories, { here, now, by, 
   for (const { file, set, key, at } of posted.sort((a, b) => new Date(a.at) - new Date(b.at))) {
     if (minutesSince(at, now) >= OLDEST_CLAIM_MINUTES) continue;
     const brief = readBrief(await show(supervisor, file));
-    const repository = repositories[brief.repository];
-    if (brief.wrong || brief.key !== key || !repository) throw new Error(`${file}: ${brief.wrong ?? "its task or its repository is not in repositories.toml"}`);
+    const repository = Object.hasOwn(repositories, brief.repository) ? repositories[brief.repository] : null;
+    const leave = (reason) => console.error(`${file} is left: ${reason}`);
+    // One wrong file stops no worker: a stranger can have brought it, and each worker costs money.
+    if (brief.wrong || brief.key !== key || !repository) {
+      leave(brief.wrong ?? (repository ? "its name is of another task" : "its repository is not in repositories.toml"));
+      continue;
+    }
     if (!existsSync(repository.path)) continue;
     const product = (args, options) => run("git", ["-C", repository.path, ...args], options);
     await fetchAll(product);
@@ -196,11 +210,14 @@ export async function claimLane(run, supervisor, repositories, { here, now, by, 
     if (await tipOfBranch(product, branch)) continue;
     const refusal = await refusalOfTask(set, brief);
     if (refusal) {
-      console.error(`${file} is left: ${refusal}`);
+      leave(refusal);
       continue;
     }
     const base = await tipOfBranch(product, brief.base);
-    if (!base) throw new Error(`${file}: ${brief.repository} has no branch ${brief.base}`);
+    if (!base) {
+      leave(`${brief.repository} has no branch ${brief.base}`);
+      continue;
+    }
     const claim = await commitTree(product, `${base}^{tree}`, base, `${brief.task} starts\n\n[skip ci]\n\nCollab-Status: wip\n${trailers(by)}\n`);
     try {
       await pushCommit(run, repository.path, claim, branch);

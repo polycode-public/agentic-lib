@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 import { HERE, readRepositories } from "../repositories.mjs";
 import { ALLOWED, show } from "../state/commands.mjs";
 import { proveGuard } from "../state/guard.mjs";
-import { approvalOf, claimLane, fetchAll, landLanes, landingRefusal, nextSteps, readCloudSets, readLanes, startLane, tipOfBranch } from "../state/lanes.mjs";
+import { approvalOf, claimLane, fetchAll, isPosted, landLanes, landingRefusal, nextSteps, readCloudSets, readLanes, startLane, tipOfBranch } from "../state/lanes.mjs";
 import { answerOf, linesOf, mergePull, pullOf } from "../state/merge.mjs";
 import { makeRun } from "../state/run.mjs";
 import { openPull, readSetGates } from "../state/set-gates.mjs";
@@ -112,11 +112,14 @@ const VERBS = {
       if (changed.includes(what)) end(3, `the task message of ${what} is not the one that ${id} approved: the set needs a new start-set`);
       const brief = cloudSet.briefs.find(({ task }) => task === what) ?? end(3, `${set} has no task message for ${what}`);
       const { lanes } = await readProduct(cloudSet, brief.repository);
+      // A lane that started has its file on main, its branch, or both behind it. A second file would start a second worker.
+      const { state } = lanes.find(({ task }) => task === what);
+      if (state !== "new" && !(await isPosted(supervisor, set, brief))) end(3, `${what} is ${state}, so no second worker starts`);
       const before = lanes.find(({ branch }) => branch === brief.base);
       if (before && !["done", "landed"].includes(before.state)) end(3, `${what} is built on ${before.task}, and that is ${before.state}`);
       try {
         const { started, file } = await startLane(run, supervisor, { path: HERE, set, brief, by });
-        end(0, started ? `${file} is on main, and its push starts a worker` : `${file} was on main before`);
+        end(0, started ? `${file} is on main, and its push starts a worker` : `${file} was on main before, so no second worker starts`);
       } catch (error) {
         // Another push can move main between the read and the push.
         if (attempt === 3) throw error;

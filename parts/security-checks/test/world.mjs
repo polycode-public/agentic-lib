@@ -3,6 +3,7 @@
 
 // A repository in a temporary folder that has the files of the part, for the tests.
 
+import "../../../kit/test/kit/own-env.mjs";
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

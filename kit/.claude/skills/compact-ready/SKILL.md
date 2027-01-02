@@ -12,7 +12,7 @@ A compaction keeps a summary, `/clear` keeps nothing, and a restart ends the pro
 
 ## At the context limit
 
-A person can register `.claude/hooks/compact-ready-at-limit.mjs` in `.claude/settings.local.json`, and its head says how. The hook asks for this skill once, when little context is left. The automatic compaction comes soon after, and what runs goes on through it.
+On the laptop the hook `.claude/hooks/compact-ready-at-limit.mjs` asks for this skill once, when 100,000 tokens remain before the automatic compaction's window ends (`compact_ready_remaining` in `repositories.toml` changes that). The automatic compaction comes soon after, and what runs goes on through it.
 
 1. Do sections 1 to 3 at once. Wait for nothing: an unfinished item goes into the file as it is, with its next step.
 2. Read no large file or log.

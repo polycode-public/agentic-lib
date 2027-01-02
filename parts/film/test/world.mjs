@@ -3,6 +3,7 @@
 
 // The files of this part and of `behaviour`, laid together as `agentic-lib add film` lays them, and a small site to film.
 
+import "../../../kit/test/kit/own-env.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";

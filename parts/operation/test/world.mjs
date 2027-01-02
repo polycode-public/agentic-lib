@@ -4,6 +4,7 @@
 // The files of this part and of the parts that it needs, laid together, with the stand-ins of programs.mjs and a live address on this
 // machine that a test can stop and start.
 
+import "../../../kit/test/kit/own-env.mjs";
 import { spawn } from "node:child_process";
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -18,12 +19,20 @@ export const alarm = (what, StateValue, more = {}) => ({ region: "eu-west-2", Al
 export function layFiles(parts = ["behaviour", "aws", "github-settings", "deploy", "operation"]) {
   const folder = mkdtempSync(join(tmpdir(), "operation-"));
   cpSync(at("../../../kit/lib"), join(folder, "lib"), { recursive: true });
+  cpSync(at("../../../kit/test/kit/own-env.mjs"), join(folder, "test/kit/own-env.mjs"));
   for (const part of parts) cpSync(at(`../../${part}/files`), folder, { recursive: true });
   // package.json has fragments of two parts. The tests need its type alone.
   cpSync(at("../../behaviour/files/package.json"), join(folder, "package.json"));
-  writeFileSync(join(folder, "repositories.toml"), '[supervisor]\nfolder = "app"\ngithub = "owner/app"\naws_account = "111122223333"\naws_region = "eu-west-2"\naws_profile = "sandbox"\n');
+  writeFileSync(join(folder, "repositories.toml"), '[supervisor]\nfolder = "app"\ngithub = "owner/app"\naws_account = "111122223333"\naws_region = "eu-west-2"\n');
   symlinkSync(at("../../../node_modules"), join(folder, "node_modules"));
   return folder;
+}
+
+// For a test that needs one day from its start to its end: the day of the programs changes at midnight in UTC. In the last minute
+// before it, this waits for the next day.
+export async function inOneDay() {
+  const left = 86400000 - (Date.now() % 86400000);
+  if (left < 60000) await new Promise((done) => setTimeout(done, left));
 }
 
 export async function makeWorld(t) {
@@ -50,8 +59,9 @@ export async function makeWorld(t) {
     server.close();
     rmSync(root, { recursive: true, force: true });
   });
-  const env = { ...process.env, WORLD: file, OPERATION_PAUSE: "1", PATH: `${programs}${delimiter}${process.env.PATH}` };
-  for (const name of ["GITHUB_OUTPUT", "DEPLOY_HOLDING", "DEPLOY_STAGE", "ANTHROPIC_API_KEY", "GITHUB_RUN_ID"]) delete env[name];
+  // A workflow has the keys of its role, and a repository that was set up with a browser alone has no aws_profile.
+  const env = { ...process.env, AWS_ACCESS_KEY_ID: "watch", AWS_SECRET_ACCESS_KEY: "watch", WORLD: file, OPERATION_PAUSE: "1", PATH: `${programs}${delimiter}${process.env.PATH}` };
+  for (const name of ["GITHUB_OUTPUT", "DEPLOY_HOLDING", "DEPLOY_STAGE", "ANTHROPIC_API_KEY", "GITHUB_RUN_ID", "AWS_PROFILE"]) delete env[name];
   return {
     root,
     read,

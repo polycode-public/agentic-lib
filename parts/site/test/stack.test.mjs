@@ -30,6 +30,15 @@ const one = (template, type) => of(template, type)[0];
 const configOf = (template) => one(template, "AWS::CloudFront::Distribution").DistributionConfig;
 const say = (...pairs) => pairs.filter(([right]) => !right).map(([, problem]) => problem);
 
+const TAKEN = {
+  // CachingOptimized and CachingDisabled, AllViewerExceptHostHeader, and SecurityHeadersPolicy, all of AWS itself.
+  cachePolicies: ["658327ea-f89d-4fab-a63d-7e88639e58f6", "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"],
+  originRequestPolicies: ["b689b0a8-53d0-40ab-baf2-68738e2966ac"],
+  responseHeadersPolicies: ["67f7725c-6f97-4210-82d7-5512b31e9d03"],
+  functions: ["cloudfront-js-2.0", "cloudfront-js-2.0"],
+  events: [["viewer-request", "viewer-response"], ["viewer-response"]],
+  rules: ["requests", "AWSManagedRulesAmazonIpReputationList", "AWSManagedRulesKnownBadInputsRuleSet", "AWSManagedRulesCommonRuleSet"],
+};
 const RULES = {
   "the bucket is private, and this distribution alone reads it": (template) => {
     const { PublicAccessBlockConfiguration: block, OwnershipControls } = one(template, "AWS::S3::Bucket");
@@ -56,12 +65,12 @@ const RULES = {
     );
   },
   "an error shows the page of the site": (template) => say([configOf(template).CustomErrorResponses?.some(({ ErrorCode, ResponseCode, ResponsePagePath }) => ErrorCode === 403 && ResponseCode === 404 && ResponsePagePath === "/404.html"), "the answer of the bucket is shown"]),
-  "the API refuses a direct request and has a limit": (template) => {
+  "the API refuses a direct request, and keeps what the deploy chooses for the account": (template) => {
     const urls = of(template, "AWS::Lambda::Url");
     return say(
       [urls.length === 1 && urls[0].AuthType === "AWS_IAM", "its own address is open"],
       [of(template, "AWS::Lambda::Permission").every(({ Principal, SourceArn }) => Principal === "cloudfront.amazonaws.com" && SourceArn), "another one may call it"],
-      [one(template, "AWS::Lambda::Function").ReservedConcurrentExecutions > 0, "no limit on concurrency"],
+      [one(template, "AWS::Lambda::Function").ReservedConcurrentExecutions?.["Fn::If"]?.[2].Ref === "AWS::NoValue", "an account with the quota 10 refuses it"],
       [configOf(template).CacheBehaviors[0].CachePolicyId === "4135ea2d-6df8-44a3-9df3-4b5a84be39ad", "an answer of the API is cached"],
     );
   },
@@ -74,9 +83,24 @@ const RULES = {
       [rules.some(({ Action, Statement: { RateBasedStatement: rate } }) => Action?.Block && rate?.AggregateKeyType === "IP" && !rate.ScopeDownStatement), "no limit for each address"],
       [rules.filter(({ OverrideAction, Statement: { ManagedRuleGroupStatement: group } }) => group?.VendorName === "AWS" && OverrideAction?.None).length === 3, "a managed rule group is absent or only counts"],
       [rules.length <= 5, "more rules than the plan Free takes"],
+      [!JSON.stringify(rules).includes("ScopeDownStatement"), "a limit on a part of the paths, which the plan Free refuses"],
       [plan?.PlanTier === "FREE" && plan.ResourceArns.length === 2, "no plan, so the firewall is paid by use"],
       [template.region === "us-east-1", "the firewall of CloudFront is in us-east-1 alone"],
     );
+  },
+  // What was live and ACTIVE with the plan FREE on 2027-01-02. Another value can be right too, and then nobody has seen that AWS takes it.
+  "the distribution and the firewall are of the set that AWS took with the plan Free": (template) => {
+    const { DefaultCacheBehavior: page, CacheBehaviors: others } = configOf(template);
+    const used = (list, name) => [...new Set(list.map((one) => one[name]).filter(Boolean))];
+    const now = {
+      cachePolicies: used([page, ...others], "CachePolicyId"),
+      originRequestPolicies: used([page, ...others], "OriginRequestPolicyId"),
+      responseHeadersPolicies: used([page, ...others], "ResponseHeadersPolicyId"),
+      functions: of(template, "AWS::CloudFront::Function").map(({ FunctionConfig }) => FunctionConfig.Runtime),
+      events: [page, ...others].map(({ FunctionAssociations: list }) => list.map(({ EventType }) => EventType).sort()),
+      rules: (one(template, "AWS::WAFv2::WebACL")?.Rules ?? TAKEN.rules.map((name) => ({ Name: name }))).map(({ Name }) => Name),
+    };
+    return Object.keys(TAKEN).filter((name) => JSON.stringify(now[name]) !== JSON.stringify(TAKEN[name])).map((name) => `${name}: ${JSON.stringify(now[name])}`);
   },
   "the plan Free takes each policy of the distribution": (template) => {
     const own = ["CachePolicy", "OriginRequestPolicy", "ResponseHeadersPolicy", "KeyValueStore"].filter((name) => of(template, `AWS::CloudFront::${name}`).length > 0);
@@ -105,6 +129,8 @@ const RULES = {
   "the stack keeps the rules of each stack": (template) => judge(template, "app"),
 };
 
+// A firewall that is paid by use takes a second limit.
+const BY_USE = { plan: null, apiRequests: 300 };
 const clean = templateOf();
 for (const [name, rule] of Object.entries(RULES)) test(name, () => assert.deepEqual(rule(clean), []));
 
@@ -122,19 +148,21 @@ const FAULTS = [
   [1, "inline scripts are allowed", on("AWS::CloudFront::Function", (p) => (p.FunctionCode = p.FunctionCode.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")))],
   [2, "no error page", config((c) => delete c.CustomErrorResponses)],
   [3, "the address of the function is open", on("AWS::Lambda::Url", (p) => (p.AuthType = "NONE"))],
-  [3, "no limit on concurrency", on("AWS::Lambda::Function", (p) => delete p.ReservedConcurrentExecutions)],
+  [3, "a reserve", on("AWS::Lambda::Function", (p) => (p.ReservedConcurrentExecutions = 1))],
   [3, "the public may call the function", on("AWS::Lambda::Permission", (p) => (p.Principal = "*"))],
   [4, "the limit only counts", acl((p) => (p.Rules[0].Action = { Count: {} }))],
   [4, "a managed rule group only counts", acl((p) => (p.Rules[3].OverrideAction = { Count: {} }))],
-  [4, "a sixth rule", acl((p) => p.Rules.push(p.Rules[4]))],
+  [4, "a sixth rule", acl((p) => p.Rules.push(p.Rules[3], p.Rules[3]))],
+  [4, "a second limit for the API", acl((p) => (p.Rules = templateOf({ values: BY_USE }).Resources[Object.keys(templateOf({ values: BY_USE }).Resources).find((id) => id.startsWith("Firewall"))].Properties.Rules))],
   [4, "the firewall is on nothing", config((c) => delete c.WebACLId)],
   [4, "no plan", drop("AWS::PricingPlanManager::Subscription")],
-  [5, "a policy of headers of one's own", (template) => (template.Resources.Own = { Type: "AWS::CloudFront::ResponseHeadersPolicy", Properties: {} })],
-  [6, "a log of a week", on("AWS::Logs::LogGroup", (p) => (p.RetentionInDays = 7))],
-  [6, "a budget that tells nobody", on("AWS::Budgets::Budget", (p) => (p.NotificationsWithSubscribers[0].Subscribers = []))],
-  [6, "no alarm", drop("AWS::CloudWatch::Alarm")],
-  [7, "the account may take the role", (template) => (Object.values(template.Resources).find(({ Properties }) => Properties?.RoleName).Properties.AssumeRolePolicyDocument.Statement[0].Principal.AWS = "arn:aws:iam::111122223333:root")],
-  [8, "a name that is not of this repository", on("AWS::SNS::Topic", (p) => (p.TopicName = "cost"))],
+  [5, "a cache policy that nobody tried", config((c) => (c.DefaultCacheBehavior.CachePolicyId = "x"))],
+  [6, "a policy of headers of one's own", (template) => (template.Resources.Own = { Type: "AWS::CloudFront::ResponseHeadersPolicy", Properties: {} })],
+  [7, "a log of a week", on("AWS::Logs::LogGroup", (p) => (p.RetentionInDays = 7))],
+  [7, "a budget that tells nobody", on("AWS::Budgets::Budget", (p) => (p.NotificationsWithSubscribers[0].Subscribers = []))],
+  [7, "no alarm", drop("AWS::CloudWatch::Alarm")],
+  [8, "the account may take the role", (template) => (Object.values(template.Resources).find(({ Properties }) => Properties?.RoleName).Properties.AssumeRolePolicyDocument.Statement[0].Principal.AWS = "arn:aws:iam::111122223333:root")],
+  [9, "a name that is not of this repository", on("AWS::SNS::Topic", (p) => (p.TopicName = "cost"))],
 ];
 for (const [index, what, fault] of FAULTS) {
   const [name, rule] = Object.entries(RULES)[index];
@@ -159,7 +187,7 @@ function counts({ ByteMatchStatement: { SearchString, PositionalConstraint, Text
 }
 
 test("each path that CloudFront sends to the API counts for the limit of the API", () => {
-  const { ScopeDownStatement } = one(clean, "AWS::WAFv2::WebACL").Rules.find(({ Name }) => Name === "apiRequests").Statement.RateBasedStatement;
+  const { ScopeDownStatement } = one(templateOf({ values: BY_USE }), "AWS::WAFv2::WebACL").Rules.find(({ Name }) => Name === "apiRequests").Statement.RateBasedStatement;
   for (const path of ["/api/health", "//api/health", "/x/../api/health", "/./api/health", "/%61pi/health", "/%61%70%69/health", "//%61pi/health", "/api/..%2Fx", "/%61pi/..%2Fx", "//%61pi/a%2F..%2F..%2Fx"]) {
     assert.ok(goesToApi(path), `${path} is a path of the API`);
     assert.ok(counts(ScopeDownStatement, path), `${path} passes the limit`);
@@ -177,7 +205,7 @@ test("another stage has no firewall, no plan and no alarm, and keeps its log for
   const ci = templateOf({ stage: "ci" });
   for (const type of ["AWS::WAFv2::WebACL", "AWS::PricingPlanManager::Subscription", "AWS::Budgets::Budget", "AWS::CloudWatch::Alarm"]) assert.deepEqual(of(ci, type), [], type);
   assert.equal(one(ci, "AWS::Logs::LogGroup").RetentionInDays, 14);
-  for (const index of [0, 1, 2, 3, 5, 7]) assert.deepEqual(Object.values(RULES)[index](ci), [], Object.keys(RULES)[index]);
+  for (const index of [0, 1, 2, 3, 5, 6, 8]) assert.deepEqual(Object.values(RULES)[index](ci), [], Object.keys(RULES)[index]);
   assert.deepEqual(judge(ci, "app-ci"), []);
 });
 
@@ -197,6 +225,55 @@ test("a domain comes later: it asks for TLS 1.2, and no value of the address bef
   const elsewhere = templateOf({ values: { domain: { name: "www.example.com", certificate: "arn:aws:acm:us-east-1:111122223333:certificate/x" } } });
   assert.deepEqual(of(elsewhere, "AWS::Route53::RecordSet"), []);
   assert.throws(() => templateOf({ values: { domain: { name: "www.example.com" } } }), /domain needs zone/);
+});
+
+test("the settings of 9.1.0 give the same firewall with no step of a person, and one sentence says what is not used", () => {
+  const old = { requests: 2000, apiRequests: 300, plan: "FREE" };
+  const rulesOf = (values) => one(templateOf({ values }), "AWS::WAFv2::WebACL").Rules;
+  assert.deepEqual(rulesOf(old), rulesOf({}));
+  assert.match(site.unused(old), /^\. apiRequests of site\/settings\.mjs is not used, because a plan of CloudFront takes one limit[^\n]*$/);
+  for (const plan of ["PRO", "BUSINESS"]) assert.deepEqual(rulesOf({ ...old, plan }), rulesOf({}), plan);
+  for (const quiet of [BY_USE, { plan: "FREE", apiRequests: null }, { plan: "FREE" }, { plan: null }]) assert.equal(site.unused(quiet), "");
+  assert.deepEqual(rulesOf({ plan: null }).map(({ Name }) => Name), TAKEN.rules);
+  assert.equal(rulesOf(BY_USE).length, 5);
+});
+
+// A repository helped itself with a file of its own that takes a rule out of the firewall of this stack. It finds the firewall by its id and a rule by its name.
+test("a file of the repository that takes the second limit out of the firewall goes on working", () => {
+  const names = namesOf(facts, {});
+  const without = (values) => {
+    const app = new App({ outdir: join(folder, `target/out-${count++}`) });
+    const stack = site.create(app, { id: "app-site", env: { account: names.account, region: names.region }, names, values });
+    const firewall = app.node.findChild("app-site").node.findChild("Firewall");
+    firewall.rules = firewall.rules.filter(({ name }) => name !== "apiRequests");
+    return one(app.synth().getStackByName(stack.stackName).template, "AWS::WAFv2::WebACL").Rules;
+  };
+  for (const values of [{}, { plan: "FREE", apiRequests: 300 }, BY_USE]) assert.deepEqual(without(values), one(clean, "AWS::WAFv2::WebACL").Rules);
+});
+
+test("the API keeps 5 when the account can give them, and a number or null of a person stays", () => {
+  const kept = (concurrency) => templateOf({ values: { concurrency } });
+  assert.equal(one(kept(5), "AWS::Lambda::Function").ReservedConcurrentExecutions, 5);
+  assert.equal(one(kept(null), "AWS::Lambda::Function").ReservedConcurrentExecutions, undefined);
+  for (const own of [kept(5), kept(null)]) assert.equal(own.Parameters?.ApiReserve, undefined);
+  assert.equal(clean.Parameters.ApiReserve.Default, 5, "with no answer, the side that costs the least");
+  assert.throws(() => kept("5"), /"auto", null or a whole number/);
+  const names = namesOf(facts, {});
+  const choose = (found, set = {}) => site.choose(names, { quota: (region, name) => (assert.deepEqual([region, name], ["us-east-1", "app-site-api"]), found) }, set);
+  for (const [found, value, text] of [
+    [{ quota: 1000, free: 1000 }, "5", /keeps 5 of the 1000/],
+    [{ quota: 105, free: 105 }, "5", /keeps 5 of the 105/],
+    [{ quota: 104, free: 104 }, "0", /keeps no part of the 104/],
+    [{ quota: 1000, free: 102 }, "0", /keeps no part/],
+    [{ quota: 10, free: 10 }, "0", /keeps no part of the 10/],
+    [null, "5", /was not read/],
+  ]) {
+    const answer = choose(found);
+    assert.equal(answer.parameters.ApiReserve, value);
+    assert.match(answer.text, text);
+    assert.doesNotMatch(answer.text, /\n/);
+  }
+  for (const concurrency of [5, null]) assert.equal(choose(null, { concurrency }), null);
 });
 
 test("the firewall by use has no plan, and a value that AWS refuses stops here", () => {

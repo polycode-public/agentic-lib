@@ -7,6 +7,8 @@
 // and the last time that one was on (`seen`). GitHub lets
 // only the workflow write as github-actions[bot], so an issue of another author is never one of these, whatever its text says.
 
+import { asData } from "../agent/answer.mjs";
+
 const MINUTE = 60000;
 const HOUR = 60 * MINUTE;
 export const LABEL = "operation";
@@ -24,15 +26,6 @@ export function stateOf({ user, body }) {
     return null;
   }
 }
-
-// Text of AWS, or of a stranger through it, as text and nothing else: no mention, no link, no end of the block.
-export const asData = (text, most = 600) =>
-  String(text)
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, " ")
-    .replaceAll("`", "'")
-    .replaceAll("<!--", "< !--")
-    .slice(0, most);
 
 const at = (time) => new Date(time).toISOString().replace(/\.\d+Z$/, "Z");
 

@@ -6,14 +6,14 @@
 //
 //   bin/youtube sign-in [--client <file>]   asks for the consent in a browser, and keeps the token in its place
 //   bin/youtube take <folder> [--still <n>] copies the captions, the chapters and a still of a film into youtube/films/<name>/
-//   bin/youtube plan                        prints each difference between the files and the channel, and its cost
-//   bin/youtube apply                       writes the differences. --audited tries an upload again after Google held one
+//   bin/youtube plan                        prints each difference between the files and the channel, its cost, and the days that it takes
+//   bin/youtube apply                       writes the differences that fit in today's quota. --audited tries an upload again after Google held one
 //   bin/youtube publish <name>              makes one film public. It asks a person, in a terminal
 //   bin/youtube adopt <name> <address>      takes the address of a film that a person uploaded in YouTube Studio
 //   bin/youtube check [--issue]             says whether each film is there, with no sign-in. --issue keeps one issue of it
 //
 // plan and apply read the films in target/film, or in --films <folder>.
-// Exit codes. 0: done. 1: a fault, or YouTube refused. 2: wrong usage.
+// Exit codes. 0: done, or done for today. 1: a fault, or YouTube refused. 2: wrong usage.
 
 // The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
 import("../lib/youtube/program.mjs").then(async ({ main }) => {

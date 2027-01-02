@@ -16,6 +16,7 @@ export const NAMED_BY_FOLDER = {
   "aws": "the stacks and the roles in the AWS account",
   "cloud-workers": "the role that gives a cloud worker its credentials, and the sessions of the workers",
   "deploy": "the parameter that holds the last good version of each stage",
+  "headless": "the role that calls the model on Amazon Bedrock",
   "operation": "the role that reads the alarms, and the causes by which its issues are found",
   "relay": "the stack, the namespace of the signatures and the key file of the relay",
   "site": "the stack of the site, with its bucket, its firewall and the topic of the cost",

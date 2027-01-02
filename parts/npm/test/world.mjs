@@ -4,6 +4,7 @@
 // A repository with a small package, a registry of npm on this machine, and a program `npm` in front of the real one. The
 // real npm packs and installs. Publishing and reading provenance need the live npm, so the stand-in does both.
 
+import "../../../kit/test/kit/own-env.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -105,6 +106,8 @@ export async function world({ github = environmentOf([TAG_RULE]), pkg = manifest
     return response.end(JSON.stringify({ name: pkg.name, "dist-tags": shown.length ? { latest: shown.at(-1)[0] } : {}, versions: Object.fromEntries(entries) }));
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  // A step below that fails gives no world that a test can close. So the server holds no process: one that runs does.
+  server.unref();
   const registry = `http://127.0.0.1:${server.address().port}`;
 
   const write = (file, content, mode) => {

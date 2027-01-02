@@ -4,6 +4,7 @@
 // The hook that reads each push, in a workspace of its own: a supervisor with two repositories beside it, and a repository
 // that stands alone.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -73,7 +74,7 @@ const SITE = "../site";
 
 const refused = {
   "code to a sibling's main by -C": `git -C ${APP} push origin main`,
-  "code to a sibling's main by an absolute folder": `git -C ${join(workspace, "app")} push origin main`,
+  "code to a sibling's main by an absolute folder": `git -C ${join(workspace, "app").replaceAll(" ", "\\ ")} push origin main`,
   "code to a sibling's main after a cd": `cd ${APP} && git push origin main`,
   "code to a sibling's main from its worktree": `git -C ../worktrees-app/ops-x push origin HEAD:main`,
   "code by HEAD:main": `git -C ${APP} push origin HEAD:main`,

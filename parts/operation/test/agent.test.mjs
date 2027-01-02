@@ -3,6 +3,7 @@
 
 // The agent: its switch, its budget, what it gets to read, and what of its answer reaches GitHub. No model runs here.
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -10,11 +11,13 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import yaml from "js-yaml";
-import { layFiles, makeWorld } from "./world.mjs";
+import { inOneDay, layFiles, makeWorld } from "./world.mjs";
 
 const laid = layFiles();
 after(() => rmSync(laid, { recursive: true, force: true }));
-const { checkBudget, problemsOf, promptOf, spentOn } = await import(pathToFileURL(join(laid, "lib/operation/agent.mjs")).href);
+const load = (path) => import(pathToFileURL(join(laid, path)).href);
+const { capsOf, promptOf, spentOn } = await load("lib/operation/agent.mjs");
+const { problemsOf } = await load("lib/agent/patch.mjs");
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -33,7 +36,7 @@ test("the agent goes on with a budget and a key alone, and one command stops it 
   assert.equal(world.read().agent, "off");
   assert.deepEqual(off.writes.slice(-2), ["POST actions/runs/5/cancel", "POST actions/runs/6/cancel"]);
 
-  for (const agent of [{}, { day: 6, run: 1, margin: 0 }, { day: 6, run: 0, margin: 1 }, { day: 1, run: 1, margin: 1 }, { day: "6", run: 1, margin: 1 }, { day: Infinity, run: 1, margin: 1 }]) assert.throws(() => checkBudget(agent), /operation\/settings\.mjs/, JSON.stringify(agent));
+  for (const agent of [{}, { day: 6, run: 1, margin: 0 }, { day: 6, run: 0, margin: 1 }, { day: 1, run: 1, margin: 1 }, { day: "6", run: 1, margin: 1 }, { day: Infinity, run: 1, margin: 1 }]) assert.throws(() => capsOf(agent), /operation\/settings\.mjs/, JSON.stringify(agent));
 });
 
 test("the stop reaches each run, also after one that GitHub does not cancel, and the one that waits", async (t) => {
@@ -48,6 +51,7 @@ test("the stop reaches each run, also after one that GitHub does not cancel, and
 });
 
 test("each run takes its money before it starts, and no run passes the budget of the day", async (t) => {
+  await inOneDay();
   const world = await makeWorld(t);
   world.serve(503);
   await world.run("watch");
@@ -142,6 +146,8 @@ test("an answer with a repair becomes a comment and a draft pull request", async
   assert.equal(status, 0, text);
   const { comments, pulls } = world.read();
   assert.deepEqual([pulls.length, pulls[0].draft, pulls[0].base, pulls[0].head], [1, true, "main", "claude/operation-1"]);
+  // A person reads first what it is for and that nobody has read it, and then the words of the model.
+  assert.match(pulls[0].body, /^For #1\. An agent proposes this change, and nobody has read it yet\. [^`]*to start them\.\n\n```text\n/);
   assert.match(comments[0].body, /The function @\u200bteam throws/);
   assert.match(comments[0].body, /github\.test\/pull\/9/);
   assert.deepEqual(world.git("--git-dir=remote", "diff", "--name-only", "main..claude/operation-1".replace("main", world.git("rev-parse", "main").trim())).trim().split("\n"), [file, "infra/functions/hello/new.mjs"]);

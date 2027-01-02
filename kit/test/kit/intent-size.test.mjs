@@ -3,6 +3,7 @@
 
 // The size of a wave set, from the facts of a machine.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readMachine } from "../../lib/intent/machine.mjs";

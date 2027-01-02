@@ -30,7 +30,8 @@ const SHAPES = [
   ["an account number", /\b\d{12}\b/g, (found) => !EXAMPLE_ACCOUNTS.includes(found)],
   ["a session id", /\b(?:session|cse)_[A-Za-z0-9]{10,}/g],
   ["an environment id", /\benv_[A-Za-z0-9]{10,}/g],
-  ["a path of one machine", /\/(?:Users|home)\/(?!user\b|runner\b)[a-z][\w.-]*/g],
+  // The console of AWS has /servicequotas/home/services in an address.
+  ["a path of one machine", /(?<!\bservicequotas)\/(?:Users|home)\/(?!user\b|runner\b)[a-z][\w.-]*/g],
   ["an email address", /(?<=\w)@[A-Za-z][\w.-]*/g, isAddress],
 ];
 

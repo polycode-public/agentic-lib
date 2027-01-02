@@ -10,13 +10,14 @@ import { sizeOf } from "./pixels.mjs";
 
 const SIGNS = "0123456789:.×";
 const NARROW = ":.";
+const BROAD = "×";
 const escape = (text) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
 const even = (number) => 2 * Math.ceil(number / 2);
 
 const PAGE = `<!doctype html><meta charset="utf-8"><style>
   * { margin: 0; box-sizing: border-box; }
   body { background: #10151c; color: #fff; font-family: system-ui, "Helvetica Neue", Arial, sans-serif; }
-  .sign { position: absolute; top: 0; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .sign { position: absolute; top: 0; overflow: hidden; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
   main { height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 6vh 8vw; gap: 4vh; }
   h1 { font-size: 9vh; line-height: 1.15; font-weight: 650; }
   p { font-size: 5vh; line-height: 1.3; color: #c9d4e0; }
@@ -38,7 +39,7 @@ export async function drawWords({ width, height, cards }) {
   const places = {};
   let x = 0;
   for (const sign of SIGNS) {
-    const wide = even(tall * (NARROW.includes(sign) ? 0.3 : 0.6));
+    const wide = even(tall * (NARROW.includes(sign) ? 0.3 : sign === BROAD ? 0.75 : 0.6));
     places[sign] = { x, width: wide };
     x += wide;
   }

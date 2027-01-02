@@ -5,6 +5,7 @@
 // Playwright. Where it is absent, they are skipped. Run them on a machine that has it:
 //   node --test parts/accessibility/test/pages-browser.test.mjs
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { join } from "node:path";
@@ -44,16 +45,21 @@ async function check(body) {
   return result;
 }
 
+// Two lines of eight digits, which have one width in each font, in a box of 9.5 digits. So the box holds them on each machine, and with the
+// space of the check a line holds four digits. The line height of 2 keeps the high letters of some fonts inside their own line, because
+// axe gives no answer where the text leaves it.
+const TWO_LINES = "0000 0000 0000 0000";
+
 // The rule, the element, a word of the view, and the page.
 const SEEDED = [
   ["color-contrast", "#x", "light", '<p id="x" style="color: light-dark(#bbb, #fff)">Pale text</p>'],
   ["color-contrast", "#x", "dark", '<p id="x" style="color: light-dark(#000, #333)">Text for the light scheme alone</p>'],
-  ["color-contrast", "#x", "phone", '<style>@media (max-width: 400px) { p { color: #bbb; background: #fff } }</style><p id="x">Pale on a phone</p>'],
+  ["color-contrast", "#x", "phone", '<style>@media (max-width: 400px) { p { color: #bbb; background: #fff; line-height: 2 } }</style><p id="x">Pale on a phone</p>'],
   ["image-alt", "#x", "desktop", '<img id="x" src="data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=" width="50" height="50">'],
   ["label", "#x", "desktop", '<input id="x">'],
   ["target-size", "#x", "phone", '<style>.s { width: 16px; height: 16px; padding: 0; border: 0; float: left }</style><button id="x" class="s">a</button><button class="s">b</button>'],
-  ["text-spacing", "#x", "phone", '<p id="x" style="width: 200px; height: 48px; overflow: hidden; margin: 0">Words that fill two lines of this small box</p>'],
-  ["text-spacing", "#y", "desktop", '<div style="width: 200px; height: 48px">Words that fill two lines of this small box</div><div id="y">The next words</div>'],
+  ["text-spacing", "#x", "phone", `<p id="x" style="width: 9.5ch; height: 48px; overflow: hidden; margin: 0">${TWO_LINES}</p>`],
+  ["text-spacing", "#y", "desktop", `<div style="width: 9.5ch; height: 48px">${TWO_LINES}</div><div id="y">The next words</div>`],
   ["reflow", "#x", "zoom", '<p id="x" style="width: 350px; margin-left: -16px">A block that is wider than the screen at 400%</p>'],
   ["reflow", "#x", "zoom", '<div id="x" tabindex="0" style="overflow-x: auto"><p style="width: 340px">Long lines in a box that a person must scroll to the side for each line</p></div>'],
   ["reflow", "#x", "zoom", '<div style="overflow-x: hidden"><p id="x" style="width: 340px">Long lines in a box that hides their end, and nobody can bring it into view</p></div>'],

@@ -3,6 +3,7 @@
 
 // The search that the skill design names runs here, and each of its commands finds something.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";

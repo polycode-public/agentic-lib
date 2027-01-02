@@ -3,16 +3,18 @@
 
 // The whole read, with a function in place of git, GitHub and AWS, and the lines of each view, which skills read.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { HERE } from "../../lib/repositories.mjs";
+import { boardElsewhere } from "../../lib/state/board.mjs";
 import { handoverPath } from "../../lib/state/handover.mjs";
 import { joinState, readEvents, readFile, readState, writeFile } from "../../lib/state/state.mjs";
-import { boardView, handoverView, issuesView, repositoriesView, roadmapView, workersView } from "../../lib/state/views.mjs";
+import { boardView, handoverView, issuesView, newIssuesView, repositoriesView, roadmapView, workersView } from "../../lib/state/views.mjs";
 
 const NOW = new Date("2027-01-05T12:00:00Z");
 const LATER = new Date("2027-01-05T12:14:00Z");
@@ -42,7 +44,7 @@ const names = pools.garden;
 
 const issues = [{ number: 9, title: "[ALARM] prod-env-x", url: "u", createdAt: "2027-01-02T10:00:00Z", updatedAt: "2027-01-03T10:00:00Z", labels: [{ name: "alarm" }, { name: "ops" }] }, { number: 4, title: "t", pull_request: {}, labels: [] }].map(({ url, createdAt, updatedAt, ...one }) => ({ ...one, html_url: url, created_at: createdAt, updated_at: updatedAt }));
 const pull = { number: 4, title: "t", html_url: "u", draft: false, head: { ref: "claude/a", sha: "f00" }, created_at: "c" };
-const worker = (task, { setups = [] } = {}) => ({ pushedAt: "p", branches: { totalCount: 3 }, setups: { nodes: setups.map((name) => ({ name, target: { committedDate: "2027-01-04T10:00:00Z", message: `x\n\nClaude-Session: https://claude.ai/code/session_${name.split("-")[0]}` } })) }, tasks: { text: task }, lease: null, collab: { target: { history: { nodes: [{ committedDate: "2027-01-05T11:30:00Z" }] } } } });
+const worker = (task, { setups = [] } = {}) => ({ pushedAt: "p", branches: { totalCount: 3 }, setups: { nodes: setups.map((name) => ({ name, target: { committedDate: "2027-01-04T10:00:00Z", message: `x\n\nClaude-Session: https://claude.ai/code/session_${name.split("-")[0]}` } })) }, tasks: { text: task }, lease: { text: "leased: 2027-01-05T11:00:00Z\n" }, collab: { target: { history: { nodes: [{ oid: "q", committedDate: "2027-01-05T11:30:00Z" }] }, leases: { nodes: [{ oid: "l", committedDate: "2027-01-05T11:00:00Z" }] }, newest: { nodes: [{ oid: "q" }, { oid: "l" }] } } } });
 
 function graphqlAnswer(query) {
   if (query.includes("collab:.collab")) return { anvil: worker("task: ab1\nbase: main\n", { setups: ["anvil-setup-aaaaaaa"] }), bugle: worker("task: ab2\n", { setups: ["bugle-setup-bbbbbbb"] }), cyclone: worker("") };
@@ -56,6 +58,7 @@ function restAnswer(path) {
   if (path.includes("/pulls/4")) return { ...pull, mergeable_state: "clean" };
   if (path.includes("/pulls?")) return isGarden ? [pull] : [];
   if (path.includes("/issues?")) return isGarden ? issues : [];
+  if (/^repos\/org\/garden-cloud-\w+$/.test(path)) return { pushed_at: "2027-01-05T11:00:00Z" };
   if (path.includes("/actions/workflows")) return { workflows: [{ id: 1, name: "deploy" }] };
   if (path.includes("/actions/runs?")) return { workflow_runs: [{ id: 7, workflow_id: 1, name: "deploy of a change", head_branch: "main", head_sha: "abc", event: "push", status: isGarden ? "queued" : "completed", created_at: "2027-01-05T11:00:00Z" }] };
   throw new Error(`no answer for ${path}`);
@@ -149,6 +152,26 @@ test("the view of the issues has the label and the days of each, and never none 
   assert.equal(issuesView(await read({ down: ["gh api"] }), NOW).filter((line) => line.startsWith("- UNKNOWN: the issues were not read")).length, 2);
 });
 
+test("an open issue that no row and no plan names is listed one time, and with none there is no line", async () => {
+  const issue = (number, title, labels = []) => ({ number, title, labels });
+  const at = "2027-01-05T12:00:00Z";
+  const stateOf = (issuesOf) => ({ repositories: Object.fromEntries(Object.entries(issuesOf).map(([name, value]) => [name, { github: name === "supervisor" ? "org/factory" : `org/${name}`, folder: name, issues: { at, value } }])) });
+  const garden = [18, 19, 20, 21, 22, 23].map((number) => issue(number, `Title ${number}`));
+  const texts = ["- [ ] **AB1. One.** Text, garden #18 and #19.\n- [ ] **AB2. Two.** https://github.com/org/garden/issues/20.", "# PLAN: x\n\n- [ ] **AB3. Three.** org/garden#21, and shop #22. 1 of garden #230.\n"];
+  assert.deepEqual(newIssuesView(stateOf({ supervisor: [issue(18, "Of this one")], garden }), texts, NOW), ["- supervisor #18 Of this one", "- garden #22 Title 22", "- garden #23 Title 23"]);
+  assert.deepEqual(newIssuesView(stateOf({ garden: garden.slice(0, 4) }), texts, NOW), [], "each has its place");
+  // Part 3 of the board has the alarms.
+  assert.deepEqual(newIssuesView(stateOf({ garden: [issue(40, "[ALARM] x", ["alarm"])] }), texts, NOW), []);
+  // In a repository that stands alone a number needs no name before it.
+  assert.deepEqual(newIssuesView(stateOf({ supervisor: [issue(5, "a"), issue(6, "b")] }), ["- [ ] **AB1. One.** #5."], NOW), ["- supervisor #6 b"]);
+  // The rows are in the supervisor, so each issue would look new here.
+  const [line, ...more] = newIssuesView(stateOf({ supervisor: [issue(5, "a")] }), ["# NEXT\n\n**The board is in**: `../factory/NEXT.md` of `org/factory`.\n"], NOW);
+  assert.match(line, /^- THE BOARD IS IN \.\.\/factory\/NEXT\.md of org\/factory\./);
+  assert.deepEqual(more, []);
+  const unread = newIssuesView(await read({ down: ["gh api"] }), texts, NOW);
+  assert.ok(unread.every((line) => /^- UNKNOWN: the issues of (supervisor|garden) were not read/.test(line)) && unread.length === 2, unread.join("\n"));
+});
+
 test("the view of the workers, with and without a base", async () => {
   const head = "worker   setup          task                   branch             status    landed";
   const rest = ["bugle    current        ab2                    -                  busy(30m) -", "cyclone  needed         -                      -                  idle      -"];
@@ -202,10 +225,11 @@ test("a read that fails with no earlier file is unknown, and never none", async 
   assert.deepEqual([state.alarms.value, state.workers.anvil.value], [null, null]);
 });
 
-test("where GitHub refuses GraphQL, a repository has its own facts, and what GraphQL reads is unknown with the cause", async () => {
-  const state = await read({ down: ["graphql"] });
+test("where GitHub refuses GraphQL, a repository has its own facts, and a worker that git does not read either is unknown with the cause", async () => {
+  // work.test.mjs has the workers that git reads. Here it does not make the repository for them.
+  const state = await read({ down: ["graphql", "git --bare"] });
   assert.deepEqual(repositoriesView(state, NOW), repositoriesView(await read(), NOW));
-  assert.ok(workersView(state, names, NOW).includes("UNKNOWN: anvil was not read (gh: GitHub GraphQL is not available (HTTP 403)). There is no earlier read."));
+  assert.ok(workersView(state, names, NOW).includes("UNKNOWN: anvil was not read (no answer in 20 seconds). There is no earlier read."));
   assert.deepEqual(handoverView(state, NOW), handoverView(await read(), NOW));
   assert.equal(state.alarms.unknown, undefined);
 });
@@ -290,7 +314,8 @@ test("the file: written whole, read back, and absent before the first read", () 
   assert.throws(() => readFile(file), /was not read/);
 });
 
-test("bin/state prints one roadmap, and stops at a name that NEXT.md does not have and at another view", { skip: !existsSync(join(HERE, "NEXT.md")) && "there is no NEXT.md" }, () => {
+const noBoard = !existsSync(join(HERE, "NEXT.md")) ? "there is no NEXT.md" : Boolean(boardElsewhere(readFileSync(join(HERE, "NEXT.md"), "utf8"))) && "its supervisor has the board";
+test("bin/state prints one roadmap, and stops at a name that NEXT.md does not have and at another view", { skip: noBoard }, () => {
   const run = (...args) => spawnSync(process.execPath, [join(HERE, "bin/state"), ...args, "--out", join(work, "program.json")], { encoding: "utf8" });
   const all = run("board", "--roadmap", "all");
   assert.deepEqual([all.status, all.stdout.split("\n")[0].slice(0, 15)], [0, "- Roadmap: all."], all.stderr);

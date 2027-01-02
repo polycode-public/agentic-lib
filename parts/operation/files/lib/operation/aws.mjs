@@ -4,12 +4,11 @@
 // What the watch and the measures read from AWS. Nothing here writes.
 
 import { execFileSync } from "node:child_process";
+import { signIn } from "../../infra/lib/names.mjs";
 
-export function makeAws({ region, profile }) {
-  const env = { ...process.env };
-  // A workflow signs in by environment variables. A laptop has the profile of repositories.toml.
-  if (!env.AWS_ACCESS_KEY_ID && !env.AWS_PROFILE) env.AWS_PROFILE = profile;
-  return (words, at = region) => {
+export function makeAws(names) {
+  const env = signIn(names);
+  return (words, at = names.region) => {
     try {
       return JSON.parse(execFileSync("aws", [...words, "--region", at, "--output", "json"], { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 2 ** 26 }));
     } catch (error) {

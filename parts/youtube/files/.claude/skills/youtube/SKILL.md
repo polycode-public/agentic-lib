@@ -102,8 +102,9 @@ holds the film, do this:
 ## The quota
 
 A day has 10,000 units and 100 uploads, and starts at midnight Pacific time. Captions cost 400 units, or 450 to replace, and each other
-write costs 50. `apply` counts the plan before it writes, and writes nothing when the plan does not fit. It knows only what this
-machine used. Google's own count: https://console.cloud.google.com/apis/api/youtube.googleapis.com/quotas
+write costs 50. `plan` says how many days it takes. `apply` does what fits in today and says what is left: run it again the next day. It
+begins a film only when the day has units for all of its steps, and a playlist goes on where it stopped. It knows only what this
+machine used, so another program of the project can still end a day early. The next run then ends the film that was begun. Run one `apply` at a time: a second one in the same folder stops, and one on another computer does not see the first. Google's own count: https://console.cloud.google.com/apis/api/youtube.googleapis.com/quotas
 
 ## A film that is on the channel and in no file
 

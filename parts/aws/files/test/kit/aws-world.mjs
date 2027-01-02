@@ -6,6 +6,7 @@
 // call that they do not know fails, so a new call of a program shows in the tests. `cdk deploy --app <folder>` puts the
 // templates of the folder in the world with a copy of each function beside the file, so that a test can serve what is live.
 
+import "./own-env.mjs";
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,12 +20,14 @@ export const REPOSITORY_ID = "34";
 const REGIONS = ["eu-west-2", "us-east-1", "ap-south-1"];
 const tagged = (tags) => Object.entries(tags).map(([Key, Value]) => ({ Key, Value }));
 
-export function makeWorld({ facts = "", ...given } = {}) {
+// `profile` is the fact aws_profile, and null gives the facts of a repository that a person set up with a browser alone.
+export function makeWorld({ facts = "", profile = "sandbox", ...given } = {}) {
   const root = mkdtempSync(join(tmpdir(), "aws-world-"));
   const programs = join(root, "programs");
   const repository = join(root, "app");
-  for (const part of ["bin", "lib", "infra"]) cpSync(join(HERE, part), join(repository, part), { recursive: true });
-  writeFileSync(join(repository, "repositories.toml"), `[supervisor]\nfolder = "app"\ngithub = "owner/app"\naws_account = "${ACCOUNT}"\naws_profile = "sandbox"\naws_region = "eu-west-2"\n${facts}`);
+  // The part headless has settings that its setup reads.
+  for (const part of ["bin", "lib", "infra", "headless"].filter((name) => existsSync(join(HERE, name)))) cpSync(join(HERE, part), join(repository, part), { recursive: true });
+  writeFileSync(join(repository, "repositories.toml"), `[supervisor]\nfolder = "app"\ngithub = "owner/app"\naws_account = "${ACCOUNT}"\n${profile ? `aws_profile = "${profile}"\n` : ""}aws_region = "eu-west-2"\n${facts}`);
   mkdirSync(join(repository, "node_modules/.bin"), { recursive: true });
   mkdirSync(programs);
   for (const file of [join(programs, "aws"), join(programs, "gh"), join(repository, "node_modules/.bin/cdk")]) {
@@ -44,7 +47,7 @@ export function makeWorld({ facts = "", ...given } = {}) {
       const args = given.filter((word) => word !== more);
       const before = read().calls.length;
       const env = { ...process.env, AWS_WORLD: file, PATH: `${programs}${delimiter}${process.env.PATH}` };
-      delete env.AWS_PROFILE;
+      for (const name of ["AWS_PROFILE", "AWS_ACCESS_KEY_ID", "AWS_CONTAINER_CREDENTIALS_FULL_URI"]) delete env[name];
       delete env.DEPLOY_STAGE;
       Object.assign(env, more);
       const { status, stdout, stderr } = spawnSync(join(repository, "bin", program), args, { cwd: root, encoding: "utf8", env });
@@ -77,6 +80,20 @@ function deployOne(world, folder, { properties, environment }, name) {
   world.stacks = [...world.stacks.filter((other) => other !== before), stack];
 }
 
+// `refusal` is what AWS refuses in one stack: { stack, id, type, reason }. A new stack stays as an empty one, and another keeps what it had.
+function takeBack(world, { properties, environment }, name) {
+  const { id, type, reason } = world.refusal;
+  const before = world.stacks.find(({ StackName, StackStatus }) => StackName === name && StackStatus !== "ROLLBACK_COMPLETE");
+  const at = new Date().toISOString();
+  const stack = { ...(before ?? stackOf(name, properties.tags ?? {}, { region: environment.split("/").at(-1), CreationTime: at })), StackStatus: before ? "UPDATE_ROLLBACK_COMPLETE" : "ROLLBACK_COMPLETE", LastUpdatedTime: at };
+  const word = before ? "UPDATE" : "CREATE";
+  const event = (LogicalResourceId, ResourceType, ResourceStatus, ResourceStatusReason, PhysicalResourceId = "") => ({ LogicalResourceId, ResourceType, ResourceStatus, ResourceStatusReason, PhysicalResourceId });
+  const own = (status) => event(name, "AWS::CloudFormation::Stack", status, undefined, stack.StackId);
+  const older = [own("UPDATE_ROLLBACK_COMPLETE"), event("Older", "AWS::S3::Bucket", "UPDATE_FAILED", "an older fault"), own("UPDATE_IN_PROGRESS")];
+  stack.events = [own(stack.StackStatus), event("Files", "AWS::S3::Bucket", `${word}_FAILED`, `Resource ${word === "CREATE" ? "creation" : "update"} cancelled`), event(id, type, `${word}_FAILED`, reason), own(`${word}_IN_PROGRESS`), ...older];
+  world.stacks = [...world.stacks.filter(({ StackName }) => StackName !== name), stack];
+}
+
 function answer(program, words, world) {
   const option = (name) => words[words.indexOf(name) + 1];
   const role = () => world.roles[option("--role-name")];
@@ -89,6 +106,8 @@ function answer(program, words, world) {
   };
   const bucketsOf = () => (world.stacks.some(({ StackId }) => StackId === option("--stack-name")) && world.buckets?.[option("--stack-name").split("/")[1]]) || [];
   const document = () => JSON.parse(readFileSync(option("--policy-document").replace("file://", ""), "utf8"));
+  // No machine has a profile with an empty name, and a runner has none at all.
+  if (program === "aws" && (process.env.AWS_PROFILE === "" || (process.env.AWS_PROFILE && process.env.AWS_ACCESS_KEY_ID))) return { call: "aws", error: `The config profile (${process.env.AWS_PROFILE}) could not be found` };
   const call = program === "aws" ? `aws ${words[0]} ${words[1]}` : program === "cdk" ? `cdk ${words[0]}` : `gh ${words[0]}`;
 
   const calls = {
@@ -125,6 +144,13 @@ function answer(program, words, world) {
       }
       return world.closed.includes(option("--region")) ? absent("An error occurred (AccessDenied)") : json({ Stacks: inRegion() });
     },
+    "aws cloudformation describe-stack-events": () => json({ StackEvents: inRegion().find(({ StackId }) => StackId === option("--stack-name")).events ?? [] }),
+    // `quota` is how many requests the functions can work on at once, and `kept` what each function keeps of it: { <function>: 5 }.
+    "aws lambda get-account-settings": () => {
+      const quota = world.quota ?? 1000;
+      return json({ AccountLimit: { ConcurrentExecutions: quota, UnreservedConcurrentExecutions: quota - Object.values(world.kept ?? {}).reduce((sum, count) => sum + count, 0) } });
+    },
+    "aws lambda get-function-concurrency": () => (world.kept?.[option("--function-name")] === undefined ? absent("An error occurred (ResourceNotFoundException)") : json({ ReservedConcurrentExecutions: world.kept[option("--function-name")] })),
     "aws cloudformation delete-stack": () => save(() => {}),
     // A stack that another one takes a value from stays until the other is gone.
     "aws cloudformation wait": () => {
@@ -153,11 +179,16 @@ function answer(program, words, world) {
       const { artifacts } = JSON.parse(readFileSync(join(folder, "manifest.json"), "utf8"));
       const named = words.slice(1, words.findIndex((word, index) => index > 0 && word.startsWith("--") && word !== "--all")).filter((word) => word !== "--all");
       const stacks = Object.entries(artifacts).filter(([name, { type }]) => type === "aws:cloudformation:stack" && (named.length === 0 || named.includes(name)));
+      world.parameters_given = words.filter((_word, index) => words[index - 1] === "--parameters");
       for (const [id, artifact] of stacks) {
         const name = artifact.properties.stackName ?? id;
         if (world.failing === name) {
           delete world.failing;
           return { ...absent(`${name}: UPDATE_ROLLBACK_COMPLETE`), write: true };
+        }
+        if (world.refusal?.stack === name) {
+          takeBack(world, artifact, name);
+          return { ...absent(`${name} failed`), write: true };
         }
         deployOne(world, folder, artifact, name);
       }

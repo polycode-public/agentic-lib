@@ -4,6 +4,7 @@
 // No command replaces or deletes a file that a person wrote, unless the person gives --adopt. Each command that writes runs
 // here on a repository that has files of its own. Then the answers to a machine that lacks something.
 
+import "../kit/test/kit/own-env.mjs";
 import { spawnSync } from "child_process";
 import { chmodSync, existsSync, lstatSync, readdirSync, rmSync, symlinkSync } from "fs";
 import { dirname, join } from "path";
@@ -102,6 +103,8 @@ else if (path[0] === "git") {
   return { PATH: `${folder}:${process.env.PATH}`, calls };
 }
 
+// A path as a shell takes it, in a pattern. The temporary folder of a machine can have a space.
+const asWord = (path) => RegExp.escape(/^[\w./-]+$/.test(path) ? path : `'${path}'`);
 const command = (...args) => run(lib, ...args, "--target", repo);
 const mission = (name) => read(lib, `missions/${name}.md`);
 
@@ -113,7 +116,7 @@ function expectStop(args, paths) {
   expect(lines[0]).toMatch(/^Nothing is written: these are yours/);
   expect(lines.slice(1, -1).map((line) => line.trim().split(": ")[0])).toEqual(expect.arrayContaining(paths));
   expect(lines).toHaveLength(paths.length + 2);
-  expect(lines.at(-1)).toMatch(new RegExp(`run: npx .*@9\\.0\\.0 ${args.join(" ")} --adopt --target ${repo}$`));
+  expect(lines.at(-1)).toMatch(new RegExp(`run: npx .*@9\\.0\\.0 ${args.join(" ")} --adopt --target ${asWord(repo)}$`));
   expect(tree(repo)).toEqual(before);
 }
 
@@ -130,7 +133,7 @@ describe("the engine in a repository with files of its own and no pin", () => {
       expect(code).toBe(1);
       for (const path of [...laid, "INTENT.md"]) expect(out).toContain(`\n  ${path}\n`);
       expect(out).not.toContain("main.js");
-      expect(out).toMatch(new RegExp(`init --mission ${MISSION} --adopt --target ${repo}\\n$`));
+      expect(out).toMatch(new RegExp(`init --mission ${MISSION} --adopt --target ${asWord(repo)}\\n$`));
       expect(tree(repo)).toEqual(before);
 
       expect(command(...args, "--adopt").code).toBe(0);
@@ -188,7 +191,9 @@ describe("the engine in a repository with files of its own and no pin", () => {
         encoding: "utf8",
       });
     expect(at(repo).stderr).toMatch(/ add engine --adopt\n$/);
-    expect(at(newFolder(), "--target", repo).stderr).toMatch(new RegExp(` add engine --adopt --target ${repo}\\n$`));
+    expect(at(newFolder(), "--target", repo).stderr).toMatch(
+      new RegExp(` add engine --adopt --target ${asWord(repo)}\\n$`),
+    );
   });
 
   it("runs a second time, and takes another mission, with no --adopt", () => {
@@ -209,7 +214,7 @@ describe("the engine in a repository with files of its own and no pin", () => {
           .map((line) => line.trim())
           .sort(),
       ).toEqual([...paths, "package.json"].sort());
-      expect(lines.at(-1)).toMatch(/ init --purge --adopt --target \S+$/);
+      expect(lines.at(-1)).toMatch(/ init --purge --adopt --target (\S+|'[^']+')$/);
     }
     expect(command(...args, "--adopt", "--dry-run").code).toBe(0);
     expect(tree(repo)).toEqual(before);
@@ -231,7 +236,7 @@ describe("the engine in a repository with a pin", () => {
       const { code, out } = command(...args);
       expect(code).toBe(1);
       for (const path of ["INTENT.md", "AGENTS.md"]) expect(out).toContain(`\n  ${path}\n`);
-      expect(out).toMatch(new RegExp(`add engine --mission ${MISSION} --adopt --target ${repo}\\n$`));
+      expect(out).toMatch(new RegExp(`add engine --mission ${MISSION} --adopt --target ${asWord(repo)}\\n$`));
       expect(tree(repo)).toEqual(before);
       expect(command(...args, "--adopt").code).toBe(0);
       expect(read(repo, "INTENT.md")).toBe(mission(MISSION));
@@ -319,7 +324,7 @@ describe("the other commands keep what the person wrote", () => {
       const { code, out } = run(next, ...args, "--target", repo);
       expect(code).toBe(1);
       expect(out).toContain("\n  lib/new.mjs\n");
-      expect(out).toMatch(new RegExp(`@9\\.1\\.0 ${args.join(" ")} --adopt --target ${repo}\\n$`));
+      expect(out).toMatch(new RegExp(`@9\\.1\\.0 ${args.join(" ")} --adopt --target ${asWord(repo)}\\n$`));
       expect(tree(repo)).toEqual(before);
     },
   );
@@ -376,9 +381,14 @@ describe("what the machine or the folder lacks", () => {
       join(lib, "bin/agentic-lib.js"),
       "init",
     ];
-    const { status, stdout, stderr } = spawnSync(process.execPath, [...all, "--target", repo], { encoding: "utf8" });
-    expect([status, stdout]).toEqual([1, ""]);
     const version = readJson(ROOT, "package.json").engines.node.replace(">=", "");
+    // A machine of claude.ai has the later one beside it. This is the command that the later one got already.
+    const env = { ...process.env, AGENTIC_LIB_NODE: `/opt/node${Number.parseInt(version, 10)}/bin` };
+    const { status, stdout, stderr } = spawnSync(process.execPath, [...all, "--target", repo], {
+      encoding: "utf8",
+      env,
+    });
+    expect([status, stdout]).toEqual([1, ""]);
     expect(stderr).toBe(
       `agentic-lib needs Node.js ${version} or later, and this is 22.24.0. Install it, then run the command again.\n`,
     );

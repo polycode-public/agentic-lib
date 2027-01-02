@@ -3,6 +3,7 @@
 
 // A world for the tests of a tick: a supervisor repository with clones of one origin, and GitHub's record of the pushes.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

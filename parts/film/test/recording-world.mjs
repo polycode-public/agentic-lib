@@ -3,6 +3,7 @@
 
 // Recordings that ffmpeg makes, and the eyes of the tests: what a frame shows of the recording's own time, and what its clock says.
 
+import "../../../kit/test/kit/own-env.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

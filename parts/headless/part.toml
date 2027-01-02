@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026-2027 Polycode Limited
+
+summary = "A skill runs in GitHub Actions with nobody there, and a cap for each run, each day and each month holds its cost."
+suits = [
+  "a repository whose board must stay ready between the sessions",
+  "several repositories that go on by themselves and share one limit of a month",
+]
+proof = "`bin/headless look` shows a line for a run with what it cost, and a run that would pass a cap does not start."
+requires = ["github-settings"]
+
+once = ["headless/settings.mjs"]
+
+[needs]
+accounts = ["an account of the Claude Console, or an AWS account with Amazon Bedrock and the part aws"]
+secrets = ["ANTHROPIC_API_KEY: the model. With the role of Amazon Bedrock there is no secret"]
+cost = "What the person sets, in US dollars: no run starts that can pass the cap of the month. The caps on offer are provisional: 1 for a run, 5 for a day, 50 for a month. The cost is the estimate of Claude Code, and the bill can differ."
+person = [
+  "make the key in a workspace of its own with a limit of spend, or run bin/headless-setup for Amazon Bedrock and set a budget in AWS",
+  "set can_approve_pull_request_reviews to true in .github/github-settings.jsonc, so that a run can open its draft pull request",
+  "choose the three caps and switch it on: bin/headless on",
+  "read each draft pull request, and answer its questions",
+]

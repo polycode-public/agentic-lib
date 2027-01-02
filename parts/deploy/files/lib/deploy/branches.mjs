@@ -45,6 +45,13 @@ export function problemsOfAssembly(folder, { prefix, repository, stage, account 
   return problems;
 }
 
+// The names of the parameters of each template in a folder: { <stack>: [<name>] }.
+export function parametersIn(folder) {
+  const { artifacts = {} } = JSON.parse(readFileSync(join(folder, "manifest.json"), "utf8"));
+  const stacks = Object.entries(artifacts).filter(([, { type }]) => type === "aws:cloudformation:stack");
+  return Object.fromEntries(stacks.map(([id, { properties }]) => [properties.stackName ?? id, Object.keys(JSON.parse(readFileSync(join(folder, basename(properties.templateFile)), "utf8")).Parameters ?? {})]));
+}
+
 // The regions in which a branch can have left a stack, also after main dropped its own stack there: those that a policy of
 // infra/iam/ gives the deploy role, and us-east-1, where AWS keeps the firewall of CloudFront.
 export function regionsOfRole(root) {

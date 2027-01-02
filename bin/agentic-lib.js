@@ -6,7 +6,9 @@
 // A command <name> is the file src/commands/<name>.mjs. It exports `run(args)`, which gives the exit code (none is 0),
 // and `help`, its lines for the help text. src/README.md describes the interface.
 
-import { readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
 import { WrongUsage } from "../src/refusal.mjs";
 
 // Before a command is loaded: an older Node.js can fail on its code, and the laid programs need this version too.
@@ -14,6 +16,12 @@ const needed = /\d[\d.]*/.exec(
   JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).engines.node,
 )[0];
 if (Number.parseInt(process.versions.node, 10) < Number.parseInt(needed, 10)) {
+  // A machine of claude.ai has Node.js 22 first on PATH, and the later one beside it in /opt/node<major>. The variable stops a loop.
+  const beside = `/opt/node${Number.parseInt(needed, 10)}/bin`;
+  if (existsSync(join(beside, "node")) && process.env.AGENTIC_LIB_NODE !== beside) {
+    const env = { ...process.env, PATH: `${beside}${delimiter}${process.env.PATH}`, AGENTIC_LIB_NODE: beside };
+    process.exit(spawnSync(join(beside, "node"), process.argv.slice(1), { stdio: "inherit", env }).status ?? 1);
+  }
   console.error(
     `agentic-lib needs Node.js ${needed} or later, and this is ${process.versions.node}. Install it, then run the command again.`,
   );

@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { requestCode, responseCode } from "../../infra/lib/site-edge.mjs";
-import { namesOf } from "../../infra/lib/names.mjs";
+import { namesOf, signIn } from "../../infra/lib/names.mjs";
 import settings from "../../site/settings.mjs";
 import { HERE, readRepositories } from "../repositories.mjs";
 import { checkHeaders, checkRate, checkRefused, isAbsent } from "../site/checks.mjs";
@@ -23,7 +23,7 @@ const verdict = (wrong, right) => {
   if (wrong.length > 0) process.exitCode = 1;
   else console.log(right);
 };
-const signedIn = () => ({ ...process.env, AWS_PROFILE: process.env.AWS_PROFILE || namesOf(readRepositories().supervisor).profile });
+const signedIn = () => signIn(namesOf(readRepositories().supervisor));
 
 async function driftOf(names, env) {
   const aws = (region, ...words) => JSON.parse(execFileSync("aws", ["cloudformation", ...words, "--region", region, "--output", "json"], { encoding: "utf8", env }));
@@ -55,8 +55,8 @@ const commands = {
   },
   headers: async ({ address }) => verdict([...(await checkHeaders(address)), ...(await isAbsent(address))], `${address} has each header, and its error page shows nothing`),
   async rate({ address, requests, seconds }) {
-    const { served, refused, wrong } = await checkRate(address, { requests: Number(requests ?? 6000), seconds: Number(seconds ?? 240) });
-    verdict(wrong, `refused with ${refused} after ${served} requests`);
+    const { served, refused, waited, wrong } = await checkRate(address, { limit: Number(requests ?? settings.requests), seconds: Number(seconds ?? 120) });
+    verdict(wrong, `refused with ${refused} after ${served} requests, ${waited} seconds after the first one. The firewall refuses this address for about five minutes more`);
   },
   direct: async ({ address }) => verdict(await checkRefused(address, address), `${address} refuses a direct request`),
   drift: async ({ stage }) => verdict(await driftOf(namesOf(readRepositories().supervisor, { DEPLOY_STAGE: stage }), signedIn()), "no resource was changed by hand"),
@@ -71,7 +71,8 @@ try {
   if (!Object.hasOwn(commands, name ?? "") || rest.length > 0 || needsAddress !== (address !== undefined) || (name === "empty" && !values.confirm) || (needsAddress && !URL.canParse(address))) throw Object.assign(new Error(USAGE), { usage: true });
   await commands[name]({ ...values, address });
 } catch (error) {
-  const usage = error.usage || error.code?.startsWith("ERR_PARSE_ARGS");
+  // A program that this one started gives its exit status as the code.
+  const usage = error.usage || String(error.code).startsWith("ERR_PARSE_ARGS");
   console.error(usage ? USAGE : `bin/site: ${error.stderr || error.message}`);
   process.exitCode = usage ? 2 : 1;
 }

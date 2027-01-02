@@ -3,8 +3,9 @@
 
 // The text of each view. The skills read these lines, so a line keeps its form.
 
-import { scopeOf } from "./board.mjs";
+import { boardElsewhere, scopeOf } from "./board.mjs";
 import { ageText } from "./reading.mjs";
+import { taskNow } from "./workers.mjs";
 
 // The lines of one reading. After a read that failed they are "UNKNOWN", and then the last good lines with their age.
 function linesOf({ at, value, unknown }, missing, print, now) {
@@ -13,8 +14,12 @@ function linesOf({ at, value, unknown }, missing, print, now) {
   return at ? [`${first} The last good read is ${ageText(at, now)}:`, ...print(value).map((line) => `  ${line}`)] : [`${first} There is no earlier read.`];
 }
 
+// What a repository shows whose board is in its supervisor.
+const elsewhereLines = (board) => (board?.elsewhere ? [`- THE BOARD IS IN ${board.elsewhere.file} of ${board.elsewhere.github}. This repository has none: make no board, no row and no plan here. Open the session in that repository, and run the same skill there`] : []);
+
 export function boardView({ board, plans, waveSets }, now) {
   return [
+    ...elsewhereLines(board.value),
     ...linesOf(board, "the board was not read", ({ rows }) => [`- ${rows.length} board rows`], now),
     ...linesOf(plans, "the plans were not read", (files) => [`- ${files.length} plans`], now),
     ...linesOf(waveSets, "the wave sets were not read", (files) => [`- ${files.length} wave sets`], now),
@@ -25,6 +30,7 @@ export function boardView({ board, plans, waveSets }, now) {
 export function roadmapView({ board, plans, waveSets }, name) {
   const unread = Object.entries({ "the board": board, "the plans": plans, "the wave sets": waveSets }).filter(([, { unknown }]) => unknown);
   if (unread.length) return unread.map(([what, { unknown }]) => `- UNKNOWN: ${what} could not be read (${unknown.cause}).`);
+  if (board.value.elsewhere) return elsewhereLines(board.value);
   const scope = scopeOf({ board: board.value, plans: plans.value, waveSets: waveSets.value }, name);
   const tag = ({ roadmap }) => `[${roadmap ?? "no roadmap"}]`;
   const named = (list, nameOf) => `${list.length}${list.length ? ` (${list.map(nameOf).join(", ")})` : ""}`;
@@ -72,10 +78,34 @@ export function issuesView({ repositories }, now) {
   ]);
 }
 
+// Whether a text names an issue: by its address, as <owner>/<name>#18, or by its number after the name of its repository. In a list such as
+// "app #17 and #18" each number has that name. A number with no name is of this repository, when there is no other one.
+function namesIssue(text, { names, github, isAlone }, number) {
+  const own = `#${number}(?!\\d)`;
+  const after = `(?<![\\w-])(?:${names.map(RegExp.escape).join("|")})\\b[^\\n#]{0,20}(?:#\\d+(?:,| and|\\s)*)*${own}`;
+  const forms = [`${RegExp.escape(github)}/issues/${number}(?!\\d)`, `${RegExp.escape(github)}${own}`, after, ...(isAlone ? [own] : [])];
+  return new RegExp(forms.join("|"), "i").test(text);
+}
+
+// The open issues that have no place on the board yet: no text of `texts`, which are NEXT.md and the plans, names them. Part 3 of the board has
+// the alarms. With none there is no line. A repository whose board is in its supervisor cannot say which issues are new: the rows are there.
+export function newIssuesView({ repositories }, texts, now) {
+  const elsewhere = boardElsewhere(texts[0]);
+  if (elsewhere) return elsewhereLines({ elsewhere });
+  const isAlone = Object.keys(repositories).length === 1;
+  return Object.entries(repositories).flatMap(([name, { github, folder, issues }]) => {
+    const about = { names: [name, folder, github.split("/")[1]].filter(Boolean), github, isAlone };
+    const isNew = ({ number, labels }) => !labels.includes("alarm") && !texts.some((text) => namesIssue(text, about, number));
+    return linesOf(issues, `the issues of ${name} were not read`, (value) => value.filter(isNew).map(({ number, title }) => `- ${name} #${number} ${title}`), now);
+  });
+}
+
 const columns = (worker, setup, task, branch, status, landed) => [worker.padEnd(8), setup.padEnd(14), task.padEnd(22), branch.padEnd(18), status.padEnd(9), landed].join(" ");
 
-// A worker's line shows the first task of its file.
-export function workerLine(name, { setup, tasks: [task] }) {
+// A worker's line shows the task that it does now or next, and the last one when each is answered.
+export function workerLine(name, value) {
+  const { setup } = value;
+  const task = taskNow(value);
   if (!task) return columns(name, setup.state, "-", "-", "idle", "-");
   const status = task.tip ? task.status : `${task.status}(${task.ageMinutes}m)`;
   return columns(name, setup.state, task.task, task.tip ?? "-", status, task.landed?.answer ?? "-");
@@ -87,6 +117,10 @@ export function workersView({ workers }, pool, now) {
     const { at, value, unknown } = workers[name] ?? { at: null, unknown: { cause: "the state file does not have it" } };
     if (!unknown) {
       if (value.setup.cause) notes.push(`UNKNOWN: the setup of ${name} (${value.setup.cause})`);
+      // `landed` is there when the command named a base.
+      for (const { task, tip, status, landed } of value.isOld ? [] : value.tasks) {
+        if (status === "done" && ["no", "?"].includes(landed?.answer)) notes.push(`to land: ${name} ${task} at ${tip}${landed.answer === "?" ? ` (not compared: ${landed.cause})` : ""}`);
+      }
       return workerLine(name, value);
     }
     notes.push(`UNKNOWN: ${name} was not read (${unknown.cause}). ${at ? `The last good read is ${ageText(at, now)}: ${workerLine(name, value)}` : "There is no earlier read."}`);

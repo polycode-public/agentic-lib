@@ -18,6 +18,9 @@
 # and, when a product has a pom.xml:
 #   JAVA_HOME=/opt/jdk25
 #   MAVEN_ARGS=-Dmaven.resolver.transport=wagon   (Maven's native transport does not trust the VM's proxy certificate)
+# and, when a product has a pyproject.toml:
+#   UV_SYSTEM_CERTS=1   (uv then trusts the certificates of the VM, and so its proxy. It is the name from uv 0.11 on, in place of
+#                       UV_NATIVE_TLS: https://docs.astral.sh/uv/reference/environment/#uv_system_certs, read on 2027-01-02)
 # Network access: Full.
 set -euo pipefail
 # Node 24; /opt/node22/bin precedes /usr/local/bin on PATH
@@ -59,7 +62,27 @@ if has pom.xml; then install_java; fi
 if has pyproject.toml; then install_uv; fi
 if [ -f package-lock.json ]; then npm ci; fi
 if [ -d node_modules/@playwright/test ]; then npx playwright install --with-deps chromium; fi
-if [ -f pyproject.toml ]; then uv sync; fi
+if [ -f pyproject.toml ]; then
+# A lock that git has is what the product tested. Without --frozen uv writes it anew when pyproject.toml moved.
+if git -c safe.directory='*' ls-files --error-unmatch uv.lock >/dev/null 2>&1; then uv sync --frozen; else uv sync; fi
+fi
+}
+# The files that git does not know and does not ignore, one a line, a folder with a slash at its end.
+untracked() { git -c safe.directory='*' status --porcelain --untracked-files=normal 2>/dev/null | sed -n 's/^?? //p' | sort || true; }
+# What the setup leaves, such as the uv.lock of a product that has none in git, is no work of the worker. The stop hook of claude.ai would ask for a
+# commit of it, and the next `uv run` would write it again. So this clone alone ignores it. `git add -f` adds one that a task asks for.
+setup_clean() {
+local before after exclude
+before=$(untracked)
+setup_checkout
+after=$(untracked)
+exclude=$(git -c safe.directory='*' rev-parse --git-path info/exclude)
+comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | while IFS= read -r path; do
+case $path in '' | '"'*) continue ;; esac
+mkdir -p "$(dirname "$exclude")"
+printf '/%s\n' "$path" >>"$exclude"
+echo "setup: this clone ignores /$path, which the setup made"
+done
 }
 # age v1.3.2 (the relay messages and the AWS credentials handoff); the sha256 is the
 # one GitHub records for the release asset, and the workflow of the AWS credentials pins the same release
@@ -183,10 +206,10 @@ if (process.argv[2] === "install") {
   if (output) console.log(JSON.stringify(output));
 }
 NEVER_WAIT
-if [ -d .git ]; then setup_checkout; else
+if [ -d .git ]; then setup_clean; else
 for d in */; do
 if [ -d "$d/.git" ]; then
-(cd "$d" && setup_checkout)
+(cd "$d" && setup_clean)
 (cd "$d" && NEVER_WAIT_SETUP=1 node /tmp/never-wait.mjs install) || echo "the never-wait hook is not installed"
 fi
 done

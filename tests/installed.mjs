@@ -4,6 +4,7 @@
 // Proves that the installed package works: it lays the kit and a part in an empty repository, and checks them there.
 // release.yml runs it in a clean folder, before the publication from the packed file and after it from npm.
 
+import "../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";

@@ -3,6 +3,7 @@
 
 // What bin/film says when a tool or an argument is wrong, and how it chooses the pictures, with no browser.
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";

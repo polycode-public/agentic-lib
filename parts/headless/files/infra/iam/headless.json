@@ -1,0 +1,11 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "CallOneModel",
+      "Effect": "Allow",
+      "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+      "Resource": ["arn:aws:bedrock:__REGION__:__ACCOUNT__:inference-profile/__PROFILE__", "arn:aws:bedrock:*::foundation-model/__MODEL__"]
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Polycode Limited
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -8,7 +9,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { flakyJobs, jobMinutes, prodDeploys, testRuns } from "../../lib/measure/ci.mjs";
+import { flakyJobs, jobMinutes, prodDeploys, pullsMerged, testRuns } from "../../lib/measure/ci.mjs";
 import { namedFiles, parseNamed, startText } from "../../lib/measure/documents.mjs";
 import { measuredMinutes } from "../../lib/intent/size.mjs";
 import { fieldsNotFound, findings, parseLimits, readLimits, setRanOn } from "../../lib/measure/findings.mjs";
@@ -84,8 +85,8 @@ test("runs give the deploys, the test runs, the job minutes and the jobs that fa
   assert.deepEqual(prodDeploys.of(runs), { runs: 2, succeeded: 1, failed: 1, cancelled: 0, medianMinutes: 30, slowestTenthMinutes: 30 });
   assert.deepEqual(testRuns.of(runs), { runs: 2, cancelled: 1, failed: 0 });
   const jobs = new Map([
-    ["test.ymlcancelled", [job("unit", "FAILURE", 10), job("skipped", "SKIPPED", 5)]],
-    ["test.ymlsuccess", [job("unit", "SUCCESS", 20)]],
+    ["test.ymlcancelled", [job("unit", "failure", 10), job("skipped", "skipped", 5)]],
+    ["test.ymlsuccess", [job("unit", "success", 20)]],
   ]);
   assert.deepEqual(jobMinutes.of(runs, jobs), { total: 30, cancelledRuns: 10 });
   assert.deepEqual(flakyJobs.of(runs, jobs), { count: 1, jobs: { "test.yml: unit": 1 } });
@@ -174,6 +175,48 @@ test("the runs of a day are read page by page, and the calls are counted", async
   const sources = makeSources(async () => JSON.stringify(pages.shift()));
   assert.equal((await sources.runs({ github: "o/r" }, "2030-01-05")).length, 3);
   assert.equal(sources.restCalls(), 2);
+});
+
+const noJq = spawnSync("jq", ["--version"]).error ? "jq is not installed" : false;
+// A cloud session gets a 403 from GraphQL. So the stand-in answers REST, and refuses the rest.
+const restOf = (answers, asked = []) => async (_command, [verb, path, , jq]) => {
+  asked.push(path);
+  const answer = answers.find(([start, page]) => path.startsWith(start) && path.endsWith(`page=${page}`));
+  if (verb !== "api" || !answer) throw new Error(`no answer for ${path}`);
+  return execFileSync("jq", ["-c", jq], { input: JSON.stringify(answer[2]), encoding: "utf8" });
+};
+
+test("the merged pull requests and the jobs of a day come by REST, page by page, with the jobs that a rerun replaced", { skip: noJq }, async () => {
+  let number = 0;
+  const pull = (merged, updated = merged) => ({ number: (number += 1), created_at: "2030-01-01T00:00:00Z", merged_at: merged && `${merged}T12:00:00Z`, updated_at: `${updated}T12:00:00Z` });
+  const twice = pull("2030-01-05");
+  const check = (name, conclusion) => ({ name, conclusion, started_at: "2030-01-05T10:00:00Z", completed_at: conclusion && "2030-01-05T10:10:00Z" });
+  const list = "repos/o/r/pulls?state=closed&sort=updated&direction=desc";
+  const suite = (id) => `repos/o/r/check-suites/${id}/check-runs?filter=all`;
+  const asked = [];
+  const sources = makeSources(
+    restOf(
+      [
+        // An update while the pages are read moves the last one of a page to the next page, so it comes twice.
+        // A pull request that was closed on the day was not merged, and a comment after the day moves an older one up.
+        [list, 1, [pull("2030-01-05", "2030-01-09"), ...Array(97).fill(pull("2030-01-06")), pull(null, "2030-01-05"), twice]],
+        [list, 2, [twice, ...Array(99).fill(pull("2030-01-04"))]],
+        [suite(7), 1, { total_count: 101, check_runs: [check("unit", "failure"), ...Array(99).fill(check("other", "skipped"))] }],
+        [suite(7), 2, { total_count: 101, check_runs: [check("unit", "success")] }],
+        [suite(8), 1, { total_count: 1, check_runs: [check("unit", null)] }],
+      ],
+      asked,
+    ),
+  );
+  const repository = { github: "o/r" };
+  const merged = await sources.merged(repository, "2030-01-05");
+  assert.deepEqual(merged, Array(2).fill({ createdAt: "2030-01-01T00:00:00Z", mergedAt: "2030-01-05T12:00:00Z" }));
+  assert.deepEqual(pullsMerged.of(merged), { merged: 2, medianHours: 108, slowestTenthHours: 108 });
+  const jobs = await sources.jobs(repository, [7, 8]);
+  const runs = [7, 8].map((id) => ({ path: ".github/workflows/test.yml", head_sha: "s", conclusion: "success", suite: id }));
+  assert.deepEqual(jobMinutes.of(runs, jobs), { total: 20, cancelledRuns: 0 });
+  assert.deepEqual(flakyJobs.of(runs, jobs), { count: 1, jobs: { "test.yml: unit": 1 } });
+  assert.equal(asked.length, 5);
 });
 
 test("--help prints the definition of each measure", () => {
@@ -320,7 +363,7 @@ test("a set that sub-agents built starts when its status first says approved, an
     const here = join(home, "one");
     const git = (at, ...args) => {
       const day = `2030-01-05T${at}:00Z`;
-      const { status, stderr } = spawnSync("git", ["-C", here, ...args], { encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "A", GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_NAME: "A", GIT_COMMITTER_EMAIL: "a@example.com", GIT_AUTHOR_DATE: day, GIT_COMMITTER_DATE: day } });
+      const { status, stderr } = spawnSync("git", ["-C", here, ...args], { encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "A", GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_NAME: "A", GIT_COMMITTER_EMAIL: "a@example.com", GIT_AUTHOR_DATE: day, GIT_COMMITTER_DATE: day } });
       assert.equal(status, 0, stderr);
     };
     const origin = join(home, "origin.git");

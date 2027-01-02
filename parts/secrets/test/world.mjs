@@ -3,6 +3,7 @@
 
 // A repository in a temporary folder that has the files of the part, for the tests.
 
+import "../../../kit/test/kit/own-env.mjs";
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -62,7 +63,12 @@ const body = () => { if (option("--body-file") !== "-") throw new Error("no body
 const issue = () => { const one = state.issues.find(({ number }) => String(number) === args[2]); if (!one) throw new Error("no issue " + args[2]); return one; };
 state.calls.push(what);
 if (state.broken) { console.error("HTTP 403"); process.exit(1); }
-if (what === "issue list") console.log(JSON.stringify(state.issues.filter(({ state, labels }) => state === "open" && labels.includes(option("--label")))));
+const asked = new URLSearchParams(args[1]?.split("?")[1]);
+if (what.startsWith("api repos/{owner}/{repo}/issues?")) {
+  const open = state.issues.filter(({ state, labels }) => state === asked.get("state") && labels.includes(asked.get("labels")));
+  const size = Number(asked.get("per_page"));
+  console.log(JSON.stringify(open.slice((asked.get("page") - 1) * size, asked.get("page") * size)));
+}
 else if (what === "label create") state.label = args[2];
 else if (what === "issue create") {
   if (state.label !== option("--label")) throw new Error("no label");

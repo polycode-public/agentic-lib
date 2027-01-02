@@ -22,6 +22,14 @@
 #   Bedrock lane   : var CLAUDE_CODE_USE_BEDROCK=1 + secret AWS_OIDC_ROLE (OIDC)
 #                    + var AWS_REGION=eu-west-2 + var ANTHROPIC_MODEL=<inference-profile-id>
 # See MODELS.md for the env-var matrix.
+#
+# fix-ci gives claude the log of the failed steps. The job `read` takes it, so the caller gives `actions: read`; without that
+# the run goes on with no log. Who starts such a run: a person who can start a workflow of the caller, or an owner, a member
+# or a collaborator by an event of the caller. The pull request of a fork is refused, and so is a run that a fork started on
+# the same commit. But a program of the tests can print what a stranger wrote, such as the title of an issue. So the text is
+# data, and it gives claude no right that the code of the pull request does not have: to change files, to run the tests and a
+# file, and to reach the network, with the key of the model in its environment. It has no token that writes. What it changes is
+# one commit on the branch of the pull request, with no workflow in it, and a person merges it.
 
 name: transform
 
@@ -192,12 +200,64 @@ jobs:
           fi
           printf '%s\n' "${CONTEXT}" > "${RUNNER_TEMP}/context.md"
 
+      # The output of programs, which is no instruction. Names of jobs and steps come from the pull request too, so each one is
+      # in a file, and in no script. A run without a log is no fault: claude runs the tests itself.
+      - name: Read the log of the failed steps
+        if: inputs.type == 'fix-ci' && steps.item.outputs.sha != ''
+        env:
+          SHA: ${{ steps.item.outputs.sha }}
+          HEAD_REF: ${{ steps.item.outputs.head_ref }}
+        run: |
+          set -euo pipefail
+          none() { echo "::notice::claude gets no log of a failed job: $1"; exit 0; }
+          RUNS="${RUNNER_TEMP}/runs.json"; JOBS="${RUNNER_TEMP}/jobs.json"; STEPS="${RUNNER_TEMP}/steps.tsv"; LOG="${RUNNER_TEMP}/failed.log"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${SHA}&per_page=100" > "${RUNS}" \
+            || none "the runs were not read. The workflow that calls this one needs actions: read under permissions."
+          # The last run of each workflow for this branch. A fork and another branch can have the same commit.
+          jq -r --arg own "${GITHUB_REPOSITORY}" --arg branch "${HEAD_REF}" '
+            [.workflow_runs[] | select(.head_repository.full_name == $own and .head_branch == $branch and (.event | IN("push", "pull_request")))]
+            | group_by([.workflow_id, .event]) | map(max_by(.run_number))[]
+            | select(.conclusion | IN("failure", "timed_out")) | .id' "${RUNS}" > "${RUNNER_TEMP}/failed-runs"
+          : > "${STEPS}"
+          while read -r run; do
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/jobs?per_page=100" > "${JOBS}" || continue
+            jq -r 'def failed: .conclusion | IN("failure", "timed_out", "cancelled");
+              .jobs[] | select(failed) | . as $job | (.steps // [])[] | select(failed and .started_at and .completed_at)
+              | [(if .conclusion == "cancelled" then 1 else 0 end), $job.id, .started_at[:19], .completed_at[:19], "\($job.name) / \(.name)"] | @tsv' "${JOBS}" >> "${STEPS}"
+          done < "${RUNNER_TEMP}/failed-runs"
+          [ -s "${STEPS}" ] || none "no run that ended has a failed step for this commit of the branch."
+          # Five steps, and the last 20 KB of each one. The steps that GitHub cancelled come last, because one that failed is often
+          # why: the first failure of a matrix cancels its other jobs.
+          sort -s -n -k 1,1 "${STEPS}" | cut -f 2- | sed -n 1,5p > "${STEPS}.first"
+          WAS_READ=""
+          # A line of a log starts with its time, and a step has the times that it ran.
+          while IFS=$'\t' read -r job from to name; do
+            printf '=== %s\n' "${name}"
+            # When gh fails, as for a log that expired, it prints the answer of GitHub where the log would be.
+            OF_JOB="${RUNNER_TEMP}/log-of-${job}"
+            [ -e "${OF_JOB}" ] || gh api "repos/${GITHUB_REPOSITORY}/actions/jobs/${job}/logs" > "${OF_JOB}" || : > "${OF_JOB}"
+            if [ ! -s "${OF_JOB}" ]; then echo "The log was not read."; echo; continue; fi
+            WAS_READ=yes
+            sed $'1s/^\xef\xbb\xbf//' "${OF_JOB}" \
+              | awk -v from="${from}" -v to="${to}" '
+                  /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T/ { at = substr($0, 1, 19); sub(/^[^ ]* ?/, "") }
+                  at >= from && at <= to' \
+              | { iconv -c -f UTF-8 -t UTF-8 || true; } | sed $'s/\x1b\\[[0-9;]*[A-Za-z]//g' | tr -d '\000-\010\013-\037\177' > "${OF_JOB}.step"
+            # From a file: the tail of Ubuntu 26.04 gives more than it is asked for at the end of a pipe.
+            tail -c 20000 "${OF_JOB}.step"
+            echo
+          done < "${STEPS}.first" > "${LOG}"
+          if [ -z "${WAS_READ}" ]; then rm "${LOG}"; none "GitHub gave none. It keeps a log for a time alone."; fi
+          echo "claude gets the log of $(grep -c '^=== ' "${LOG}") failed steps, $(wc -c < "${LOG}") bytes."
+
       - name: Keep the context for the next job
         if: steps.item.outputs.sha != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: context-${{ inputs.type }}-${{ steps.item.outputs.wi }}
-          path: ${{ runner.temp }}/context.md
+          path: |
+            ${{ runner.temp }}/context.md
+            ${{ runner.temp }}/failed.log
           if-no-files-found: error
           overwrite: true
           retention-days: 3
@@ -276,6 +336,11 @@ jobs:
             sed "s/{{work_item}}/${WI}/g" "$PROMPT_FILE"
             echo; echo "## Work item context"
             cat "${RUNNER_TEMP}/context/context.md"
+            # In .engine, which the change leaves out.
+            if [ -f "${RUNNER_TEMP}/context/failed.log" ]; then
+              cp "${RUNNER_TEMP}/context/failed.log" .engine/failed.log
+              echo; echo "The end of the log of each failed step is in the file \`.engine/failed.log\`."
+            fi
             echo; echo "## House rules for this run"
             echo "- Implement the change and update/add tests so \`npm test\` passes."
             echo "- Do NOT run git, push, or open a PR — the surrounding workflow commits your file changes, and pushes them to the pull request or opens a draft one."

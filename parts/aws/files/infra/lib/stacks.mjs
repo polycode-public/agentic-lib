@@ -11,6 +11,8 @@
 //                                     not hold, such as the files of a site. The skill deploy describes `live`
 //   publishes                         with publish: the folder that it reads, so that a branch can send it
 //   empty(outputs, live)              optional, for the part deploy: deletes what stops CloudFormation from removing the stack
+//   choose(names, live)               optional, for the part deploy: { parameters: { <name>: "<value>" }, text }, the parameters of the template
+//                                     that depend on the account, and one line that says what was chosen. Each has a default in the template
 //   allow                             optional: { "<a problem of infra/lib/rules.mjs>": "<why it is right here>" }
 
 import { existsSync, readdirSync } from "node:fs";
@@ -20,7 +22,7 @@ import { App, Tags } from "aws-cdk-lib";
 
 export const STACKS = fileURLToPath(new URL("../stacks", import.meta.url));
 
-// The CDK app and its stacks: { app, stacks: [{ file, stack, prove, publish, publishes, empty, allow }] }. The account and the region are explicit, so
+// The CDK app and its stacks: { app, stacks: [{ file, stack, prove, publish, publishes, empty, choose, allow }] }. The account and the region are explicit, so
 // a synth makes no lookup and needs no sign-in.
 export async function buildApp(names, { folder = STACKS, ...options } = {}) {
   const app = new App(options);
@@ -31,7 +33,7 @@ export async function buildApp(names, { folder = STACKS, ...options } = {}) {
   const twice = names.stage !== "prod" && files.find((file) => files.includes(`${names.stage}-${file}`));
   if (twice) throw new Error(`infra/stacks/${twice} in the stage ${names.stage} has the name of infra/stacks/${names.stage}-${twice} in prod. Give that file another name`);
   for (const file of files) {
-    const { create, prove, publish, publishes, empty, allow = {} } = await import(pathToFileURL(join(folder, file)));
+    const { create, prove, publish, publishes, empty, choose, allow = {} } = await import(pathToFileURL(join(folder, file)));
     if (typeof create !== "function" || typeof prove !== "function") throw new Error(`infra/stacks/${file} must export the functions create and prove`);
     const stack = create(app, { id: `${names.prefix}-${basename(file, ".mjs")}`, env, names });
     if (stack === null) continue;
@@ -45,7 +47,7 @@ export async function buildApp(names, { folder = STACKS, ...options } = {}) {
     const alarms = new URL("./alarms.mjs", import.meta.url);
     if (names.stage === "prod" && existsSync(alarms)) (await import(alarms)).watch(stack, names);
     if (names.holding) (await import("./holding.mjs")).hold(stack);
-    stacks.push({ file, stack, prove, publish, publishes, empty, allow });
+    stacks.push({ file, stack, prove, publish, publishes, empty, choose, allow });
   }
   // bin/aws-remove finds the stacks of this repository by the tag `repository`.
   Tags.of(app).add("project", names.project);

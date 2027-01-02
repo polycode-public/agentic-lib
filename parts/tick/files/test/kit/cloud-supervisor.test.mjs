@@ -4,13 +4,14 @@
 // The set-up of the supervisor in the cloud: the calls for a product beside the supervisor and for a repository that is its
 // own supervisor, the calls of a second set-up, and the address of the form that starts a set.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test } from "node:test";
-import { MADE, setUpCalls, settingsOf, startForm, stopCalls } from "../../.claude/skills/cloud-supervisor/calls.mjs";
+import { accessSteps, MADE, setUpCalls, settingsOf, startForm, stopCalls, withoutProof } from "../../.claude/skills/cloud-supervisor/calls.mjs";
 import { HERE } from "../../lib/repositories.mjs";
 import { parseCommand } from "../../lib/state/command-list.mjs";
 
@@ -42,10 +43,10 @@ test("the first set-up makes both tasks and their events, asks for the access to
   const calls = setUp("shop", two);
   assert.deepEqual(calls.map(shapeOf), [
     ["create", "tick", false],
-    ["create_webhook_trigger", "tick branches:shop", undefined],
+    ["create_webhook_trigger", "tick branches:shop=org/shop", undefined],
     ["create", "worker", true],
-    ["create_webhook_trigger", "worker tasks", undefined],
-    ["create_webhook_trigger", "tick commands", undefined],
+    ["create_webhook_trigger", "worker tasks=org/factory", undefined],
+    ["create_webhook_trigger", "tick commands=org/factory", undefined],
     ["update", TICK, true],
   ]);
   const [tick, branches, worker, tasks, commands, on] = calls;
@@ -62,7 +63,7 @@ test("the first set-up makes both tasks and their events, asks for the access to
 
 test("a repository that is its own supervisor is the one source, and its prompts fit the hooks that run there", () => {
   const calls = setUp("supervisor", alone);
-  assert.deepEqual(calls.map(shapeOf).map(([, what]) => what), ["tick", "tick branches:supervisor", "worker", "worker tasks", "tick commands", TICK]);
+  assert.deepEqual(calls.map(shapeOf).map(([, what]) => what), ["tick", "tick branches:supervisor=org/factory", "worker", "worker tasks=org/factory", "tick commands=org/factory", TICK]);
   const jobs = calls.filter(({ body }) => body.job_config);
   assert.equal(jobs.length, 3);
   for (const call of jobs) {
@@ -77,7 +78,7 @@ test("a repository that is its own supervisor is the one source, and its prompts
 
 test("the guard refuses a push to main after a cd, which is why the prompt of one repository has none", () => {
   const ask = (command) => spawnSync(process.execPath, [join(HERE, ".claude/hooks/guard-push.mjs")], { encoding: "utf8", input: JSON.stringify({ cwd: HERE, tool_input: { command } }) }).stdout;
-  assert.match(ask(`cd ${HERE} && git push origin main`), /a command of its own/);
+  assert.match(ask(`cd "${HERE}" && git push origin main`), /a command of its own/);
   assert.doesNotMatch(ask("git push origin main"), /a command of its own/);
 });
 
@@ -88,7 +89,7 @@ test("a second set-up makes no task and no event again, and another product gets
   }
   const made = recorded(setUp("shop", two));
   const calls = setUp("barn", two, made);
-  assert.deepEqual(calls.map(shapeOf), [["create_webhook_trigger", "tick branches:barn", undefined], ["update", "trig_worker", true], ["update", "trig_tick", true]]);
+  assert.deepEqual(calls.map(shapeOf), [["create_webhook_trigger", "tick branches:barn=org/barn", undefined], ["update", "trig_worker", true], ["update", "trig_tick", true]]);
   assert.equal(calls[0].body.routine_trigger_id, "trig_tick");
 });
 
@@ -109,6 +110,59 @@ test("a set-up that stopped part-way goes on with what is not made", () => {
   const calls = setUp("shop", two);
   const made = recorded(calls.slice(0, 1));
   assert.deepEqual(setUp("shop", two, made).map(shapeOf), [...calls.slice(1, 5).map(shapeOf), ["update", "trig_tick", true]]);
+});
+
+test("before the first call a person gives the app this repository and the product in one visit, and a recorded event is the proof", () => {
+  const namesOf = (product, repositories, made) => withoutProof(product, { made, repositories }).map(({ github }) => github);
+  assert.deepEqual(namesOf("shop", two, nothing()), ["org/factory", "org/shop"]);
+  assert.deepEqual(namesOf("supervisor", alone, nothing()), ["org/factory"]);
+  const made = recorded(setUp("shop", two));
+  assert.deepEqual([namesOf("shop", two, made), namesOf("barn", two, made)], [[], ["org/barn"]]);
+  // The app takes a public repository that it lacks as a source, so a task that is made proves nothing.
+  assert.deepEqual(namesOf("shop", two, recorded(setUp("shop", two).slice(0, 1))), ["org/factory", "org/shop"]);
+
+  const steps = (repositories, from = nothing()) => accessSteps("shop", { made: from, repositories });
+  assert.equal(steps(two).match(/^\d\. Open /gm).length, 1, "one owner is one visit");
+  assert.match(steps(two), /needs org\/factory and org\/shop before the first call[^]*add factory and shop\./);
+  assert.match(steps({ ...two, supervisor: { ...SUPERVISOR, claude_app: "https://example.com/app" } }), /Open https:\/\/example\.com\/app and choose org/);
+  assert.equal(steps({ ...two, shop: { ...two.shop, github: "other/shop" } }).match(/^\d\. Open /gm).length, 2);
+  // The key names the page of one owner. The repositories of another owner are not on it.
+  const own = steps({ supervisor: { ...SUPERVISOR, claude_app: "https://example.com/app" }, shop: { ...two.shop, github: "other/shop" } });
+  assert.match(own, /Open https:\/\/example\.com\/app and choose org\.[^]*Open https:\/\/github\.com\/apps\/claude\/\S+ and choose other\./);
+  assert.match(steps(two, made), /has each repository/);
+});
+
+test("no visit is asked for when GitHub says that the app has both, and a repository that it took away again is named with its day", () => {
+  const has = (github) => [github, { answer: "has", why: "given to the app on 2026-12-01 10:00, by the audit log" }];
+  const steps = (...found) => accessSteps("shop", { made: nothing(), repositories: two, found: Object.fromEntries(found) });
+  assert.match(steps(has("org/factory"), has("org/shop")), /so no visit is needed\.\nhas org\/factory: given[^]*has org\/shop: given/);
+  const one = steps(has("org/factory"), ["org/shop", { answer: "lacks", why: "taken from the app on 2026-12-02 10:00, by the audit log" }]);
+  assert.match(one, /needs org\/shop before the first call[^]*add shop\.[^]*What GitHub says:\nlacks org\/shop: taken/);
+  assert.doesNotMatch(one, /org\/factory/);
+  assert.match(steps(...["org/factory", "org/shop"].map((github) => [github, { answer: "unknown", why: "x" }])), /needs org\/factory and org\/shop/);
+});
+
+test("an event counts for the repository that it was made for, and an old record for the one that the table has", () => {
+  const made = recorded(setUp("shop", two));
+  const moved = { ...two, shop: { ...two.shop, github: "other/shop" } };
+  assert.deepEqual(withoutProof("shop", { made, repositories: moved }).map(({ github }) => github), ["other/shop"]);
+  const [event] = setUp("shop", moved, made).filter(({ records }) => records);
+  assert.deepEqual([event.records, event.body.scope_id], [["tick", "branches:shop=other/shop"], "github.com/other/shop"]);
+  assert.deepEqual(withoutProof("shop", { made, repositories: { ...two, shop: { ...two.shop, github: "Org/shop" } } }), [], "GitHub reads both as one name");
+  // A copy of a template has its made.json, and the events there are of the template.
+  const copy = { ...two, supervisor: { ...SUPERVISOR, github: "person/factory" } };
+  assert.deepEqual(withoutProof("shop", { made, repositories: copy }).map(({ github }) => github), ["person/factory"]);
+  assert.deepEqual(setUp("shop", copy, made).filter(({ records }) => records).map(({ records, body }) => [records.join(" "), body.scope_id]), [["worker tasks=person/factory", "github.com/person/factory"], ["tick commands=person/factory", "github.com/person/factory"]]);
+  const old = { worker: { id: "trig_worker", events: ["tasks"] }, tick: { id: "trig_tick", events: ["branches:shop", "commands"] } };
+  assert.deepEqual(withoutProof("shop", { made: old, repositories: two }), []);
+  assert.deepEqual(setUp("shop", two, old).filter(({ records }) => records), []);
+});
+
+test("the skill asks for the visit in step 1, before the first call", () => {
+  const [before, after] = readFileSync(join(HERE, ".claude/skills/cloud-supervisor/SKILL.md"), "utf8").split("## Step 2 of 5");
+  assert.match(before, /calls\.mjs access <product>/);
+  assert.match(before, /are both repositories saved there/);
+  for (const answer of ["repo_access_denied", "github_app_not_installed"]) assert.ok(after.includes(answer), answer);
 });
 
 test("stop switches off the tasks that there are", () => {
@@ -177,13 +231,24 @@ test("the program prints the calls, the stop and the form, and says what is wron
     writeFileSync(join(folder, ".claude/skills/cloud-supervisor/made.json"), JSON.stringify(nothing()));
     writeFileSync(join(folder, "repositories.toml"), '[supervisor]\nfolder = "factory"\ngithub = "org/factory"\ncloud_minute = "9"\n');
     writeFileSync(join(folder, "WAVE_SET_HERON.md"), "# WAVE SET: heron\n");
-    const run = (...args) => spawnSync(process.execPath, [join(folder, ".claude/skills/cloud-supervisor/calls.mjs"), ...args], { encoding: "utf8" });
-    const calls = JSON.parse(run("supervisor", "--environment", "env_test").stdout);
+    // GitHub refuses each read of the app, as for a person's own account, until the file `all` is there.
+    mkdirSync(join(folder, "programs"));
+    writeFileSync(join(folder, "programs/gh"), `#!/bin/sh\n[ -e "${folder}/all" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }\necho '{"repository_selection":"all","suspended_at":null,"created_at":"2026-10-01T00:00:00Z"}'\n`, { mode: 0o755 });
+    const run = (...args) => spawnSync(process.execPath, [join(folder, ".claude/skills/cloud-supervisor/calls.mjs"), ...args], { encoding: "utf8", env: { ...process.env, PATH: `${join(folder, "programs")}${delimiter}${process.env.PATH}` } });
+    const early = run("supervisor", "--environment", "env_test");
+    assert.deepEqual([early.status, early.stdout], [1, ""]);
+    assert.match(early.stderr, /The Claude GitHub App needs org\/factory[^]*give --app-has-them/);
+    assert.match(run("access", "supervisor").stdout, /^The Claude GitHub App needs org\/factory before/);
+    const calls = JSON.parse(run("supervisor", "--app-has-them", "--environment", "env_test").stdout);
     assert.equal(calls.length, 6);
     assert.equal(calls[0].body.cron_expression, "9 * * * *");
+    writeFileSync(join(folder, "all"), "");
+    assert.match(run("access", "supervisor").stdout, /so no visit is needed\.\nhas org\/factory: org gave the app all its repositories/);
+    assert.equal(JSON.parse(run("supervisor", "--environment", "env_test").stdout).length, 6, "GitHub's word is enough");
+    rmSync(join(folder, "all"));
     assert.deepEqual(JSON.parse(run("stop").stdout), []);
     assert.match(run("form", "heron").stdout, /^https:\/\/github\.com\/org\/factory\/new\/main\?filename=commands%2F\S+\n$/);
-    for (const [args, wrong] of [[["supervisor"], /cloud_environment/], [["form", "wren"], /there is no WAVE_SET_WREN\.md/], [["form"], /give one product/], [[], /give one product/], [["stop", "now"], /give one product/]]) {
+    for (const [args, wrong] of [[["supervisor", "--app-has-them"], /cloud_environment/], [["access"], /give one product/], [["form", "wren"], /there is no WAVE_SET_WREN\.md/], [["form"], /give one product/], [[], /give one product/], [["stop", "now"], /give one product/]]) {
       const { status, stderr } = run(...args);
       assert.equal(status, 1);
       assert.match(stderr, wrong);
@@ -197,7 +262,7 @@ test("the program prints the calls, the stop and the form, and says what is wron
     // The id that the part cloud-workers keeps is enough, and the key wins over it.
     mkdirSync(join(folder, ".claude/skills/new-cloud-session"));
     writeFileSync(join(folder, ".claude/skills/new-cloud-session/environment.txt"), "# The id\nenv_kept\n");
-    const environment = () => jobOf(JSON.parse(run("supervisor").stdout)[0]).environment_id;
+    const environment = () => jobOf(JSON.parse(run("supervisor", "--app-has-them").stdout)[0]).environment_id;
     assert.equal(environment(), "env_kept");
     writeFileSync(join(folder, "repositories.toml"), '[supervisor]\nfolder = "factory"\ngithub = "org/factory"\ncloud_environment = "env_key"\n');
     assert.equal(environment(), "env_key");

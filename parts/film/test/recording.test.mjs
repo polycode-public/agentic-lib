@@ -3,6 +3,7 @@
 
 // The edit list, the count of the frames, the review of the masks, and the start and the end of a recording, with no browser.
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

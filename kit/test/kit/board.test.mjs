@@ -3,6 +3,7 @@
 
 // The page as one file, the server that shows it to this machine alone, and the files that it reads.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

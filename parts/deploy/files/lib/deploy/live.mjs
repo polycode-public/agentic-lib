@@ -3,21 +3,21 @@
 
 // What AWS holds of one stage: the outputs of the stacks, and the fact which version is the last good one.
 //
-// The fact is an SSM parameter in the account, { version, stacks, held }. `held` is there while the holding page serves. Only the deploy role can write it, and only main has that role.
+// The fact is an SSM parameter in the account, { version, stacks, held, tried }. `tried` is the version whose deploy began last, and when. `held` is there while the holding page serves. Only the deploy role can write it, and only main has that role.
 // A git tag or a deployment of GitHub can be written by each workflow of each branch, and this fact chooses what is deployed
 // with the rights of main. `stacks` holds the digest of each live template. It is empty from the start of a change to its
 // end, so an empty one says that nobody knows what is live.
 
 import { execFileSync } from "node:child_process";
+import { signIn } from "../../infra/lib/names.mjs";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const outputsOf = ({ Outputs = [] }) => Object.fromEntries(Outputs.map(({ OutputKey, OutputValue }) => [OutputKey, OutputValue]));
 
-export function liveOf({ account, region, project, stage, ...names }) {
-  const signedIn = { ...process.env };
-  // A workflow signs in by environment variables. A laptop has the profile of repositories.toml.
-  if (!signedIn.AWS_ACCESS_KEY_ID && !signedIn.AWS_PROFILE) signedIn.AWS_PROFILE = names.profile;
+export function liveOf(names) {
+  const { account, region, project, stage } = names;
+  const signedIn = signIn(names);
 
   function aws(words, env = signedIn, at = region) {
     try {
@@ -38,6 +38,7 @@ export function liveOf({ account, region, project, stage, ...names }) {
   // The deploy role reads and deletes stacks by the role of the CDK bootstrap, as the CDK does.
   // A stack can be in another region than the repository, and each region has a role of its own.
   const bootstrap = {};
+  const roles = {};
   const signedInTo = (at) => (bootstrap[at] ??= as(`arn:aws:iam::${account}:role/cdk-hnb659fds-deploy-role-${account}-${at}`));
   const cloudformation = (at, ...words) => aws(["cloudformation", ...words], signedInTo(at), at);
   const regionOf = (id) => id.split(":")[3];
@@ -58,6 +59,7 @@ export function liveOf({ account, region, project, stage, ...names }) {
     aws,
     parameter: Name,
     stacks: (regions) => [...new Set(regions)].flatMap((at) => cloudformation(at, "describe-stacks").Stacks),
+    events: ({ StackId }) => cloudformation(regionOf(StackId), "describe-stack-events", "--stack-name", StackId, "--max-items", "300").StackEvents,
     remove: (id) => cloudformation(regionOf(id), "delete-stack", "--stack-name", id),
     removed: (id) => cloudformation(regionOf(id), "wait", "stack-delete-complete", "--stack-name", id),
 
@@ -71,6 +73,29 @@ export function liveOf({ account, region, project, stage, ...names }) {
       }
     },
 
+    // How many requests the functions of the account can work on at once in a region: { quota, free }, or null when the deploy role may not ask.
+    // `free` is what no function keeps for itself, with what the function `own` keeps now. The lookup role of the CDK may read it. A role is of no
+    // region, so that of the repository's region reads each one.
+    quota(at, own) {
+      const lookup = (...words) => aws(["lambda", ...words], (roles.lookup ??= as(`arn:aws:iam::${account}:role/cdk-hnb659fds-lookup-role-${account}-${region}`)), at);
+      try {
+        const { ConcurrentExecutions: quota, UnreservedConcurrentExecutions: free } = lookup("get-account-settings").AccountLimit;
+        return { quota, free: free + (own ? keptBy(own) : 0) };
+      } catch (error) {
+        if (/AccessDenied/.test(error.message)) return null;
+        throw error;
+      }
+      function keptBy(name) {
+        try {
+          return lookup("get-function-concurrency", "--function-name", name)?.ReservedConcurrentExecutions ?? 0;
+        } catch (error) {
+          if (/ResourceNotFound/.test(error.message)) return 0;
+          throw error;
+        }
+      }
+    },
+
+    stack: stackOf,
     outputs(one) {
       const stack = stackOf(one);
       return stack && outputsOf(stack);

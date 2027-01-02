@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2025-2026 Polycode Limited
+import "../kit/test/kit/own-env.mjs";
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { dirname, join } from "path";

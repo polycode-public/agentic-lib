@@ -7,8 +7,8 @@
 import { readFileSync } from "node:fs";
 import { addressOf, digest, saveHeld, savePlaylistId, saveUpload } from "./files.mjs";
 import { isHeld } from "./plan.mjs";
+import { LOOKS } from "./quota.mjs";
 
-const LOOKS = 20;
 const PAUSE = 15000;
 
 // YouTube has the status of an upload when it has read the film.

@@ -3,6 +3,7 @@
 
 // The example page, and the steps "The first time" of the skill site for the part accessibility, as a person does them.
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";

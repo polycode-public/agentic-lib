@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026-2027 Polycode Limited
+#
+# Makes the role that a headless run takes on Amazon Bedrock, <project>-headless, and the repository variable AWS_HEADLESS_ROLE_ARN.
+# The role trusts headless-run.yml of main of this repository alone, and can call the model of headless/settings.mjs and nothing else.
+# It needs the part aws, and bin/aws-setup first. An API key needs none of this. Each write is printed before it runs.
+#
+#   bin/headless-setup --dry-run    reads, and prints each write in its place
+#   bin/headless-setup              does the writes. From then on the runs use Bedrock, and no API key
+#   bin/headless-setup --remove     takes the variable and the role away. Run it before bin/aws-remove
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ -f lib/aws.sh ] || { echo "headless-setup: this needs the part aws of agentic-lib. Add it, run bin/aws-setup, and then this" >&2; exit 1; }
+# shellcheck source=/dev/null
+. lib/aws.sh
+
+REMOVE=0
+case "$#:${1:-}" in
+  0:) ;;
+  1:--dry-run) DRY=1 ;;
+  1:--remove) REMOVE=1 ;;
+  *) sed -n '9,11p' "$0" | sed 's/^# *//' >&2; exit 2 ;;
+esac
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+aws_facts
+command -v jq >/dev/null || die "jq is not installed"
+aws_ready
+SUBJECT=$(github_subject)
+ROLE=$PROJECT-headless
+VARIABLE=AWS_HEADLESS_ROLE_ARN
+THERE=0
+if own_role "$ROLE" "$SUBJECT"; then THERE=1; fi
+
+if [ "$REMOVE" = 1 ]; then
+  if present gh api "repos/$REPOSITORY/actions/variables/$VARIABLE"; then run gh variable delete "$VARIABLE" -R "$REPOSITORY"; fi
+  if [ "$THERE" = 1 ]; then
+    run aws iam delete-role-policy --role-name "$ROLE" --policy-name headless
+    run aws iam delete-role --role-name "$ROLE"
+  fi
+  exit 0
+fi
+
+present aws iam get-open-id-connect-provider --open-id-connect-provider-arn "arn:aws:iam::$ACCOUNT:oidc-provider/token.actions.githubusercontent.com" --output json ||
+  die "the account has no GitHub OIDC provider. Run bin/aws-setup first"
+PROFILE=$(node --input-type=module -e 'import settings from "./headless/settings.mjs"; console.log(settings.model.bedrock)')
+# The profile is the model with the place that answers in front: eu.anthropic.<model>.
+[[ $PROFILE =~ ^[a-z]+\.(anthropic\.[a-z0-9.:-]+)$ ]] || die "model.bedrock in headless/settings.mjs is '$PROFILE', and a profile is such as eu.anthropic.claude-sonnet-5-6"
+MODEL=${BASH_REMATCH[1]}
+REPOSITORY_ID=$(github_number)
+GITHUB_NAME=$(github_name)
+fill() { sed "s|__ACCOUNT__|$ACCOUNT|g; s|__REGION__|$REGION|g; s|__SUBJECT__|$SUBJECT|g; s|__REPOSITORY_ID__|$REPOSITORY_ID|g; s|__REPOSITORY__|$GITHUB_NAME|g; s|__PROFILE__|$PROFILE|g; s|__MODEL__|$MODEL|g" "infra/iam/$1.json" >"$WORK/$1.json"; }
+fill trust-headless
+fill headless
+if [ "$THERE" = 1 ]; then
+  run aws iam update-assume-role-policy --role-name "$ROLE" --policy-document "file://$WORK/trust-headless.json"
+else
+  run aws iam create-role --role-name "$ROLE" --assume-role-policy-document "file://$WORK/trust-headless.json" --max-session-duration 3600 \
+    --description "Calls one model for the headless runs of $REPOSITORY" --tags "Key=project,Value=$PROJECT" "Key=repository,Value=$REPOSITORY"
+fi
+run aws iam put-role-policy --role-name "$ROLE" --policy-name headless --policy-document "file://$WORK/headless.json"
+run gh variable set "$VARIABLE" -R "$REPOSITORY" --body "arn:aws:iam::$ACCOUNT:role/$ROLE"

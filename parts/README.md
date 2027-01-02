@@ -60,10 +60,10 @@ Claude Code cloud sessions build the tasks of the board, each on a private copy 
 - **Suits an intent with:** many tasks at the same time; work that goes on while the laptop sleeps; tests that are too heavy for one computer.
 - **Skills:** `/collab-loop`, `/document-check`, `/new-cloud-session`.
 - **Accounts:** claude.ai with Claude Code cloud sessions; a GitHub organisation or user that can hold private repositories.
-- **Tools:** gh, git, jq and the claude CLI.
-- **Cost:** None for a month on its own. The sessions count in the usage of the Claude plan.
-- **Steps of a person:** make the cloud environment on claude.ai/code one time; give the Claude GitHub App access to each work repository; start each session in a terminal or from a link.
-- **Proof:** A worker replies `ready: <codename>`, and its branch claude/<codename>-<task> lands.
+- **Tools:** gh, git, jq and the claude CLI, on the laptop; the part tick, for a start from a session in the cloud.
+- **Cost:** None for a month on its own. The sessions count in the usage of the Claude plan, and a worker that waits uses nothing.
+- **Steps of a person:** make the cloud environment on claude.ai/code one time; give the Claude GitHub App access to each work repository; start each session in a terminal or from a link. A start by a push needs neither: the part tick has its steps.
+- **Proof:** A worker takes its queue by itself, and its branch claude/<codename>-<task> lands.
 
 ## deploy
 
@@ -102,14 +102,15 @@ Issues and INTENT.md become draft pull requests in GitHub Actions, by one `claud
 
 ## estate
 
-Keep the checkouts of several repositories current, and make a skill that says how to start work in each.
+Give a repository its supervisor, or a supervisor its next repository, from the template with one yes, and keep the checkouts current.
 
-- **Suits an intent with:** one board for several repositories; more than one repository that work must keep current.
-- **Skills:** `/repo-sync`.
-- **Tools:** git, with access to each repository.
+- **Suits an intent with:** one board for several repositories; more than one repository that work must keep current; a second product beside the first.
+- **Skills:** `/repo-sync`, `/spawn-repository`.
+- **Accounts:** a GitHub account that can make a repository for the owner.
+- **Tools:** git, with access to each repository; gh, signed in with that account.
 - **Cost:** None.
-- **Steps of a person:** write the table of each repository in repositories.toml, and one sentence on what it is.
-- **Proof:** `/repo-sync` gives a line for each table of repositories.toml.
+- **Steps of a person:** say yes one time to the plan of `/spawn-repository`: the direction, the name, the owner and who can see it; copy by hand what the supervisor needs of `private/`, which git ignores; write the table of a repository that exists already in repositories.toml, and one sentence on what it is.
+- **Proof:** `/spawn-repository` ends with no line `left:`, and `/repo-sync` gives a line for each table of repositories.toml.
 
 ## film
 
@@ -134,6 +135,19 @@ The settings of the GitHub repository in one file, with a plan and an apply, and
 - **Cost:** None for a month in a public repository. In a private repository the keepalive takes about 5 GitHub Actions minutes.
 - **Steps of a person:** say yes to the list that `apply` prints; set the value of each secret and variable that the plan reports as absent.
 - **Proof:** `bin/github-settings apply` writes the settings, and a second run of it changes nothing.
+
+## headless
+
+A skill runs in GitHub Actions with nobody there, and a cap for each run, each day and each month holds its cost.
+
+- **Suits an intent with:** a repository whose board must stay ready between the sessions; several repositories that go on by themselves and share one limit of a month.
+- **Adds the parts:** `github-settings`.
+- **Skills:** `/headless`.
+- **Accounts:** an account of the Claude Console, or an AWS account with Amazon Bedrock and the part aws.
+- **Secrets:** `ANTHROPIC_API_KEY`: the model. With the role of Amazon Bedrock there is no secret.
+- **Cost:** What the person sets, in US dollars: no run starts that can pass the cap of the month. The caps on offer are provisional: 1 for a run, 5 for a day, 50 for a month. The cost is the estimate of Claude Code, and the bill can differ.
+- **Steps of a person:** make the key in a workspace of its own with a limit of spend, or run bin/headless-setup for Amazon Bedrock and set a budget in AWS; set can_approve_pull_request_reviews to true in .github/github-settings.jsonc, so that a run can open its draft pull request; choose the three caps and switch it on: bin/headless on; read each draft pull request, and answer its questions.
+- **Proof:** `bin/headless look` shows a line for a run with what it cost, and a run that would pass a cap does not start.
 
 ## npm
 
@@ -229,8 +243,8 @@ One tick at a time takes a lock, does the commands of the board page and moves t
 - **Skills:** `/cloud-supervisor`, `/tick`.
 - **Accounts:** claude.ai with cloud scheduled tasks, for a tick in the cloud.
 - **Tools:** gh and git.
-- **Cost:** None for a month on its own. A tick in the cloud counts in the usage of the Claude plan.
-- **Steps of a person:** put the GitHub logins that may send commands in .agentic-lib/allowed.json; say one yes in /cloud-supervisor, which makes the two scheduled tasks on claude.ai and switches them on and off; give the Claude GitHub App access to the product, when it has none; press Commit in GitHub's form to start each set.
+- **Cost:** None for a month on its own. A tick in the cloud counts in the usage of the Claude plan, also each hour with nothing to do. Switched off, it uses nothing.
+- **Steps of a person:** put the GitHub logins that may send commands in .agentic-lib/allowed.json; give the Claude GitHub App this repository and the product, in one visit, before /cloud-supervisor makes a call; say one yes in /cloud-supervisor, which makes the two scheduled tasks on claude.ai and switches them on and off; press Commit in GitHub's form to start each set.
 - **Proof:** `bin/tick lock` and then `bin/tick unlock` each end with 0, and the branch `tick` is on GitHub.
 
 ## youtube

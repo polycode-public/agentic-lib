@@ -214,12 +214,12 @@ tick then, with the line. `bin/lane` asks it before each push of its own. Before
 
 A cloud session has a clone of each repository of its task. It has no AWS credentials, no relay key, no file of the
 laptop and no message to a worker. The GitHub proxy of a cloud session answers the REST API for those repositories
-alone, and refuses GraphQL. In `bin/state` the workers and each other repository then say `UNKNOWN` with that cause. Its Node is 22, and
-`bin/` and `lib/` run on it.
+alone, and refuses GraphQL. So `bin/state` reads the workers by git there. A repository or a worker that is no part of the task says
+`UNKNOWN` with the cause. Its Node is 22, and `bin/` and `lib/` run on it.
 
 | Step of "One tick" in `collab-loop` | A cloud tick |
 |---|---|
-| State | `bin/state board` and `bin/lane state`. `bin/state repositories` answers for the repositories of its task. `bin/state workers` is the laptop's |
+| State | `bin/state board` and `bin/lane state`. `bin/state repositories` answers for the repositories of its task. `bin/state workers` answers when the work repositories are in the task too |
 | Land, Dispatch, Stale | does them for a set with task messages, by `bin/lane`. It leaves those of every other set |
 | Setup, Re-sync | leaves them: each reads or writes a worker's repository |
 | Local | leaves it |

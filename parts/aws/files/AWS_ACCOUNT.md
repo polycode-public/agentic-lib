@@ -6,7 +6,7 @@ This file is the record of the account. It is yours: the kit laid it once. The s
 |---|---|
 | Account | `aws_account` of `repositories.toml` |
 | Region | `aws_region` of `repositories.toml` |
-| Sign-in | `aws_profile`, and `aws_sso_session` when the account uses IAM Identity Center |
+| Sign-in | `aws_profile`, and `aws_sso_session` when the account uses IAM Identity Center. Only a laptop needs them: an environment with keys, as a workflow has, signs in with those |
 | Budget, and who gets its mail | |
 | Setup done on | |
 

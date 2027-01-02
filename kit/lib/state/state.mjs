@@ -87,7 +87,7 @@ export async function readState({ run, here, repositories, pools, parts = PARTS,
   }
   if (wants("workers")) {
     reads.push(
-      Promise.all(Object.entries(pools).map(async ([name, pool]) => readWorkers(run, { repository: repositories[name], pool, fetched: await fetched(name), base: bases[name], staleMinutes }, now))).then((read) => {
+      Promise.all(Object.entries(pools).map(async ([name, pool]) => readWorkers(run, { here, repository: repositories[name], pool, fetched: await fetched(name), base: bases[name], staleMinutes }, now))).then((read) => {
         state.workers = Object.assign({}, ...read);
       }),
     );

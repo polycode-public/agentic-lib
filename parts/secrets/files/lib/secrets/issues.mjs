@@ -64,7 +64,17 @@ export function gh(args, input = "") {
   return stdout;
 }
 
-export const openIssues = () => JSON.parse(gh(["issue", "list", "--label", LABEL, "--state", "open", "--limit", "1000", "--json", "number,title,body"]));
+// By REST, because a cloud session gets a 403 from `gh issue list`, and `bin/secrets issues --dry-run` is for a session too. The
+// writes below are the workflow's. GitHub puts pull requests in this list. An issue that is opened meanwhile moves the others down, so
+// one can come on two pages.
+export function openIssues() {
+  const all = new Map();
+  for (let page = 1; ; page++) {
+    const more = JSON.parse(gh(["api", `repos/{owner}/{repo}/issues?labels=${LABEL}&state=open&per_page=100&page=${page}`]));
+    for (const one of more) all.set(one.number, one);
+    if (more.length < 100) return [...all.values()].filter((one) => !one.pull_request).map(({ number, title, body }) => ({ number, title, body: body ?? "" }));
+  }
+}
 
 const ACTIONS = {
   create: ({ title, text }) => gh(["issue", "create", "--title", title, "--label", LABEL, "--body-file", "-"], text),

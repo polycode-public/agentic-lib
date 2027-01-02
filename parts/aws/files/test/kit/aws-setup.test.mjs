@@ -25,7 +25,7 @@ test("a dry run on an empty account prints each write and does none", (t) => {
   const { status, text, writes } = run("aws-setup", "--dry-run", "--cloud-workers");
   assert.equal(status, 0, text);
   assert.deepEqual(writes, []);
-  const printed = [...text.matchAll(/^dry-run: (\S+ \S+ \S+)/gm)].map(([, words]) => words.replace(/^\S*\/cdk/, "cdk"));
+  const printed = [...text.matchAll(/^dry-run: ((?:'[^']+'|\S+) \S+ \S+)/gm)].map(([, words]) => words.replace(/^(?:'[^']*|\S*)\/cdk'?/, "cdk"));
   assert.deepEqual(printed, [
     "aws iam create-open-id-connect-provider",
     `cdk bootstrap aws://${ACCOUNT}/eu-west-2`,

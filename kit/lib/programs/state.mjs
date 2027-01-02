@@ -5,11 +5,12 @@
 
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { HERE, readRepositories } from "../repositories.mjs";
+import { HERE, otherOrigin, readRepositories, saysOther } from "../repositories.mjs";
+import { boardTexts } from "../state/board.mjs";
 import { ageText, unknownsOf } from "../state/reading.mjs";
 import { makeRun } from "../state/run.mjs";
 import { joinState, readFile, readState, writeFile } from "../state/state.mjs";
-import { boardView, handoverView, issuesView, repositoriesView, roadmapView, workersView } from "../state/views.mjs";
+import { boardView, handoverView, issuesView, newIssuesView, repositoriesView, roadmapView, workersView } from "../state/views.mjs";
 import { readPools } from "../state/workers.mjs";
 
 const fail = (message) => {
@@ -19,7 +20,7 @@ const fail = (message) => {
 
 let options;
 try {
-  options = parseArgs({ allowPositionals: true, options: { cached: { type: "boolean" }, out: { type: "string" }, repo: { type: "string" }, base: { type: "string" }, roadmap: { type: "string" } } });
+  options = parseArgs({ allowPositionals: true, options: { cached: { type: "boolean" }, out: { type: "string" }, repo: { type: "string" }, base: { type: "string" }, roadmap: { type: "string" }, new: { type: "boolean" } } });
 } catch (error) {
   fail(error.message);
 }
@@ -30,13 +31,14 @@ const pools = readPools(HERE, repositories);
 const pool = values.repo;
 const VIEWS = {
   repositories: { parts: ["repositories"], print: repositoriesView },
-  issues: { parts: ["repositories"], print: issuesView },
+  issues: { parts: ["repositories"], print: (state, now) => (values.new ? newIssuesView(state, boardTexts(HERE), now) : issuesView(state, now)) },
   workers: { parts: ["workers"], print: (state, now) => workersView(state, pools[pool], now) },
   handover: { parts: ["repositories", "handover"], print: handoverView },
   board: { parts: [], print: (state, now) => (values.roadmap === undefined ? boardView(state, now) : roadmapView(state, values.roadmap === "default" ? null : values.roadmap)) },
 };
 if (rest.length || (view && !VIEWS[view])) fail(`usage: bin/state [${Object.keys(VIEWS).join(" | ")}] [--cached] [--out <file>]`);
 if (view !== "workers" && (values.repo || values.base)) fail("--repo and --base are for bin/state workers");
+if (view !== "issues" && values.new) fail("--new is for bin/state issues");
 if (view !== "board" && values.roadmap !== undefined) fail("--roadmap is for bin/state board");
 if (view === "workers" && Object.keys(pools).length === 0) fail("no repository of repositories.toml has workers");
 if (view === "workers" && !pools[pool]) fail(`--repo is one of ${Object.keys(pools).join(", ")}, not ${pool}`);
@@ -50,7 +52,7 @@ const printView = (state) => {
   } catch (error) {
     fail(error.message);
   }
-  console.log(lines.join("\n"));
+  if (lines.length) console.log(lines.join("\n"));
 };
 
 const file = values.out ?? join(HERE, "target/state/state.json");
@@ -64,6 +66,9 @@ if (values.cached) {
   printView(state);
   process.exit(0);
 }
+
+const other = otherOrigin(repositories.supervisor);
+if (other) console.error(`bin/state: ${saysOther(repositories.supervisor.github, other)}`);
 
 const run = makeRun();
 const fresh = await readState({

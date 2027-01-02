@@ -3,6 +3,7 @@
 
 // scripts/validate-workflows.js, which `npm run lint:workflows` runs, on workflows of this repository and on wrong ones.
 
+import "../kit/test/kit/own-env.mjs";
 import { spawnSync } from "child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
