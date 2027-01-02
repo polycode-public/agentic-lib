@@ -129,7 +129,7 @@ test("the setup script holds the program and installs it beside a work repositor
   // The last part of the script, in a folder with one checkout, as the environment runs it.
   const { config, home } = vm();
   const end = script.slice(script.indexOf("cat >/tmp/never-wait.mjs")).replaceAll("/tmp/never-wait.mjs", `"${join(home, "never-wait.mjs")}"`);
-  const run = () => spawnSync("bash", ["-euo", "pipefail", "-c", `setup_checkout() { :; }\n${end}`], { cwd: home, env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: "" }, encoding: "utf8" });
+  const run = () => spawnSync("bash", ["-euo", "pipefail", "-c", `setup_clean() { :; }\n${end}`], { cwd: home, env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: "" }, encoding: "utf8" });
   assert.match(run().stdout, /^never-wait: installed/);
   assert.match(run().stdout, /^never-wait: current/);
   assert.ok(existsSync(join(config, "hooks/never-wait.mjs")));

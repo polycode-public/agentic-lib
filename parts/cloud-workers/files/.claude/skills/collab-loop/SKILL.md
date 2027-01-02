@@ -76,7 +76,7 @@ bin/state workers --repo <repository> --base <batch-branch>
 2. `ListAgents`. A restarted worker keeps its old session's name, so send to the `[ref]` of the
    newest live row of that name. A worker's session is named `<repository> <codename>`, with the `folder` of this repository in place of `supervisor`. A pool code name with no live peer has no session: print the
    `/new-cloud-session --repo <repository> <codename> --base <batch>` command for the operator, who signs in to start
-   it, and carry on with the workers there are.
+   it, `post` its queue at once, because a worker takes the queue that it finds at its start, and carry on with the workers there are.
 3. Run `bin/state workers --repo <repository>` for each pool in use. A worker whose `setup` is `needed` gets the setup task as the first
    task of its next queue, only when that queue also holds a real task ("Bring a worker up to
    date"). Never post or wake a worker for a setup task alone: an idle worker stays idle.

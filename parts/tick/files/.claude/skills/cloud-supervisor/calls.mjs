@@ -7,6 +7,9 @@
 //
 //   node .claude/skills/cloud-supervisor/calls.mjs <product> [--environment <env_ id>] [--tick-model <id>]
 //                                                            [--worker-model <id>] [--minute <0 to 59>]
+//                                                            --app-has-them
+//   node .claude/skills/cloud-supervisor/calls.mjs access <product>
+//                                                               what a person gives the Claude GitHub App first, in one visit
 //   node .claude/skills/cloud-supervisor/calls.mjs stop
 //   node .claude/skills/cloud-supervisor/calls.mjs form <set>   the address of GitHub's own form, filled in with the
 //                                                               command that starts the set
@@ -139,6 +142,34 @@ export function setUpCalls(productName, { made, repositories, settings, now = ne
   ].filter(Boolean);
 }
 
+const APP_PAGE = "https://github.com/apps/claude/installations/select_target";
+
+// The repositories for which nothing proves that the Claude GitHub App has them. claude.ai refuses a task for a private repository that the app
+// lacks, and an event for each one that it lacks. So a recorded event is the proof. GitHub tells no token of a person what the app has.
+export function withoutProof(productName, { made, repositories }) {
+  const { supervisor } = repositories;
+  const product = productOf(repositories, productName);
+  const proven = new Set();
+  if (made.tick.events.includes(`branches:${productName}`)) proven.add(product);
+  if (made.worker.events.includes("tasks") || made.tick.events.includes("commands")) proven.add(supervisor);
+  return [...new Set([supervisor, product])].filter((one) => !proven.has(one));
+}
+
+// The one visit of the person, as text. Two owners are two pages.
+export function accessSteps(productName, { made, repositories }) {
+  const missing = withoutProof(productName, { made, repositories });
+  if (missing.length === 0) return "The Claude GitHub App has each repository: an event of each is made.";
+  const owners = Object.groupBy(missing, ({ github }) => github.split("/")[0]);
+  // The key is the page of this repository's owner.
+  const pageOf = (owner) => (owner === repositories.supervisor.github.split("/")[0] && repositories.supervisor.claude_app) || APP_PAGE;
+  const steps = Object.entries(owners).flatMap(([owner, list]) => [
+    `Open ${pageOf(owner)} and choose ${owner}.`,
+    `Under "Repository access" choose "Only select repositories", and add ${list.map(nameOf).join(" and ")}. "All repositories" has them too.`,
+    "Press Save. A repository that the page only offers in its search is not in the list yet.",
+  ]);
+  return [`The Claude GitHub App needs ${missing.map(({ github }) => github).join(" and ")} before the first call:`, ...steps.map((step, index) => `${index + 1}. ${step}`)].join("\n");
+}
+
 export const stopCalls = ({ tick, worker }) => [tick, worker].filter(({ id }) => id).map(({ id }) => ({ does: "off", action: "update", trigger_id: id, body: { enabled: false } }));
 
 // GitHub's own form for a new file, filled in with the command start-set. Only a person can press Commit there.
@@ -151,9 +182,9 @@ export function startForm(set, { github, now = new Date() }) {
 
 function main() {
   const text = { type: "string" };
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: Object.fromEntries(Object.values(SETTINGS).map(({ option }) => [option, text])) });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { ...Object.fromEntries(Object.values(SETTINGS).map(({ option }) => [option, text])), "app-has-them": { type: "boolean" } } });
   const [what, set, ...rest] = positionals;
-  if (!what || rest.length || (what === "form") !== Boolean(set)) throw new Error("give one product of repositories.toml, stop, or form <set>");
+  if (!what || rest.length || ["form", "access"].includes(what) !== Boolean(set)) throw new Error("give one product of repositories.toml, access <product>, stop, or form <set>");
   const repositories = readRepositories();
   if (what === "form") {
     const file = `WAVE_SET_${set.toUpperCase()}.md`;
@@ -161,6 +192,8 @@ function main() {
     return startForm(set, repositories.supervisor);
   }
   const made = JSON.parse(readFileSync(MADE, "utf8"));
+  if (what === "access") return accessSteps(set, { made, repositories });
+  if (what !== "stop" && !values["app-has-them"] && withoutProof(what, { made, repositories }).length > 0) throw new Error(`a call would fail part-way. ${accessSteps(what, { made, repositories })}\nWhen the person did this, give --app-has-them`);
   return JSON.stringify(what === "stop" ? stopCalls(made) : setUpCalls(what, { made, repositories, settings: settingsOf(repositories.supervisor, values, keptEnvironment()) }), null, 2);
 }
 

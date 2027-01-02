@@ -11,7 +11,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symli
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { MADE, setUpCalls, settingsOf, startForm, stopCalls } from "../../.claude/skills/cloud-supervisor/calls.mjs";
+import { accessSteps, MADE, setUpCalls, settingsOf, startForm, stopCalls, withoutProof } from "../../.claude/skills/cloud-supervisor/calls.mjs";
 import { HERE } from "../../lib/repositories.mjs";
 import { parseCommand } from "../../lib/state/command-list.mjs";
 
@@ -112,6 +112,33 @@ test("a set-up that stopped part-way goes on with what is not made", () => {
   assert.deepEqual(setUp("shop", two, made).map(shapeOf), [...calls.slice(1, 5).map(shapeOf), ["update", "trig_tick", true]]);
 });
 
+test("before the first call a person gives the app this repository and the product in one visit, and a recorded event is the proof", () => {
+  const namesOf = (product, repositories, made) => withoutProof(product, { made, repositories }).map(({ github }) => github);
+  assert.deepEqual(namesOf("shop", two, nothing()), ["org/factory", "org/shop"]);
+  assert.deepEqual(namesOf("supervisor", alone, nothing()), ["org/factory"]);
+  const made = recorded(setUp("shop", two));
+  assert.deepEqual([namesOf("shop", two, made), namesOf("barn", two, made)], [[], ["org/barn"]]);
+  // The app takes a public repository that it lacks as a source, so a task that is made proves nothing.
+  assert.deepEqual(namesOf("shop", two, recorded(setUp("shop", two).slice(0, 1))), ["org/factory", "org/shop"]);
+
+  const steps = (repositories, from = nothing()) => accessSteps("shop", { made: from, repositories });
+  assert.equal(steps(two).match(/^\d\. Open /gm).length, 1, "one owner is one visit");
+  assert.match(steps(two), /needs org\/factory and org\/shop before the first call[^]*add factory and shop\./);
+  assert.match(steps({ ...two, supervisor: { ...SUPERVISOR, claude_app: "https://example.com/app" } }), /Open https:\/\/example\.com\/app and choose org/);
+  assert.equal(steps({ ...two, shop: { ...two.shop, github: "other/shop" } }).match(/^\d\. Open /gm).length, 2);
+  // The key names the page of one owner. The repositories of another owner are not on it.
+  const own = steps({ supervisor: { ...SUPERVISOR, claude_app: "https://example.com/app" }, shop: { ...two.shop, github: "other/shop" } });
+  assert.match(own, /Open https:\/\/example\.com\/app and choose org\.[^]*Open https:\/\/github\.com\/apps\/claude\/\S+ and choose other\./);
+  assert.match(steps(two, made), /has each repository/);
+});
+
+test("the skill asks for the visit in step 1, before the first call", () => {
+  const [before, after] = readFileSync(join(HERE, ".claude/skills/cloud-supervisor/SKILL.md"), "utf8").split("## Step 2 of 5");
+  assert.match(before, /calls\.mjs access <product>/);
+  assert.match(before, /are both repositories saved there/);
+  for (const answer of ["repo_access_denied", "github_app_not_installed"]) assert.ok(after.includes(answer), answer);
+});
+
 test("stop switches off the tasks that there are", () => {
   assert.deepEqual(stopCalls(nothing()), []);
   const made = recorded(setUp("shop", two));
@@ -179,12 +206,16 @@ test("the program prints the calls, the stop and the form, and says what is wron
     writeFileSync(join(folder, "repositories.toml"), '[supervisor]\nfolder = "factory"\ngithub = "org/factory"\ncloud_minute = "9"\n');
     writeFileSync(join(folder, "WAVE_SET_HERON.md"), "# WAVE SET: heron\n");
     const run = (...args) => spawnSync(process.execPath, [join(folder, ".claude/skills/cloud-supervisor/calls.mjs"), ...args], { encoding: "utf8" });
-    const calls = JSON.parse(run("supervisor", "--environment", "env_test").stdout);
+    const early = run("supervisor", "--environment", "env_test");
+    assert.deepEqual([early.status, early.stdout], [1, ""]);
+    assert.match(early.stderr, /The Claude GitHub App needs org\/factory[^]*give --app-has-them/);
+    assert.match(run("access", "supervisor").stdout, /^The Claude GitHub App needs org\/factory before/);
+    const calls = JSON.parse(run("supervisor", "--app-has-them", "--environment", "env_test").stdout);
     assert.equal(calls.length, 6);
     assert.equal(calls[0].body.cron_expression, "9 * * * *");
     assert.deepEqual(JSON.parse(run("stop").stdout), []);
     assert.match(run("form", "heron").stdout, /^https:\/\/github\.com\/org\/factory\/new\/main\?filename=commands%2F\S+\n$/);
-    for (const [args, wrong] of [[["supervisor"], /cloud_environment/], [["form", "wren"], /there is no WAVE_SET_WREN\.md/], [["form"], /give one product/], [[], /give one product/], [["stop", "now"], /give one product/]]) {
+    for (const [args, wrong] of [[["supervisor", "--app-has-them"], /cloud_environment/], [["access"], /give one product/], [["form", "wren"], /there is no WAVE_SET_WREN\.md/], [["form"], /give one product/], [[], /give one product/], [["stop", "now"], /give one product/]]) {
       const { status, stderr } = run(...args);
       assert.equal(status, 1);
       assert.match(stderr, wrong);
@@ -198,7 +229,7 @@ test("the program prints the calls, the stop and the form, and says what is wron
     // The id that the part cloud-workers keeps is enough, and the key wins over it.
     mkdirSync(join(folder, ".claude/skills/new-cloud-session"));
     writeFileSync(join(folder, ".claude/skills/new-cloud-session/environment.txt"), "# The id\nenv_kept\n");
-    const environment = () => jobOf(JSON.parse(run("supervisor").stdout)[0]).environment_id;
+    const environment = () => jobOf(JSON.parse(run("supervisor", "--app-has-them").stdout)[0]).environment_id;
     assert.equal(environment(), "env_kept");
     writeFileSync(join(folder, "repositories.toml"), '[supervisor]\nfolder = "factory"\ngithub = "org/factory"\ncloud_environment = "env_key"\n');
     assert.equal(environment(), "env_key");

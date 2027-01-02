@@ -6,6 +6,7 @@
 # starts or links a Claude Code cloud session on it. The skill is .claude/skills/new-cloud-session/SKILL.md.
 #
 #   new-cloud-session.sh --repo <repository> [codename] [--base <branch>] [--coordinator <url>] [--no-launch] [--dry-run]
+#   new-cloud-session.sh --repo <repository> task <set> <task> --model <id of this session> [--dry-run]
 #   new-cloud-session.sh --repo <repository> release <codename> [--dry-run]
 #   new-cloud-session.sh --repo <repository> post <codename> <task-file> [--dry-run]
 #   new-cloud-session.sh --repo <repository> kit <codename> [--dry-run]
@@ -16,7 +17,8 @@
 #   new-cloud-session.sh environment <env_ id>
 #   <repository> is a short name of repositories.toml that has `workers`. The pool is pool-<repository>.txt, a work
 #   repository is <workers>-<codename>, and it is synced from the checkout of <repository>: this one for
-#   `supervisor`, and one beside it for another.
+#   `supervisor`, and one beside it for another. `task` needs no pool: it starts a worker by a push, from the laptop and from a
+#   session in the cloud.
 #
 # --dry-run runs every read and prints every write (repository create, push, clone, file append, workflow dispatch)
 # in its place. Bash 3.2 (macOS): no associative arrays, no mapfile, no ${var,,}.
@@ -61,6 +63,11 @@ set -- ${ARGS[@]+"${ARGS[@]}"}
 # The forms that belong to no pool need no --repo.
 case ${1:-} in
   relay-key | relay-url | relay-open | relay-ack | environment | -h | --help) ;;
+  task)
+    repository_value "${REPO_KIND:-none}" github >/dev/null || { echo "--repo is needed, and is a table of repositories.toml" >&2; exit 2; }
+    TASK_REPO=$REPO_KIND
+    REPO_KIND=
+    ;;
   *) need_pool "$REPO_KIND" || exit 2 ;;
 esac
 if [ -n "$REPO_KIND" ]; then
@@ -85,7 +92,7 @@ die() {
 }
 
 usage() {
-  sed -n '8,19p' "${BASH_SOURCE[0]}" | sed 's/^# *//' >&2
+  sed -n '8,20p' "${BASH_SOURCE[0]}" | sed 's/^# *//' >&2
   exit 2
 }
 
@@ -358,6 +365,70 @@ cmd_environment() {
   echo "wrote $POOLS_DIR/environment.txt; commit it"
 }
 
+# The lock of the tick that cmd_task took, and its holder when this is no session of Claude Code. The end of the program gives it back,
+# also when a person stops it, because a lock that stays holds each tick for 20 minutes.
+LOCKED=0
+HOLDER=()
+give_lock_back() {
+  [ "$LOCKED" = 1 ] || return 0
+  LOCKED=0
+  bin/tick unlock ${HOLDER[@]+"${HOLDER[@]}"} >/dev/null || echo "the lock was not given back. It ends by itself" >&2
+}
+trap 'give_lock_back; rm -rf "$TMP"' EXIT
+
+# Starts a worker for one task of an approved wave set: bin/lane commits the task file to main of this repository, and that push
+# starts the cloud task `supervisor: worker`. It needs no terminal, no sign-in to claude.ai and no second repository of GitHub, so it
+# works in a session in the cloud too.
+cmd_task() {
+  local set="" task="" model="" made=$SUPERVISOR_ROOT/.claude/skills/cloud-supervisor/made.json state lines line locked said
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --model) model=${2:?--model needs the id of the model of this session}; shift 2 ;;
+      --dry-run) DRY=1; shift ;;
+      -*) usage ;;
+      *) if [ -z "$set" ]; then set=$1; elif [ -z "$task" ]; then task=$1; else usage; fi; shift ;;
+    esac
+  done
+  [ -n "$task" ] && [ -n "$model" ] || usage
+  [ -x "$SUPERVISOR_ROOT/bin/lane" ] && [ -f "$made" ] || die "a start by a push needs the part tick of the kit"
+  jq -e --arg event "branches:$TASK_REPO" '.worker.id != null and (.worker.events | index("tasks")) != null and (.tick.events | index($event)) != null' "$made" >/dev/null ||
+    die "no cloud task is set up for $TASK_REPO, so a push starts no worker. A person sets it up one time on the laptop: /cloud-supervisor"
+  cd "$SUPERVISOR_ROOT"
+  state=$(bin/lane state) || die "the state of the sets was not read"
+  lines=$(awk -v set="$set" '/^[a-z]/ { inside = ($0 ~ "^" set ": ") } inside' <<<"$state")
+  if grep -q "^  $TASK_REPO: not read" <<<"$lines"; then
+    echo "this session has no clone of $TASK_REPO, so the task was not read. A session in the cloud needs $(repository_value "$TASK_REPO" github) as a repository of its own" >&2
+    exit 3
+  fi
+  line=$(grep -E "^  $TASK_REPO $task: " <<<"$lines") || die "the set $set has no task message $task for $TASK_REPO on main"
+  echo "$set:$line"
+  case $lines in
+    "$set: not approved, "*)
+      lines=${lines%%$'\n'*}
+      echo "$set is not approved: ${lines#*not approved, }. A person starts a set, by its command start-set" >&2
+      exit 3
+      ;;
+  esac
+  # A person in a terminal has no session, and the lock needs a name. Two terminals have two names, or both would have one lock.
+  [ -n "${CLAUDE_CODE_REMOTE_SESSION_ID:-}${CLAUDE_CODE_SESSION_ID:-}" ] || HOLDER=(--holder "laptop:terminal-$(date +%s)-$$")
+  if [ "$DRY" = 1 ]; then
+    echo "dry-run: take the lock of the tick, bin/lane start $set $task, and give the lock back"
+    return
+  fi
+  # No other program has the name of a terminal, so its lock is given back also when this one is stopped while it takes the lock.
+  [ -z "${HOLDER[*]+x}" ] || LOCKED=1
+  locked=$(bin/tick lock ${HOLDER[@]+"${HOLDER[@]}"}) || { said=$?; LOCKED=0; exit "$said"; }
+  # A tick that runs this has the lock already, and goes on with it.
+  case $locked in renewed*) ;; *) LOCKED=1 ;; esac
+  said=$(bin/lane start "$set" "$task" --model "$model" ${HOLDER[@]+"${HOLDER[@]}"}) || exit $?
+  echo "$said"
+  case $said in
+    *"starts a worker")
+      echo "A session \"supervisor: worker\" within a minute on https://claude.ai/code is the worker. With none there, the cloud tasks are switched off, as after \"/cloud-supervisor stop\": /cloud-supervisor switches them on"
+      ;;
+  esac
+}
+
 cmd_start() {
   local cn="" base=main coordinator="" no_launch=0 state env_id="" env_note prompt deep_link dir repo url session source_main
   while [ $# -gt 0 ]; do
@@ -370,6 +441,9 @@ cmd_start() {
       *) [ -z "$cn" ] || usage; cn=$1; shift ;;
     esac
   done
+  # This start needs the checkouts and the keys of the laptop, and a terminal of a person. From the cloud a push is the start, and git has its record.
+  [ -z "${CLAUDE_CODE_REMOTE_SESSION_ID:-}" ] ||
+    die "this session is in the cloud, and a worker with a repository of its own starts from the laptop. Here a push starts one: $SELF task <set> <task> --model <id of this session>"
   if [ -z "$coordinator" ]; then
     coordinator=${CLAUDE_CODE_BRIDGE_SESSION_ID:+https://claude.ai/code/$CLAUDE_CODE_BRIDGE_SESSION_ID}
     coordinator=${coordinator:-unknown}
@@ -513,6 +587,8 @@ cmd_post() {
   done
   [ -n "$cn" ] && [ -n "$file" ] || usage
   [ -f "$file" ] || die "no task file at $file"
+  # git reads it from a folder of its own.
+  file=$(cd "$(dirname "$file")" && pwd)/$(basename "$file")
   valid_codename "$cn"
   collab_commit "$cn" "Task for $cn" ".collab/$cn.md" "$file"
   [ "$DRY" = 1 ] || echo "posted: .collab/$cn.md on the collab branch of $(repo_of "$cn")"
@@ -604,6 +680,7 @@ cmd_creds() {
 uri_encode() { jq -rn --arg s "$1" '$s|@uri'; }
 
 case ${1:-} in
+  task) shift; cmd_task "$@" ;;
   release) shift; cmd_release "$@" ;;
   kit) shift; cmd_kit "$@" ;;
   creds) shift; cmd_creds "$@" ;;

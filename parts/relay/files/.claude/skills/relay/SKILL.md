@@ -38,7 +38,8 @@ The account comes first (the skill `aws-account`).
 
 ## For each worker
 
-When it says `ready: <codename>`, run `relay.sh --repo <repository> relay-register <codename>`. It gives the worker's public key to
+When its key `.collab/<codename>.pub` is on its `collab` branch, run `relay.sh --repo <repository> relay-register <codename>`. A worker that
+found a queue goes on with its first task after the line `ready: <codename>`, and looks for the relay at each report. The command gives the worker's public key to
 the relay, and writes `.collab/relay` on the worker's `collab` branch: the address, then the namespace of the signatures. The worker
 uses the relay when that file is there. A new session makes a new key, so register again after a restart.
 

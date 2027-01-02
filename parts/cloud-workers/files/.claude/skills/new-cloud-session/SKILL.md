@@ -13,6 +13,46 @@ first file of the worker's kit. The loop that keeps the workers busy is the `col
 with a `workers` line has a pool. A repository that stands alone is its own product: its table is `[supervisor]`, and each command takes
 `--repo supervisor`.
 
+## Which start
+
+Find your line. `<repository>` is `supervisor` for a repository that stands alone, and the short name of a product for one beside this repository.
+
+| Where you are | What you want | Take |
+| --- | --- | --- |
+| At the laptop | One worker for several tasks, or for a task that is in no wave set | **Start 1, from the laptop:** `new-cloud-session.sh --repo <repository> [codename]`. Then you start its session |
+| At the laptop, in a terminal or in a session | One task of an approved wave set, and then you shut the laptop | **Start 2, by a push:** `new-cloud-session.sh --repo <repository> task <set> <task> --model <id>` |
+| In a session in the cloud, with the laptop shut | One task of an approved wave set | **Start 2**, the same words |
+| In a session in the cloud, with the laptop shut | A task that is in no approved wave set | None. Put it in a wave set and approve that, or wait for the laptop |
+
+The words:
+
+- A **wave set** is a document `WAVE_SET_<NAME>.md` on `main` with a task message for each of its tasks (the skill `wave-set`). `<set>` is its name in small
+  letters. A person approves it one time, by the command `start-set`: a button of the board page, or GitHub's form (`/cloud-supervisor`).
+- A **tick** is the short session of the supervisor that starts tasks and lands their work. In the cloud it runs each hour and after each push of a worker.
+- A **work repository** is a private copy of the product on GitHub, for one worker of start 1.
+- `--model <id>` names the model of the session that types the command, for the record in the commit. It does not choose the model of the worker, which is
+  `cloud_worker_model` of `repositories.toml`.
+
+| | Start 1, from the laptop | Start 2, by a push |
+| --- | --- | --- |
+| What starts the worker | A person, in a terminal or by a link | The push of `tasks/<set>-<task>.md` to `main`, after about 6 seconds (the live runs until 2027-01-02) |
+| What a person does once | Makes the cloud environment, and gives the Claude GitHub App each new work repository | `/cloud-supervisor` of the part `tick`: gives the app this repository and the product in one visit, and says one yes |
+| What a person does each time | Starts the session | Nothing for a task. Approves each wave set |
+| What the worker builds | A queue of tasks, one after the other, in one session | One task, then it ends |
+| What you pay for a start | The use of one session in the Claude plan | The same, also when the worker finds no task to take |
+| What you pay with nothing to do | Nothing | A tick each hour: about 12,600 new and 73,000 cached tokens of Haiku (the skill `tick`, 2026-12-29). Nothing after `/cloud-supervisor stop` |
+
+- Start 1 keeps what the worker read from one task to the next. It is also the one for a worker that needs AWS credentials, the relay or an answer in the middle.
+- From a session in the cloud, this skill uses start 2 alone. Start 1 needs the key of the relay and the checkouts, which are on the laptop. A tick runs
+  `bin/lane start` itself and needs no `task`.
+- Start 2 starts a task of an approved wave set and no other. Anyone whose pull request is merged can bring a file under `tasks/` to
+  `main`, so a worker takes a task only when its set has the command of a named person.
+- Start 2 cannot see whether the cloud tasks are switched on. When no session `supervisor: worker` comes within a minute, run `/cloud-supervisor`.
+
+**A start from a token exists and is not used.** claude.ai can give a scheduled task an address and a token (`POST .../routines/<id>/fire`, read on
+2027-01-02). A person makes the token on the web page of the task, one for each task. It is a secret that each caller must hold, its text comes to the worker as
+data that nobody vouches for, and the API is experimental. The push needs no secret, and git then holds which task started, when, and by which session.
+
 ## Run
 
 ```bash
@@ -27,6 +67,7 @@ product's checkout; `PRODUCT_CHECKOUT=<folder>` names another checkout for one c
 | Subcommand | What it does |
 | --- | --- |
 | `release <codename>` | Removes `.collab/lease` on `collab`. Keeps every branch. |
+| `task <set> <task> --model <id>` | Starts a worker for one task of an approved wave set by a push ("Which start"). It needs the part `tick`, and no pool. |
 | `post <codename> <file>` | Writes the file as `.collab/<codename>.md` on `collab`: the worker's queue. |
 | `kit <codename>` | Makes `.collab/worker/` on `collab` equal to `worker/` of this repository. |
 | `watch <codename> [--interval <s>]` | Polls `refs/heads/claude/*` every 120 s and prints one line per new tip. |
@@ -78,7 +119,7 @@ name. A rejected push stops the script with the lease held, and prints the relea
 
 Then it puts the kit on `collab`: `WORKER.md`, `environment-setup.sh`, the coordinator's public key when there is one, and `never-wait.mjs`, the
 hook that denies each question and permission prompt of a worker. `environment-setup.sh` holds a copy of the hook and installs it
-before the session starts. A `ready: <codename>, no hook` reply means that the environment has an older script. A worker reads the kit from
+before the session starts. The line `ready: <codename>, no hook` means that the environment has an older script. A worker reads the kit from
 `collab` alone, so a change of the kit is one commit here, then `kit <codename>` for each leased worker. A worker compares the kit's
 commit before each task and reads the file again when it moved.
 
@@ -142,7 +183,8 @@ the run holds the plaintext. The role reads the stacks and logs of this reposito
 ## After the start
 
 1. Arm a Monitor (`collab-loop`, "Prime"): the relay's, or the cloud watcher's.
-2. `post` the queue, then wake the worker with a short `SendMessage` that names the file. When a message does not reach it, the operator
+2. `post` the queue as soon as the worker has its lease, also before its session starts: a worker that finds a queue at its start goes on with it by
+   itself. For a later queue, wake the worker with a short `SendMessage` that names the file. When a message does not reach it, the operator
    types the message in the session.
 3. On a new tip, land it by the `collab-loop` skill. Land only a tip whose body has `Collab-Status: done`.
 4. When the worker has no more tasks, run `release <codename>`.

@@ -60,10 +60,10 @@ Claude Code cloud sessions build the tasks of the board, each on a private copy 
 - **Suits an intent with:** many tasks at the same time; work that goes on while the laptop sleeps; tests that are too heavy for one computer.
 - **Skills:** `/collab-loop`, `/document-check`, `/new-cloud-session`.
 - **Accounts:** claude.ai with Claude Code cloud sessions; a GitHub organisation or user that can hold private repositories.
-- **Tools:** gh, git, jq and the claude CLI.
-- **Cost:** None for a month on its own. The sessions count in the usage of the Claude plan.
-- **Steps of a person:** make the cloud environment on claude.ai/code one time; give the Claude GitHub App access to each work repository; start each session in a terminal or from a link.
-- **Proof:** A worker replies `ready: <codename>`, and its branch claude/<codename>-<task> lands.
+- **Tools:** gh, git, jq and the claude CLI, on the laptop; the part tick, for a start from a session in the cloud.
+- **Cost:** None for a month on its own. The sessions count in the usage of the Claude plan, and a worker that waits uses nothing.
+- **Steps of a person:** make the cloud environment on claude.ai/code one time; give the Claude GitHub App access to each work repository; start each session in a terminal or from a link. A start by a push needs neither: the part tick has its steps.
+- **Proof:** A worker takes its queue by itself, and its branch claude/<codename>-<task> lands.
 
 ## deploy
 
@@ -242,8 +242,8 @@ One tick at a time takes a lock, does the commands of the board page and moves t
 - **Skills:** `/cloud-supervisor`, `/tick`.
 - **Accounts:** claude.ai with cloud scheduled tasks, for a tick in the cloud.
 - **Tools:** gh and git.
-- **Cost:** None for a month on its own. A tick in the cloud counts in the usage of the Claude plan.
-- **Steps of a person:** put the GitHub logins that may send commands in .agentic-lib/allowed.json; say one yes in /cloud-supervisor, which makes the two scheduled tasks on claude.ai and switches them on and off; give the Claude GitHub App access to the product, when it has none; press Commit in GitHub's form to start each set.
+- **Cost:** None for a month on its own. A tick in the cloud counts in the usage of the Claude plan, also each hour with nothing to do. Switched off, it uses nothing.
+- **Steps of a person:** put the GitHub logins that may send commands in .agentic-lib/allowed.json; give the Claude GitHub App this repository and the product, in one visit, before /cloud-supervisor makes a call; say one yes in /cloud-supervisor, which makes the two scheduled tasks on claude.ai and switches them on and off; press Commit in GitHub's form to start each set.
 - **Proof:** `bin/tick lock` and then `bin/tick unlock` each end with 0, and the branch `tick` is on GitHub.
 
 ## youtube
