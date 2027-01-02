@@ -11,7 +11,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 workspace="$(dirname "$here")"
-core="$(awk -F'"' '/^\[/ { folder = ""; own = ($0 == "[supervisor]") } /^folder = / && !own { folder = $2 } /^core = "yes"$/ && folder { print folder }' "$here/repositories.toml")"
+core="$(awk -F'"' 'function give() { if (core && folder && !own) print folder }
+  /^\[/ { give(); folder = core = ""; own = ($0 == "[supervisor]") } /^folder = / { folder = $2 } /^core = "yes"$/ { core = 1 } END { give() }' "$here/repositories.toml")"
 repos="$(awk -F'"' '/^\[/ { own = ($0 == "[supervisor]") } /^folder = / && !own { print $2 }' "$here/repositories.toml")"
 
 claude_args=()

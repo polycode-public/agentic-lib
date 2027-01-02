@@ -10,7 +10,7 @@ import { proveGuard } from "../state/guard.mjs";
 import { makeRun } from "../state/run.mjs";
 import { MOST_MINUTES, RESULT_STATES, fetchTickAndMain, gitAt, giveLockBack, recordResult, takeLock } from "../state/tick.mjs";
 
-const USAGE = `usage: bin/tick lock [--minutes <1 to ${MOST_MINUTES}>] | unlock | commands | result <id> ${RESULT_STATES.join("|")} [--text "<one line>"]  [--holder <name>]`;
+const USAGE = `usage: bin/tick lock [--minutes <1 to ${MOST_MINUTES}>] | unlock | commands | result <id> ${RESULT_STATES.join("|")} [--text '<one line>']  [--holder <name>]`;
 const end = (code, message) => {
   (code === 0 ? console.log : console.error)(code === 0 ? message : `bin/tick: ${message}`);
   process.exit(code);

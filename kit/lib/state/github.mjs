@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Polycode Limited
 
-// GraphQL queries to GitHub. One call asks for many repositories, each under its own alias.
+// Reads GitHub. What a repository has itself comes by REST, which a cloud session has too. GraphQL is for the questions that
+// need many repositories in one call, each under its own alias. A cloud session gets a 403 from it.
 
 const NAME = /^[\w.-]+\/[\w.-]+$/;
 
@@ -32,72 +33,46 @@ export async function graphql(run, fields) {
 const COMMIT = "oid committedDate message";
 export const commitAt = (alias, branch) => `${alias}: ref(qualifiedName: ${JSON.stringify(`refs/heads/${branch}`)}) { target { ... on Commit { ${COMMIT} } } }`;
 
-const CONNECTIONS = {
-  pulls: ["pullRequests", "number title url isDraft headRefName headRefOid mergeStateStatus createdAt"],
-  issues: ["issues", "number title url createdAt updatedAt labels(first: 20) { nodes { name } }"],
-};
+const PAGE = 100;
+const get = async (run, path) => JSON.parse(await run("gh", ["api", path], { seconds: 40 }));
 
-const openItems = (kind, after) =>
-  `${kind}: ${CONNECTIONS[kind][0]}(states: OPEN, first: 100, ${after ? `after: ${JSON.stringify(after)}, ` : ""}orderBy: { field: CREATED_AT, direction: DESC }) { pageInfo { hasNextPage endCursor } nodes { ${CONNECTIONS[kind][1]} } }`;
-
-export const pullOf = (node) => ({
-  number: node.number,
-  title: node.title,
-  url: node.url,
-  draft: node.isDraft,
-  branch: node.headRefName,
-  sha: node.headRefOid,
-  merge: node.mergeStateStatus,
-  createdAt: node.createdAt,
-});
-
-export const issueOf = (node) => ({
-  number: node.number,
-  title: node.title,
-  url: node.url,
-  labels: node.labels.nodes.map(({ name }) => name),
-  createdAt: node.createdAt,
-  updatedAt: node.updatedAt,
-});
-
-// The open pull requests and issues of each repository: { app: { pulls, issues } }. A repository that was
-// not read holds { cause }.
-export async function readOpenItems(run, repositories) {
-  const { data, causes } = await graphql(
-    run,
-    repositories.map(({ github }, index) => `${repositoryField(`r${index}`, github)} { ${openItems("pulls")} ${openItems("issues")} }`),
-  );
-  const items = {};
-  for (const [index, { name, github }] of repositories.entries()) {
-    const answer = data[`r${index}`];
-    if (!answer?.pulls || !answer.issues) {
-      items[name] = { cause: causes[`r${index}`] ?? "GitHub gave no answer for it" };
-      continue;
-    }
-    const nodes = {};
-    for (const kind of ["pulls", "issues"]) {
-      let page = answer[kind];
-      nodes[kind] = [...page.nodes];
-      while (page.pageInfo.hasNextPage) {
-        const more = await graphql(run, [`${repositoryField("r", github)} { ${openItems(kind, page.pageInfo.endCursor)} }`]);
-        page = more.data.r[kind];
-        nodes[kind].push(...page.nodes);
-      }
-    }
-    items[name] = { pulls: nodes.pulls.map(pullOf), issues: nodes.issues.map(issueOf) };
+// Each item of a list of GitHub's REST API. It asks for each page by its number, because a proxy can leave out the header
+// that `gh api --paginate` follows, and the list would then end early with no error.
+export async function getAll(run, path) {
+  const items = [];
+  for (let page = 1; ; page++) {
+    const more = await get(run, `${path}${path.includes("?") ? "&" : "?"}per_page=${PAGE}&page=${page}`);
+    items.push(...more);
+    if (more.length < PAGE) return items;
   }
-  return items;
 }
 
-// The runs that have not ended, out of the newest 100 of a repository.
-export function parseRuns(text) {
-  return JSON.parse(text)
-    .filter(({ status }) => status !== "completed")
-    .map(({ databaseId, workflowName, headBranch, headSha, event, status, createdAt }) => ({ id: databaseId, workflow: workflowName, branch: headBranch, sha: headSha, event, status, createdAt }));
+// The open pull requests. The list does not say whether one merges, so each one has a read of its own.
+export async function readPulls(run, github) {
+  const list = await getAll(run, `repos/${github}/pulls?state=open`);
+  return Promise.all(
+    list.map(async ({ number, title, html_url: url, draft, head, created_at: createdAt }) => {
+      const { mergeable_state: merge } = await get(run, `repos/${github}/pulls/${number}`);
+      return { number, title, url, draft, branch: head.ref, sha: head.sha, merge: (merge ?? "unknown").toUpperCase(), createdAt };
+    }),
+  );
 }
 
-export const readRuns = async (run, github) =>
-  parseRuns(await run("gh", ["run", "list", "-R", github, "--limit", "100", "--json", "databaseId,workflowName,headBranch,headSha,event,status,createdAt"]));
+// The open issues. GitHub puts the pull requests in the same list.
+export const readIssues = async (run, github) =>
+  (await getAll(run, `repos/${github}/issues?state=open`))
+    .filter((issue) => !issue.pull_request)
+    .map(({ number, title, html_url: url, labels, created_at: createdAt, updated_at: updatedAt }) => ({ number, title, url, labels: labels.map(({ name }) => name), createdAt, updatedAt }));
+
+// The runs that have not ended, out of the newest 100 of a repository. A run has the name that its workflow gave to this one
+// run, so the name of the workflow comes from the list of the workflows.
+export async function readRuns(run, github) {
+  const open = (await get(run, `repos/${github}/actions/runs?per_page=${PAGE}`)).workflow_runs.filter(({ status }) => status !== "completed");
+  if (open.length === 0) return [];
+  const { workflows } = await get(run, `repos/${github}/actions/workflows?per_page=${PAGE}`);
+  const names = Object.fromEntries(workflows.map(({ id, name }) => [id, name]));
+  return open.map(({ id, workflow_id: workflow, name, head_branch: branch, head_sha: sha, event, status, created_at: createdAt }) => ({ id, workflow: names[workflow] ?? name, branch, sha, event, status, createdAt }));
+}
 
 const LIVE_SCOPE = /^(ci|prod)-(?:env-(?<shared>.+)|(?<deployment>[0-9a-f]{7}|set\d+)-(?<own>.+)|(?<other>.+))$/;
 

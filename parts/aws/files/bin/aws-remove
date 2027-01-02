@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Polycode Limited
 #
-# Takes this repository out of its AWS account: its repository variables, its stacks with their data, and its two roles. The
-# account can hold other projects, so it takes a stack by its tag `repository` and a role by its tag or its trust, and
-# never by the name alone. Each write is printed before it runs.
+# Takes this repository out of its AWS account: its repository variables, its stacks with their data, the parameters
+# /<project>/<stage>/last-good of the part deploy, and its two roles. The account can hold other projects, so it takes a stack
+# by its tag `repository` and a role by its tag or its trust, and never by the name alone. A parameter has no tag. Only the
+# deploy role writes it, so it goes when that role is this repository's. Each write is printed before it runs.
 #
 #   bin/aws-remove --dry-run                reads, and prints each write in its place
 #   bin/aws-remove --confirm <owner/name>   does the writes. The name is that of this repository on GitHub
@@ -16,7 +17,7 @@ set -euo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/../lib/aws.sh"
 cd "$AWS_ROOT"
 
-usage() { sed -n '9,10p' "$0" | sed 's/^# *//' >&2; exit 2; }
+usage() { sed -n '10,11p' "$0" | sed 's/^# *//' >&2; exit 2; }
 CONFIRMED=
 case ${1:-} in
   --dry-run) [ $# = 1 ] || usage; DRY=1 ;;
@@ -40,30 +41,89 @@ if present gh api "repos/$REPOSITORY/actions/workflows/deploy.yml/runs?per_page=
 fi
 
 # Every read comes before the first write.
+# The part operation made this role, and its own program takes it away with its variable. So it is not in the removal here.
+if own_role "$PROJECT-operation" "$SUBJECT"; then
+  first="the role $PROJECT-operation of the part operation is there. Run bin/operation-setup --remove first"
+  [ -x bin/operation-setup ] || first="$first. This repository does not have that program: add the part operation again"
+  [ "$DRY" = 1 ] || die "$first"
+  echo "$first"
+fi
 ROLES=
 for name in deploy cloud-worker; do
   if own_role "$PROJECT-$name" "$SUBJECT"; then ROLES="$ROLES $PROJECT-$name"; fi
 done
 VARIABLES=
-for name in AWS_DEPLOY_ROLE_ARN AWS_CLOUD_WORKER_ROLE_ARN; do
-  if present gh api "repos/$REPOSITORY/actions/variables/$name"; then VARIABLES="$VARIABLES $name"; fi
+OWN=$(deploy_variable)
+[ "$OWN" != AWS_DEPLOY_ROLE_ARN ] || OWN="$OWN AWS_CLOUD_WORKER_ROLE_ARN"
+for name in AWS_DEPLOY_ROLE_ARN AWS_DEPLOY_ROLE_ARN_CI AWS_DEPLOY_ROLE_ARN_BRANCHES AWS_CLOUD_WORKER_ROLE_ARN; do
+  present gh api "repos/$REPOSITORY/actions/variables/$name" || continue
+  # A variable of another stage goes only when its role is in this account.
+  case " $OWN " in
+    *" $name "*) VARIABLES="$VARIABLES $name" ;;
+    *) if [ "$(jq -r .value <<<"$FOUND")" = "arn:aws:iam::$ACCOUNT:role/$PROJECT-deploy" ]; then VARIABLES="$VARIABLES $name"; fi ;;
+  esac
 done
+lasts=$(aws ssm get-parameters-by-path --region "$REGION" --path "/$PROJECT" --recursive --query 'Parameters[].Name' --output json) || die "cannot read the parameters of $REGION"
+PARAMETERS=$(jq -r '.[] | select(test("^/[^/]+/[^/]+/last-good$"))' <<<"$lasts")
+case " $ROLES " in
+  *" $PROJECT-deploy "*) ;;
+  *)
+    for name in $PARAMETERS; do echo "kept: the parameter $name in $REGION. The role $PROJECT-deploy, which writes it, is not there to say whose it is"; done
+    PARAMETERS=
+    ;;
+esac
 regions=$(aws ec2 describe-regions --region "$REGION" --output json) || die "cannot read the regions of the account"
 : >"$WORK/stacks"
+: >"$WORK/access"
 for region in $(jq -r '.Regions[].RegionName' <<<"$regions" | sort); do
   if ! stacks=$(aws cloudformation describe-stacks --region "$region" --output json 2>"$WORK/region.err"); then
     # An organisation can close a region. Nothing of this repository was deployed there.
     if [ "$region" != "$REGION" ] && grep -q 'AccessDenied' "$WORK/region.err"; then echo "region $region: closed to this sign-in, so it was not read"; continue; fi
     die "cannot read the stacks of $region: $(cat "$WORK/region.err")"
   fi
+  # The access stack of the skill onboard has no tag. It says in its parameters whose it is. It holds the role and perhaps the
+  # bootstrap, which the stacks here need until they are gone, so the person deletes it last.
+  jq -r --arg region "$region" --arg repository "$REPOSITORY" --arg name "$PROJECT-access" '
+    .Stacks[] | select(.StackName == $name) | [.Parameters[]? | {(.ParameterKey): .ParameterValue}] | add // {}
+    | select(.Repository == $repository) | "\($region) \(.Makes // "access")"' <<<"$stacks" >>"$WORK/access"
   # A nested stack goes with its parent.
   jq -r --arg region "$region" --arg repository "$REPOSITORY" '
     .Stacks[] | select(.ParentId | not) | select(any(.Tags[]?; .Key == "repository" and .Value == $repository))
     | "\($region) \(.StackName) \(.StackId)"' <<<"$stacks" >>"$WORK/stacks"
   jq -r --arg region "$region" --arg repository "$REPOSITORY" --arg start "$PROJECT-" '
-    .Stacks[] | select(.ParentId | not) | select(.StackName | startswith($start)) | select(any(.Tags[]?; .Key == "repository" and .Value == $repository) | not)
+    .Stacks[] | select(.ParentId | not) | select(any(.Parameters[]?; .ParameterKey == "Repository" and .ParameterValue == $repository) | not) | select(.StackName | startswith($start)) | select(any(.Tags[]?; .Key == "repository" and .Value == $repository) | not)
     | "kept: the stack \(.StackName) in \($region). Its name starts with \($start) and it has no tag of this repository"' <<<"$stacks"
 done
+
+while read -r region makes; do
+  echo "kept: the stack $PROJECT-access in $region, which the skill onboard made for this repository. Delete it last, by \"Take the access away\" of that skill"
+  # Its role goes with it. Without the role, its bootstrap would wait for the next role of that name.
+  [ "$makes" != access ] || ROLES=" $(tr ' ' '\n' <<<"$ROLES" | grep -vx "$PROJECT-deploy" | tr '\n' ' ')"
+done <"$WORK/access"
+
+# CloudFormation deletes no bucket that holds files. So each one is named before the first write, with the command that empties it.
+HELD=
+while read -r region name id; do
+  resources=$(aws cloudformation list-stack-resources --region "$region" --stack-name "$id" --output json) || die "cannot read the resources of $name"
+  buckets=$(jq -r '.StackResourceSummaries[] | select(.ResourceType == "AWS::S3::Bucket" and (.ResourceStatus | startswith("DELETE") | not)) | "\(.LogicalResourceId) \(.PhysicalResourceId)"' <<<"$resources")
+  [ -n "$buckets" ] || continue
+  template=$(aws cloudformation get-template --region "$region" --stack-name "$id" --output json) || die "cannot read the template of $name"
+  while read -r logical bucket; do
+    # A bucket that the stack keeps does not stop it.
+    policy=$(jq -r --arg id "$logical" '(.TemplateBody | objects | .Resources[$id].DeletionPolicy) // "Delete"' <<<"$template")
+    [ "${policy:-Delete}" = Delete ] || continue
+    present aws s3api list-object-versions --region "$region" --bucket "$bucket" --max-items 1 --output json || continue
+    jq -e '((.Versions // []) + (.DeleteMarkers // [])) | length > 0' <<<"${FOUND:-null}" >/dev/null || continue
+    if [ "$region" = us-east-1 ] && [ -x bin/site ] && [ "${name##*-}" = site ]; then empty="bin/site empty --confirm $bucket"
+    else empty="aws s3 rm s3://$bucket --recursive --region $region (or Empty in the S3 console, when the bucket keeps versions)"; fi
+    HELD="$HELD
+  the bucket $bucket of the stack $name holds files. First run: $empty"
+  done <<<"$buckets"
+done <"$WORK/stacks"
+if [ -n "$HELD" ]; then
+  [ "$DRY" = 1 ] || die "nothing was changed, because CloudFormation deletes no bucket that holds files. This program deletes none either:$HELD"
+  echo "before this can run:$HELD"
+fi
 
 for variable in $VARIABLES; do run gh variable delete "$variable" -R "$REPOSITORY"; done
 
@@ -88,6 +148,9 @@ while [ -s "$WORK/stacks" ]; do
   fi
   mv "$WORK/again" "$WORK/stacks"
 done
+
+# The roles go last, so that a run that stops here still finds whose the parameters are.
+for name in $PARAMETERS; do run aws ssm delete-parameter --region "$REGION" --name "$name"; done
 
 for role in $ROLES; do
   inline=$(aws iam list-role-policies --role-name "$role" --output json)

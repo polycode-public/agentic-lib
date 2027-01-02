@@ -12,7 +12,7 @@ Gather the whole picture, show it, merge only what is unambiguously ready, and h
 `/watch`.
 
 **This skill is the only path by which Claude merges a pull request.** Never run
-`gh pr merge <n> -R <owner/name>` anywhere else, however green the checks look, because a
+`bin/merge merge <n> --repo <repository>` anywhere else, however green the checks look, because a
 merge is the one action in a repository that a later commit cannot undo. Nothing merges here that
 has not passed all of them. The skill never pushes to `main` directly, never deletes an origin
 branch, and never rewrites history.
@@ -21,8 +21,9 @@ That also means a gate you cannot satisfy is a stop, not an obstacle to route ar
 ready in every way except one the skill cannot check, say so and leave it to the operator rather
 than merging it by hand outside the skill.
 
-**When the part `tick` is added**, `bin/lane merge <set> <repository>` is this skill for a cloud session, where GraphQL
-is refused. It reads the same gates by REST (`lib/state/merge.mjs`), so a change of a gate here is a change there too.
+**The gates of GitHub have one master**, `lib/state/merge.mjs`, and `bin/merge` reads them by REST. So this skill is the same on the
+laptop and in a cloud session, where GraphQL gets a 403. When the part `tick` is added, a tick in the
+cloud merges a wave set by `bin/lane merge <set> <repository>` alone, which reads the same gates and the approval of the set.
 
 ## The repository
 
@@ -38,7 +39,7 @@ requests and stop there.
 command of git or gh answers for this one with no error. `none` counts only from a command that names
 the repository. In each command below, `<checkout>` is `.` when `<repository>` is this one (`supervisor`), and
 `../<folder>` for one beside it. `<folder>` and `<owner/name>` are its `folder` and its `github` in
-`repositories.toml`. The GraphQL query takes the two halves of `<owner/name>`.
+`repositories.toml`. `bin/merge` takes the short name: `--repo <repository>`, and none for this one.
 
 The gates are the same in each repository. The required checks on `main` differ:
 `gh api repos/<owner/name>/rules/branches/main` lists them, and a missing one blocks. With none listed,
@@ -67,19 +68,31 @@ git -C <checkout> fetch --prune origin
 git -C <checkout> worktree list
 git -C <checkout> branch -vv
 git -C <checkout> branch -r
-gh pr list -R <owner/name> --state open --json number,title,headRefName,headRefOid,isDraft,mergeable,mergeStateStatus
+bin/state repositories
 ```
 
-For each PR from that read, check that each required check of `main` has a check run on its head:
+The last one lists the open pull requests of each repository with their branches. For each one, read the gates:
 
 ```bash
-gh api repos/<owner/name>/commits/<headRefOid>/check-runs --jq '.check_runs[] | "\(.name) \(.status) \(.conclusion)"'
-gh api repos/<owner/name>/rules/branches/main --jq '.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[].context'
+bin/merge gates <n> --repo <repository>
 ```
 
+The first word is the answer, and each gate has a line of its own:
+
+| Answer | Meaning |
+|---|---|
+| `pass` | Every gate of GitHub passed. The gates of this machine are still to read (below) |
+| `wait` | A later read can pass: a run goes on, no run is there yet, or GitHub is still working out the merge |
+| `stop` | Something must change: a draft, a conflict, a red run, a request for changes, an open review thread |
+| `question` | This place cannot read a gate. It is never a pass: the operator decides |
+
+**Review threads.** REST does not say whether a thread is resolved. A cloud session reads that by a route of its own proxy, and every
+other place by GraphQL. `bin/merge` takes the one that answers, and says `question` when none does, or when a review comment is in no
+thread that it read. An outdated thread that is not resolved still stops the merge, because nobody has said that it is handled.
+
 A `paths:` or `paths-ignore:` filter can leave a required check with no run on a Markdown-only head. A
-skipped required check counts as passing for GitHub. When a required check has no run, dispatch the workflow
-that carries it, then read the check runs on a sleep loop in one Bash call until each has a conclusion:
+skipped required check counts as passing for GitHub. When the gate `required checks` waits for a check with no run, dispatch the workflow
+that carries it, then read the gates on a sleep loop in one Bash call until the answer is not `wait`:
 
 ```bash
 gh workflow run <workflow> -R <owner/name> --ref <headRef>
@@ -92,16 +105,6 @@ For each local branch, whether it is ahead of its remote:
 `git -C <checkout> log --oneline origin/<b>..<b>`. A
 branch ahead of origin means the PR would merge something older than what exists locally — that is
 the "lost commits" case and it blocks the merge.
-
-For each open PR, its review state. Both halves matter:
-
-```bash
-gh pr view <n> -R <owner/name> --json reviews,reviewDecision
-gh api graphql -f query='{repository(owner:"<owner>",name:"<name>"){pullRequest(number:N){reviewThreads(first:100){nodes{isResolved isOutdated comments(first:1){nodes{author{login} body path}}}}}}}'
-```
-
-A `CHANGES_REQUESTED` review blocks. An unresolved review thread blocks. An outdated-but-unresolved
-thread still blocks — it was about code that moved, and nobody has said it is handled.
 
 Also check local `main` of `<repository>` for unpushed commits
 (`git -C <checkout> log --oneline origin/main..main`). A commit that an agent made in the main
@@ -122,36 +125,31 @@ A worktree holding uncommitted work with no PR is exactly the thing that gets lo
 
 A PR is eligible for the workflow check only when **all** of these hold:
 
-1. Not a draft.
-2. No `CHANGES_REQUESTED` review and no unresolved review thread.
-3. Its head branch has no uncommitted changes in any worktree checked out to it.
-4. Its head branch is not ahead of origin — what is on the remote is what will merge.
-5. `mergeable` is not `CONFLICTING`. A `mergeStateStatus` of `BEHIND` stops the merge only when a rule of `main` asks
-   for a branch that is up to date. In this repository each board commit then puts the branch behind again: tell the
-   operator, who can turn that rule off.
-6. The PR's head SHA equals the branch tip on origin. A merge takes the head it was last updated
-   against; anything pushed after that is left behind.
+1. `bin/merge gates` answers `pass`. That holds: not a draft, no request for changes, no open review thread, no conflict, the head
+   equals the branch tip on origin, and the runs of Part 4. A merge takes the head that it was last updated against, so
+   anything pushed after that is left behind.
+2. Its head branch has no uncommitted changes in any worktree checked out to it.
+3. Its head branch is not ahead of origin — what is on the remote is what will merge.
+
+`bin/merge` cannot see 2 and 3, because they are on this machine. In a cloud session the clone of the session is the one
+checkout. A branch that is behind `main` stops the merge only when a rule of `main` asks for a branch that is up to date. In this
+repository each board commit then puts the branch behind again: tell the operator, who can turn that rule off.
 
 Say which gate stopped each ineligible PR. "Not ready" without a reason is useless to the operator.
 
 ## Part 4 — the workflow check
 
-For each eligible PR, list the **distinct workflows that have run against its head SHA from push or
-pull_request events**, and take the latest run of each:
+The gate `runs` takes the **distinct workflows that have run against the head SHA from push or
+pull_request events**, and the latest run of each workflow and event. It names each one. To open a run, list them:
 
 ```bash
-gh run list -R <owner/name> --branch <headRef> --limit 60 --json headSha,workflowName,status,conclusion,databaseId,event \
-  | jq 'map(select(.event == "push" or .event == "pull_request"))'
+gh api "repos/<owner/name>/actions/runs?head_sha=<head>&per_page=100" --jq '.workflow_runs[] | [.id, .event, .status, .conclusion, .name] | @tsv'
 ```
-
-Filter to the head SHA, filter to push or pull_request events, group by `workflowName`, keep the newest per group.
 
 **Only push and pull_request events gate the merge.** Workflow dispatch runs, scheduled runs and
 issue-triggered runs are not checks on the PR and do not prevent a merge.
 
-Merge only when every one of those latest runs has `conclusion == "success"`.
-
-Four readings that are not failures, and one that is not a pass:
+It passes only when every one of those latest runs has `conclusion == "success"`. How to read its other answers:
 
 - **`cancelled` is usually a supersession.** Check for a later run of the same workflow on the same
   SHA. If one exists and succeeded, the cancellation is noise. If none does, the workflow did not
@@ -166,7 +164,7 @@ Four readings that are not failures, and one that is not a pass:
   green. Count the rows before interpreting them. Runs take a minute to register after a push, so a
   freshly pushed head with nothing against it means "too early", not "ready".
 
-Never read a PR's state from `gh pr checks <n> -R <owner/name>` alone, and never from memory. Open the runs.
+Never read a PR's state from a check summary alone, and never from memory. Open the runs.
 
 ## Part 5 — merge
 
@@ -175,29 +173,32 @@ request that follows a task of another repository waits until that task is live.
 `deploy` workflow, two merges in quick succession start two deploys of the same environment. The
 concurrency group drops one, and the second PR's code reaches nothing.
 
-Before merging, check that no deploy is in flight on `main`:
+The gate `main is quiet` waits while anything runs on `main`, so that no deploy is in flight. For two minutes after `main` moved it
+also waits for the first run of the new commit.
 
-```bash
-gh run list -R <owner/name> --branch main --limit 6 --json status,workflowName --jq '.[] | select(.status != "completed")'
-```
+The gate `other pull requests` stops a pull request that holds commits of another open one, because its merge would bring those to
+`main` with none of their gates read. Merge the one that it names first. When that one was given up, a person closes it.
 
 In a repository with a `deploy` workflow, a merge starts a deploy. A second deploy during a stack change
 leaves infrastructure part-applied. A release or an engine run can also commit to `main`: read `main` again
 before you assume what is on it.
 
-Merge every branch into `main` with `--merge`, so that its commits stay readable there.
+`bin/merge` makes a merge commit, so that the commits of the branch stay readable on `main`.
 
 The skill runs the merge itself; it is not a command to hand to the operator. Send it as a Bash
-call of its own that starts with `gh pr merge <n> -R <owner/name>`, with nothing
+call of its own that starts with `bin/merge merge <n>`, with nothing
 before it (no `cd … &&`, no variable assignment, no second command):
 
 ```bash
-gh pr merge <n> -R <owner/name> --merge
+bin/merge merge <n> --repo <repository>
 ```
 
+It reads each gate again, and merges the head that it read and no other. On any other answer than `pass` it merges nothing and
+ends with 3. **Never merge another way after that**: say which gate stopped it.
+
 The kit gives no permission for a merge, so the session's own mode decides, or a person says yes. A person who wants no
-question adds `Bash(gh pr merge:*)` to `.claude/settings.json`. That rule matches only a command with nothing before the
-`gh`. Run the verification below as a separate call.
+question adds `Bash(bin/merge merge:*)` to `.claude/settings.json`. That rule matches only a command with nothing before
+`bin/merge`. Run the verification below as a separate call.
 
 **Then verify the merge happened**, because a reported merge can be wrong:
 
@@ -242,7 +243,7 @@ the same repository, in the order they will merge:
    radius there. A conflict aborts the rebase (`git -C <worktree> rebase --abort`) and is reported in Part 7 as
    work for a sub-agent; never resolve it inside this skill.
 4. Push the rebase with `git -C <worktree> push --force-with-lease origin <headRef>` only when no deploy run on
-   that branch is in flight (`gh run list -R <owner/name> --branch <headRef>` shows nothing `in_progress` or
+   that branch is in flight (`gh api "repos/<owner/name>/actions/runs?branch=<headRef>&per_page=60"` shows nothing `in_progress` or
    `queued` for a deploy workflow); otherwise leave the local rebase in place and report it as
    pending the branch's deploy. The lease refuses the push if the branch moved underneath; that
    too is reported, never forced.

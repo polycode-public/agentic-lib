@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Polycode Limited
 
-// The workflow board-page.yml: its fetch, run as it stands in the file against a small repository, the files that renew the
+// The workflow board-page.yml: its fetch, run as it stands in the file against a small repository, its deploy, the files that renew the
 // page, and the two checks that the page stays private.
 
 import assert from "node:assert/strict";
@@ -43,4 +43,14 @@ it("nothing is published unless the site is private", () => {
   const program = readFileSync(new URL("../../bin/publish-board", import.meta.url), "utf8");
   const [reads, writes] = [/--jq \.private\)" = true \][^]*--jq \.public\)" = false \]/, /git push /].map((pattern) => program.search(pattern));
   assert.ok(reads > 0 && reads < writes);
+});
+
+it("a deploy that fails has one more attempt, whose failure fails the job", () => {
+  const steps = workflow.split(/\n(?= {6}- )/).filter((step) => step.includes("uses: actions/deploy-pages@"));
+  assert.equal(steps.length, 2);
+  const [first, second] = steps;
+  assert.match(first, /^ {6}- id: first$/m);
+  assert.match(first, /^ {8}continue-on-error: true$/m);
+  assert.match(second, /^ {6}- if: steps\.first\.outcome == 'failure'$/m);
+  assert.doesNotMatch(second, /continue-on-error/);
 });

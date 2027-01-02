@@ -5,10 +5,10 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { firstSentence, parseBoard, parsePlan, parseWaveSet, questionsOf } from "../../lib/state/board.mjs";
+import { firstSentence, parseBoard, parsePlan, parseWaveSet, questionsOf, scopeOf } from "../../lib/state/board.mjs";
 import { contentOn, parseBranches, parseWorktrees, sameContent } from "../../lib/state/checkout.mjs";
 import { liveOf } from "../../lib/state/deployments.mjs";
-import { alarmsOf, graphql, parseRuns, readOpenItems } from "../../lib/state/github.mjs";
+import { alarmsOf, graphql, readIssues, readPulls, readRuns } from "../../lib/state/github.mjs";
 import { labelsOfPatch, parseHandover, placeBranches } from "../../lib/state/handover.mjs";
 import { ageText, keepLast, unknownsOf } from "../../lib/state/reading.mjs";
 import { causeOf, makeRun } from "../../lib/state/run.mjs";
@@ -43,11 +43,34 @@ test("content: a branch is on its base when none of its files differs there", as
   assert.equal(await contentOn(git([], ["a"]), "ref", "base"), "empty");
 });
 
-test("runs: only those that have not ended", () => {
-  const run = { databaseId: 7, workflowName: "deploy", headBranch: "main", headSha: "abc", event: "push", createdAt: "2027-01-05T11:00:00Z" };
-  assert.deepEqual(parseRuns(JSON.stringify([{ ...run, status: "completed" }, { ...run, status: "in_progress" }])), [
-    { id: 7, workflow: "deploy", branch: "main", sha: "abc", event: "push", status: "in_progress", createdAt: "2027-01-05T11:00:00Z" },
-  ]);
+// Answers a path of REST from a table, as `gh api` does.
+const rest = (answers) => async (command, [verb, path]) => {
+  assert.deepEqual([command, verb], ["gh", "api"]);
+  assert.ok(Object.hasOwn(answers, path), path);
+  return JSON.stringify(answers[path]);
+};
+
+test("runs: only those that have not ended, with the name of their workflow", async () => {
+  const one = { id: 7, workflow_id: 3, name: "deploy of a change", head_branch: "main", head_sha: "abc", event: "push", created_at: "2027-01-05T11:00:00Z" };
+  const runs = (...statuses) => ({ "repos/org/a/actions/runs?per_page=100": { workflow_runs: statuses.map((status) => ({ ...one, status })) } });
+  const names = { "repos/org/a/actions/workflows?per_page=100": { workflows: [{ id: 3, name: "deploy" }] } };
+  assert.deepEqual(await readRuns(rest({ ...runs("completed", "in_progress"), ...names }), "org/a"), [{ id: 7, workflow: "deploy", branch: "main", sha: "abc", event: "push", status: "in_progress", createdAt: "2027-01-05T11:00:00Z" }]);
+  assert.deepEqual(await readRuns(rest(runs("completed")), "org/a"), []);
+});
+
+test("issues: each page, and no pull request", async () => {
+  const issue = (number, more = {}) => ({ number, title: "t", html_url: "u", labels: [{ name: "ops" }], created_at: "c", updated_at: "d", ...more });
+  const first = [issue(200, { pull_request: {} }), ...Array.from({ length: 99 }, (_, index) => issue(199 - index))];
+  const issues = await readIssues(rest({ "repos/org/a/issues?state=open&per_page=100&page=1": first, "repos/org/a/issues?state=open&per_page=100&page=2": [issue(1)] }), "org/a");
+  assert.equal(issues.length, 100);
+  assert.deepEqual(issues.at(-1), { number: 1, title: "t", url: "u", labels: ["ops"], createdAt: "c", updatedAt: "d" });
+});
+
+test("pull requests: each one says whether it merges, and unknown while GitHub works it out", async () => {
+  const pull = (number) => ({ number, title: "t", html_url: "u", draft: false, head: { ref: `claude/${number}`, sha: "f00" }, created_at: "c" });
+  const answers = { "repos/org/a/pulls?state=open&per_page=100&page=1": [pull(2), pull(1)], "repos/org/a/pulls/2": { mergeable_state: "blocked" }, "repos/org/a/pulls/1": { mergeable_state: null } };
+  const pulls = await readPulls(rest(answers), "org/a");
+  assert.deepEqual(pulls.map(({ branch, merge }) => [branch, merge]), [["claude/2", "BLOCKED"], ["claude/1", "UNKNOWN"]]);
 });
 
 test("alarms: the environment, the deployment and the family come from the name", () => {
@@ -65,20 +88,12 @@ test("alarms: the environment, the deployment and the family come from the name"
   );
 });
 
-test("GitHub: one repository that fails does not take the others with it", async () => {
-  const page = (nodes, next = null) => ({ pageInfo: { hasNextPage: next !== null, endCursor: next }, nodes });
-  const issue = (number) => ({ number, title: "t", url: "u", createdAt: "c", updatedAt: "d", labels: { nodes: [{ name: "ops" }] } });
-  const run = async (_command, _args, { input }) => {
-    if (input.includes("after: ")) return JSON.stringify({ data: { r: { issues: page([issue(1)]) } } });
-    const stdout = JSON.stringify({ data: { r0: { pulls: page([]), issues: page([issue(2)], "next") }, r1: null }, errors: [{ path: ["r1"], message: "Could not resolve" }] });
+test("GraphQL: one repository that fails does not take the others with it", async () => {
+  const run = async () => {
+    const stdout = JSON.stringify({ data: { r0: { a: 1 }, r1: null }, errors: [{ path: ["r1"], message: "Could not resolve" }] });
     throw Object.assign(new Error("gh: Could not resolve"), { stdout });
   };
-  const items = await readOpenItems(run, [
-    { name: "a", github: "org/a" },
-    { name: "b", github: "org/b" },
-  ]);
-  assert.deepEqual(items.a.issues.map(({ number, labels }) => [number, labels]), [[2, ["ops"]], [1, ["ops"]]]);
-  assert.deepEqual(items.b, { cause: "Could not resolve" });
+  assert.deepEqual(await graphql(run, []), { data: { r0: { a: 1 }, r1: null }, causes: { r1: "Could not resolve" } });
   await assert.rejects(graphql(async () => { throw Object.assign(new Error("no answer in 40 seconds"), { stdout: "" }); }, []), /no answer/);
 });
 
@@ -142,7 +157,7 @@ test("the board: each row with its section, its fields and what it waits for", (
   assert.equal(coolDown, null);
   assert.deepEqual(rows.map(({ label, section }) => [label, section]), [["AB1", "In flight"], ["AB2", "Machine-only"], ["AB4", "Machine-ask"], ["AB5", "Human-driven"], ["AB6", "Blocked"], ["AB7", "Blocked"]]);
   const [first, second, , fourth, fifth, sixth] = rows;
-  assert.deepEqual(first, { section: "In flight", line: 4, label: "AB1", title: "A task (part 1)", owner: "Claude Code", model: "Sonnet", size: "~2 files", repository: "garden", source: "`PLAN_X.md` AB3; operator", waveSet: "yarrow W2 videos", inFlight: "kestrel, `a.b`, on 48c (on `main`. With more)", waiting: null, blocked: null });
+  assert.deepEqual(first, { section: "In flight", line: 4, label: "AB1", title: "A task (part 1)", owner: "Claude Code", model: "Sonnet", size: "~2 files", repository: "garden", roadmap: null, source: "`PLAN_X.md` AB3; operator", waveSet: "yarrow W2 videos", inFlight: "kestrel, `a.b`, on 48c (on `main`. With more)", waiting: null, blocked: null });
   assert.equal(second.waiting, "2027-01-11 (`aws x. Y`), a check");
   assert.equal(fourth.waiting, "decide by 2027-01-19");
   assert.equal(fifth.blocked, "the operator's yes");
@@ -175,6 +190,36 @@ test("a plan with a table alone does not say which tasks are open", () => {
   const plan = parsePlan("PLAN_Y.md", ["# PLAN: y", "Held off the board by the operator.", "| Id | What |", "|---|---|", "| HA1 | The page. More | x |", "| HA7 (done) | The video | x |"].join("\n"), []);
   assert.deepEqual([plan.held, plan.done], [true, 1]);
   assert.deepEqual(plan.tasks, [{ label: "HA1", title: "The page", done: null, onBoard: false }]);
+});
+
+test("roadmaps: the list and the default of the board, and the line of a plan", () => {
+  const board = parseBoard(["## Roadmaps", "", "**Default roadmap**: one.", "- `one`: the first.", "- `two`: the second.", "## In flight", "- `three`: not a roadmap"].join("\n"));
+  assert.deepEqual([board.defaultRoadmap, board.roadmaps], ["one", ["one", "two"]]);
+  assert.deepEqual([parseBoard("## In flight").defaultRoadmap, parseBoard("## In flight").roadmaps], [null, []]);
+  const roadmap = (...lines) => parsePlan("PLAN_X.md", ["# PLAN: x", ...lines].join("\n"), []).roadmap;
+  assert.equal(roadmap("", "**Roadmap**: two.", "## Status"), "two");
+  assert.equal(roadmap("> **Roadmap**: two.", "- [ ] **AB1. One.** Text. **Roadmap**: two."), null);
+});
+
+test("the scope: the default roadmap and what has none, another roadmap, all, and a name that is not there", () => {
+  const plan = (file, roadmap, label) => ({ file, roadmap, tasks: [{ label }] });
+  const line = (label, source, more = {}) => ({ label, source, roadmap: null, ...more });
+  const state = {
+    board: { defaultRoadmap: "one", roadmaps: ["one", "two"], rows: [line("AB1", "`PLAN_A.md`"), line("CD1", "`PLAN_B.md`"), line("EF1", "the operator"), line("CD2", null), line("GH1", null, { roadmap: "two" })] },
+    plans: [plan("PLAN_A.md", "one", "AB2"), plan("PLAN_B.md", "two", "CD2"), plan("PLAN_C.md", null, "XY1")],
+    waveSets: [{ file: "WAVE_SET_A.md", labels: ["AB2", "CD2"] }, { file: "WAVE_SET_B.md", labels: ["CD2"] }, { file: "WAVE_SET_C.md", labels: [] }],
+  };
+  const shown = (name) => {
+    const { rows, plans, waveSets } = scopeOf(state, name);
+    return [rows.shown.map(({ label }) => label), plans.shown.map(({ file }) => file.at(-4)), waveSets.shown.map(({ file }) => file.at(-4))].map((list) => list.join(" "));
+  };
+  assert.deepEqual(shown(), ["AB1 EF1", "A C", "A C"]);
+  assert.deepEqual(shown("two"), ["CD1 EF1 CD2 GH1", "B C", "A B C"]);
+  assert.deepEqual(shown("all"), ["AB1 CD1 EF1 CD2 GH1", "A B C", "A B C"]);
+  assert.deepEqual(scopeOf(state).rows.hidden.map(({ label }) => label), ["CD1", "CD2", "GH1"]);
+  assert.deepEqual([scopeOf(state).untagged, scopeOf(state).isDefault, scopeOf(state, "two").isDefault], [["PLAN_C.md"], true, false]);
+  assert.throws(() => scopeOf(state, "three"), /no roadmap "three": it has one, two/);
+  assert.equal(scopeOf({ ...state, board: { ...state.board, defaultRoadmap: null } }).roadmap, "all", "a board with no default shows everything");
 });
 
 test("a wave set: the state line and the tasks of each wave of each repository", () => {

@@ -86,8 +86,22 @@ export function makeSources(run) {
     },
 
     async setPulls(repository) {
-      const data = await query([`${repositoryField("r", repository.github)} { pullRequests(states: MERGED, first: 100, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { headRefName mergedAt } } }`]);
-      return data.r.pullRequests.nodes;
+      return api(`repos/${repository.github}/pulls?state=closed&per_page=100`, "[.[] | select(.merged_at) | {headRefName: .head.ref, mergedAt: .merged_at}]");
+    },
+
+    // The versions of the file of a wave set on main, the oldest first. The commit that moves it to the archive has none. In a shallow clone its
+    // oldest commit looks like the one that wrote each file, so the rest of the history comes first.
+    async setVersions(repository, file) {
+      if ((await git(repository, "rev-parse", "--is-shallow-repository")).trim() === "true") await git(repository, "fetch", "-q", "--unshallow", "origin", "+refs/heads/main:refs/remotes/origin/main");
+      const commits = (await git(repository, "log", "--reverse", "--format=%H %cI", "refs/remotes/origin/main", "--", file)).split("\n").filter(Boolean);
+      const versions = await Promise.all(
+        commits.map(async (line) => {
+          const [sha, time] = line.split(" ");
+          const isThere = (await git(repository, "ls-tree", "--name-only", sha, "--", file)).trim();
+          return isThere ? { at: Date.parse(time), text: await git(repository, "cat-file", "blob", `${sha}:${file}`) } : null;
+        }),
+      );
+      return versions.filter(Boolean);
     },
 
     deploysAfter: async (repository, mergedAt) => {

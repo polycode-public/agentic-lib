@@ -21,10 +21,10 @@ coordinator holds one connection, and a worker posts over HTTPS. The function ch
 
 The account comes first (the skill `aws-account`).
 
-1. Install what the tests of the relay use, and commit `package.json` and `package-lock.json`:
+1. Install what the tests of the relay use, which `package.json` names, and commit `package-lock.json`:
 
    ```bash
-   bin/in supervisor npm install --save-dev @aws-sdk/client-apigatewaymanagementapi@3 @aws-sdk/client-dynamodb@3 @aws-sdk/client-lambda@3 @aws-sdk/lib-dynamodb@3 dynalite@4
+   bin/in supervisor npm install
    ```
 
 2. Make the coordinator's key: `relay.sh relay-key`. The private half stays in `~/.ssh` of this machine. The public half is

@@ -1,7 +1,7 @@
 {
   "name": "@polycode-public/agentic-lib",
-  "version": "9.0.0",
-  "description": "The intentïon delivery engine — a thin wrapper over claude -p + Bedrock that runs one whole transformation per trigger and opens a draft PR.",
+  "version": "9.1.0",
+  "description": "A versioned software factory for Claude Code: one command lays skills, programs, hooks and a board in a repository, updates them and checks them.",
   "type": "module",
   "scripts": {
     "build": "echo \"Nothing to build\"",
@@ -16,7 +16,19 @@
     "test:kit": "node --test \"kit/test/**/*.test.mjs\" \"kit/.claude/hooks/*.test.mjs\" \"parts/*/test/**/*.test.mjs\" && node --test tests/laid.mjs",
     "start": "echo \"agentic-lib is a workflow SDK — see README.md\""
   },
-  "keywords": [],
+  "keywords": [
+    "claude-code",
+    "skills",
+    "agents",
+    "scaffolding",
+    "workflow",
+    "github-actions",
+    "cli"
+  ],
+  "homepage": "https://github.com/polycode-public/agentic-lib#readme",
+  "bugs": {
+    "url": "https://github.com/polycode-public/agentic-lib/issues"
+  },
   "author": "https://github.com/polycode-public",
   "license": "(AGPL-3.0-only OR MIT)",
   "devDependencies": {
@@ -49,20 +61,17 @@
   "bin": {
     "agentic-lib": "bin/agentic-lib.js"
   },
-  "exports": {
-    ".": "./bin/agentic-lib.js"
-  },
   "files": [
     "package.json",
     "bin/",
     "src/",
     "kit/",
     "parts/",
+    "!parts/*/test/",
     ".github/workflows/transform.yml",
     "components/",
     "missions/",
     "seeds/",
-    "scripts/",
     "MODELS.md",
     "LICENSE",
     "LICENSE-MIT",
@@ -78,6 +87,6 @@
     "provenance": true
   },
   "dependencies": {
-    "smol-toml": "^1.9.1"
+    "smol-toml": "1.9.1"
   }
 }

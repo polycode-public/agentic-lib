@@ -13,7 +13,8 @@ import { combine, KIT, readKit, readPart } from "./sets.mjs";
 
 // The facts come from the target. A target that never had the file gets the kit's template of it, and its facts are
 // those of the filled template.
-function factsFor(target, entries, pin) {
+function factsFor(target, entries, pin, factsText) {
+  if (factsText !== undefined) return parseFacts(factsText);
   const state = readState(target, FACTS_FILE);
   if (state.bytes) return parseFacts(state.bytes.toString("utf8"));
   const template = entries.get(FACTS_FILE);
@@ -42,10 +43,10 @@ function contentOf({ source, path, verbatim }, filler) {
 }
 
 // A map from each path to { path, kind, set, ... }: a whole file has its bytes, a merged file its claims. A `once` file
-// that will not be laid is not read, so that it asks for no fact.
-export function desiredFiles({ target, parts, pin }) {
+// that will not be laid is not read, so that it asks for no fact. `factsText` takes the place of the target's facts.
+export function desiredFiles({ target, parts, pin, factsText }) {
   const entries = combine([readKit(), ...parts.map(readPart)]);
-  const filler = new Filler(factsFor(target, entries, pin));
+  const filler = new Filler(factsFor(target, entries, pin, factsText));
   const desired = new Map();
   for (const [path, entry] of entries) {
     if (entry.kind === "merge") {

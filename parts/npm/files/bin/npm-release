@@ -1,0 +1,22 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026-2027 Polycode Limited
+
+// Publishes the package of this folder on npm from GitHub Actions, and proves each step. The workflow npm-release runs it.
+//
+//   bin/npm-release check [<tag>]   package.json can be published, the tag vN.N.N names its version and is on the
+//                                   default branch, and npm has the package
+//   bin/npm-release pack            packs it, installs the packed file in a clean folder and runs it there
+//   bin/npm-release publish <dir>   publishes the one packed file of <dir>, or says that npm has this version already
+//   bin/npm-release prove           installs the version from npm, runs it, and reads its provenance
+//   bin/npm-release environment     GitHub has the environment npm, and it lets in the tags v* and no branch
+//   bin/npm-release setup           prints the steps of a person for a new package, and writes a placeholder to target/
+//
+//   --run <file>   the script that proves an installed package, in place of test/npm/installed.mjs
+//   --wait <s>     the seconds between two tries while npm does not show the new version yet, in place of 15
+//   --workflow <file>   the workflow that setup names, in place of npm-release.yml
+//
+// It ends with 1 when a step fails, and with 2 on wrong usage.
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/programs/npm-release.mjs");

@@ -2,7 +2,7 @@
 #
 # Each table holds string values, one on a line, and a comment is a line of its own. [supervisor] is this repository, and
 # its values fill the files of the kit. After a change to one, run
-# `npx -y github:polycode-public/agentic-lib#v9.0.0 update`. A repository that stands alone has this table only.
+# `npx -y --min-release-age=0 @polycode-public/agentic-lib@{{kit_version}} update`. A repository that stands alone has this table only.
 
 [supervisor]
 # The name of this folder. `github` is the owner and the name on GitHub.
@@ -22,6 +22,13 @@ check = "npm run test:kit"
 # each of them starts a deploy.
 # deploy = "deploy.yml"
 # site = "www.example.com"
+
+# The names of the product. /build-intent writes them before the first task, and each sub-agent uses them letter for letter.
+# product = "the name that a person sees"
+# organisation = "the owner of the product"
+# licence = "MIT"
+# workflows = "check.yml, deploy.yml"
+# tests = "test/<behaviour>.test.js"
 
 # Where bin/worktree-add puts the worktrees of this repository, as a path from this folder. Without the key it is
 # "../worktrees-" and the name of the folder.
@@ -43,3 +50,5 @@ check = "npm run test:kit"
 #   workers           the start of the names of its cloud work repositories, for the part cloud-workers
 #   worker_setup      the paths that a cloud worker reads once: a change to one means that it needs a new setup
 #   own_merge_gate = "yes"  the repository has a merge gate that a cloud session cannot run
+# In [supervisor] alone, cloud_environment is the env_ id of the cloud environment, for the parts cloud-workers and tick. For
+# /cloud-supervisor of the part tick: cloud_tick_model, cloud_worker_model, cloud_minute, board_page, claude_app

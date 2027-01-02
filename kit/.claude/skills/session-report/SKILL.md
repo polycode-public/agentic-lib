@@ -56,7 +56,7 @@ Tee each command to a scratchpad file before you filter it. A figure counts ever
 awk -F'"' '/^\[/{own=($0=="[supervisor]")} /^folder = /{checkout=own ? "." : "../"$2} /^github = /{print checkout, $2}' repositories.toml | while read -r checkout github; do
   echo "## $github"
   git -C "$checkout" log --since="<session start ISO>" --format='%h' --grep="<session id>" --no-merges | wc -l
-  gh pr list -R "$github" --state merged --search "<session id>" --json number,title,mergedAt || echo "UNKNOWN: the pull requests were not read"
+  gh api -X GET search/issues -f q="repo:$github is:pr is:merged <session id>" -F per_page=100 --jq '.items[] | [.number, .closed_at, .title] | @tsv' || echo "UNKNOWN: the pull requests were not read"
 done
 git -C <checkout> diff --shortstat <main at session start>..<main now>
 ```

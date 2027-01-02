@@ -1,0 +1,21 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026-2027 Polycode Limited
+
+// The steps of a deploy and the way back to the last good version. The workflows deploy-stage.yml and deploy-branch.yml run
+// them, and the skill deploy describes them. "Last good" is in the SSM parameter /<project>/<stage>/last-good.
+//
+//   bin/deploy status                  which version is the last good one. This one is for a look from a laptop
+//   bin/deploy change [--force]        deploys each stack that changed, then copies what the stacks serve
+//   bin/deploy smoke                   asks each stack, then follows the smoke journeys on the live address
+//   bin/deploy good                    keeps this version as the last good one
+//   bin/deploy back                    serves the last good version again, and says which version serves
+//   bin/deploy stage-of <branch>       the stage of a branch
+//   bin/deploy synth                   writes the templates of the stage to target/cdk.out, with no sign-in
+//   bin/deploy branch <folder>         deploys the templates that synth wrote for a branch
+//   bin/deploy sweep [--dry-run]       removes the stacks of each branch that is gone or too old
+//
+// --stage <stage> is the stage, and with none it is prod.
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/programs/deploy.mjs");

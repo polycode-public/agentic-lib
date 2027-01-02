@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026-2027 Polycode Limited
+#
+# Makes the role that the watch of the live system takes, <project>-operation, and the repository variable AWS_OPERATION_ROLE_ARN. The
+# role trusts main of this repository alone, and reads alarms and the outputs of this repository's stacks. Run bin/aws-setup first.
+# Each write is printed before it runs.
+#
+#   bin/operation-setup --dry-run    reads, and prints each write in its place
+#   bin/operation-setup              does the writes. The watch starts when the variable is there
+#   bin/operation-setup --remove     takes the variable and the role away. Run it before bin/aws-remove
+set -euo pipefail
+# shellcheck source=../lib/aws.sh
+. "$(cd "$(dirname "$0")" && pwd)/../lib/aws.sh"
+cd "$AWS_ROOT"
+
+REMOVE=0
+case "$#:${1:-}" in
+  0:) ;;
+  1:--dry-run) DRY=1 ;;
+  1:--remove) REMOVE=1 ;;
+  *) sed -n '9,11p' "$0" | sed 's/^# *//' >&2; exit 2 ;;
+esac
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+aws_facts
+command -v jq >/dev/null || die "jq is not installed"
+aws_ready
+SUBJECT=$(github_subject)
+ROLE=$PROJECT-operation
+VARIABLE=AWS_OPERATION_ROLE_ARN
+THERE=0
+if own_role "$ROLE" "$SUBJECT"; then THERE=1; fi
+
+if [ "$REMOVE" = 1 ]; then
+  if present gh api "repos/$REPOSITORY/actions/variables/$VARIABLE"; then run gh variable delete "$VARIABLE" -R "$REPOSITORY"; fi
+  if [ "$THERE" = 1 ]; then
+    run aws iam delete-role-policy --role-name "$ROLE" --policy-name operation
+    run aws iam delete-role --role-name "$ROLE"
+  fi
+  exit 0
+fi
+
+present aws iam get-open-id-connect-provider --open-id-connect-provider-arn "arn:aws:iam::$ACCOUNT:oidc-provider/token.actions.githubusercontent.com" --output json ||
+  die "the account has no GitHub OIDC provider. Run bin/aws-setup first"
+REPOSITORY_ID=$(github_number)
+fill() { sed "s|__ACCOUNT__|$ACCOUNT|g; s|__REGION__|$REGION|g; s|__PROJECT__|$PROJECT|g; s|__SUBJECT__|$SUBJECT|g; s|__REPOSITORY_ID__|$REPOSITORY_ID|g" "infra/iam/$1.json" >"$WORK/$1.json"; }
+fill trust-main
+fill operation
+if [ "$THERE" = 1 ]; then
+  run aws iam update-assume-role-policy --role-name "$ROLE" --policy-document "file://$WORK/trust-main.json"
+else
+  run aws iam create-role --role-name "$ROLE" --assume-role-policy-document "file://$WORK/trust-main.json" --max-session-duration 3600 \
+    --description "Reads the alarms of $REPOSITORY for its watch" --tags "Key=project,Value=$PROJECT" "Key=repository,Value=$REPOSITORY"
+fi
+run aws iam put-role-policy --role-name "$ROLE" --policy-name operation --policy-document "file://$WORK/operation.json"
+run gh variable set "$VARIABLE" -R "$REPOSITORY" --body "arn:aws:iam::$ACCOUNT:role/$ROLE"

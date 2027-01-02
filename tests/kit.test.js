@@ -11,6 +11,7 @@ import {
   KIT,
   newFolder,
   newPackage,
+  newRepository,
   read,
   readJson,
   removeFolders,
@@ -28,7 +29,7 @@ beforeAll(() => {
   lib = newPackage();
 });
 beforeEach(() => {
-  repo = newFolder();
+  repo = newRepository();
 });
 afterAll(removeFolders);
 
@@ -82,6 +83,22 @@ describe("init", () => {
     expect(read(repo, ".github/workflows/x.yml")).toBe("name: x\n# o/r ${{ github.ref }} ${{matrix}}\n");
     expect(read(repo, "raw.txt")).toBe("{{not_a_fact}}\n");
     expect(read(repo, "NEXT.md")).toBe("# The board of f\n");
+  });
+
+  it("gives a file the version that runs, which the facts cannot change and a new version moves", () => {
+    const kit = { "lib/command.md": "npx agentic-lib@{{kit_version}}\n" };
+    write(repo, {
+      "repositories.toml": '[supervisor]\nfolder = "f"\ngithub = "o/r"\ncheck = "x"\nkit_version = "1.2.3"\n',
+    });
+    for (const [command, version] of [
+      ["init", "9.0.0"],
+      ["update", "9.1.0"],
+    ]) {
+      const from = newPackage({ version, kit });
+      expect(run(from, command, "--target", repo).code).toBe(0);
+      expect(read(repo, "lib/command.md")).toBe(`npx agentic-lib@${version}\n`);
+      expect(run(from, "check", "--target", repo).code).toBe(0);
+    }
   });
 
   it("reads the first facts from the folder and from the remote", () => {
@@ -175,17 +192,70 @@ describe("the hooks of git", () => {
     expect(update(hooked).out).not.toContain("hooksPath");
   });
 
-  it("stay in the folder that the repository chose", () => {
+  const localPath = () => git("config", "--local", "core.hooksPath");
+  const shell = (line) => spawnSync("sh", ["-c", line], { cwd: repo, encoding: "utf8" });
+  const back = (out) => /^yours: .* To run them again: (git .*)$/m.exec(out)[1];
+  const hookOf = (name) => {
+    write(repo, { [`.git/hooks/${name}`]: "#!/bin/sh\necho MINE\n" });
+    chmodSync(join(repo, ".git/hooks", name), 0o755);
+  };
+
+  it("stop init and add at another folder that the repository chose, and --adopt says how to get it back", () => {
     git("init", "-q");
-    git("config", "core.hooksPath", ".husky");
-    expect(run(hooked, "init", "--target", repo).out).toContain("git reads its hooks from .husky");
-    expect(git("config", "--local", "core.hooksPath")).toBe(".husky");
+    git("config", "core.hooksPath", ".my hooks");
+    expectRefusal(() => run(hooked, "init", "--target", repo), "git reads its hooks from .my hooks");
+    expect(localPath()).toBe(".my hooks");
+    const { code, out } = run(hooked, "init", "--adopt", "--target", repo);
+    expect(code, out).toBe(0);
+    expect(localPath()).toBe(".githooks");
+    shell(back(out));
+    expect(localPath()).toBe(".my hooks");
+    expectRefusal(() => run(hooked, "add", "extra", "--target", repo), "git reads its hooks from .my hooks");
+    expect(update(hooked).out).toContain("git reads its hooks from .my hooks, so the hooks in .githooks do not run");
+    expect(localPath()).toBe(".my hooks");
+  });
+
+  it("stop init at a hook in .git/hooks, and not at an example of git", () => {
+    git("init", "-q");
+    hookOf("pre-push.sample");
+    hookOf("pre-commit");
+    expectRefusal(
+      () => run(hooked, "init", "--target", repo),
+      "these hooks are in .git/hooks: pre-commit, and they would stop",
+    );
+    expect(localPath()).toBe("");
+    const { out } = run(hooked, "init", "--adopt", "--target", repo);
+    expect(localPath()).toBe(".githooks");
+    shell(back(out));
+    const commit = ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--allow-empty", "-m", "x"];
+    expect(spawnSync("git", ["-C", repo, ...commit], { encoding: "utf8" }).stderr).toContain("MINE");
+    // A command that does not ask leaves them, and says that those of the kit do not run.
+    expect(update(hooked).out).toContain(
+      "these hooks are in .git/hooks: pre-commit, so the hooks in .githooks do not run",
+    );
+    expect(localPath()).toBe("");
+  });
+
+  // `rev-parse --path-format` came with git 2.31. An older one prints the option itself as its first line, and ends with 0.
+  it("stop init at a hook in .git/hooks with a git before 2.31 too", () => {
+    git("init", "-q");
+    hookOf("pre-commit");
+    const old = newFolder();
+    const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+    const text = `#!/bin/bash\nwords=()\nfor word; do\n  case "$word" in --path-format*) echo "$word" ;; *) words+=("$word") ;; esac\ndone\nexec ${real} "\${words[@]}"\n`;
+    writeFileSync(join(old, "git"), text, { mode: 0o755 });
+    const { PATH } = process.env;
+    try {
+      process.env.PATH = `${old}:${PATH}`;
+      expectRefusal(() => run(hooked, "init", "--target", repo), "these hooks are in .git/hooks: pre-commit");
+    } finally {
+      process.env.PATH = PATH;
+    }
   });
 
   it("do not change a repository that holds the target", () => {
-    git("init", "-q");
     mkdirSync(join(repo, "inside"));
-    expect(run(hooked, "init", "--target", join(repo, "inside")).code).toBe(0);
+    expectRefusal(() => run(hooked, "init", "--target", join(repo, "inside")), "is not the root of a git repository");
     expect(git("config", "--local", "core.hooksPath")).toBe("");
   });
 });
@@ -418,9 +488,11 @@ describe("update", () => {
     expectRefusal(() => update(newer({})), 'package.json: engines.node is ">=25", and the kit has ">=24.0.0"');
   });
 
-  it("moves back to an older version", () => {
+  it("moves back to an older version with --back alone", () => {
     run(newer({}), "init", "--target", repo);
-    expect(update().out).toContain("9.1.0 to 9.0.0");
+    expectRefusal(update, "pins 9.1.0, and this command is 9.0.0, which is older", "give --back");
+    expectRefusal(() => run(lib, "add", "extra", "--target", repo), "which is older. Run 9.1.0.");
+    expect(update(lib, "--back").out).toContain("9.1.0 to 9.0.0");
     expect(check().code).toBe(0);
   });
 
@@ -470,7 +542,7 @@ describe("add engine", () => {
 
   it("lays the seeds in a repository with no kit, and keeps no pin", () => {
     write(repo, { "package.json": { name: "mine", scripts: { test: "mine" } }, "AGENTS.md": "old\n" });
-    expect(add().code).toBe(0);
+    expect(add("--adopt").code).toBe(0);
     expect(existsSync(join(repo, ".github/workflows/on-intent.yml"))).toBe(true);
     expect(read(repo, "AGENTS.md")).toBe(read(lib, "seeds/AGENTS.md"));
     expect(existsSync(join(repo, "agentic-lib.toml"))).toBe(true);
@@ -519,6 +591,8 @@ describe("add engine", () => {
       write(repo, { "tests/unit/a.test.js": test });
       return spawnSync("npm", ["test"], { cwd: repo, encoding: "utf8" }).status;
     };
+    // A repository that has no unit test yet. Its first push must be green.
+    expect(spawnSync("npm", ["test"], { cwd: repo, encoding: "utf8" }).status).toBe(0);
     expect(npmTest(1)).toBe(0);
     expect(npmTest(2)).not.toBe(0);
     expect(readJson(repo, "package.json").scripts["test:kit"]).toBe("node --test");

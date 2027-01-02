@@ -13,10 +13,18 @@ name: summary-export
 on:
   workflow_call:
     inputs:
+      # The address of your graph server. Without it, the repository variable MARGINALIA_BASE_URL gives it. There is no default,
+      # because the run sends the key there.
       marginalia_url:
         type: string
         required: false
-        default: "https://marginalia.polycode.co.uk"
+    # Each one is optional. A caller of another organisation passes them by name, because `secrets: inherit` goes to a workflow
+    # of its own organisation or enterprise alone.
+    secrets:
+      MARGINALIA_GRAPH_ID:
+        required: false
+      MARGINALIA_API_KEY:
+        required: false
 
 permissions:
   contents: write
@@ -27,7 +35,7 @@ jobs:
     env:
       GID: ${{ secrets.MARGINALIA_GRAPH_ID }}
       KEY: ${{ secrets.MARGINALIA_API_KEY }}
-      MARGINALIA_URL: ${{ inputs.marginalia_url }}
+      MARGINALIA_URL: ${{ inputs.marginalia_url || vars.MARGINALIA_BASE_URL }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Guard — skip if not bound to a graph
@@ -36,16 +44,24 @@ jobs:
           if [ -z "${KEY}" ] || [ -z "${GID}" ]; then
             echo "Not bound to a marginalia graph (MARGINALIA_GRAPH_ID/API_KEY unset) — skipping."
             echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif [ -z "${MARGINALIA_URL}" ]; then
+            echo "::error::MARGINALIA_API_KEY is set, and no address of a graph server is. Set the repository variable MARGINALIA_BASE_URL, or give the input marginalia_url. Nothing was sent."
+            exit 1
           fi
 
       - name: Checkout
         if: steps.guard.outputs.skip != 'true'
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
       - name: Fetch summary → publish to agentic-lib-logs/summary.json
         if: steps.guard.outputs.skip != 'true'
+        env:
+          # This job can write, so git runs no hook of the repository.
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.hooksPath
+          GIT_CONFIG_VALUE_0: /dev/null
         run: |
           set -euo pipefail
           code=$(curl -sS -o /tmp/summary.json -w '%{http_code}' \
@@ -55,8 +71,8 @@ jobs:
           fi
           python3 -c "import json,sys; json.load(open('/tmp/summary.json'))" \
             || { echo "::warning::summary is not valid JSON — skipping"; exit 0; }
-          git config user.name "intention-agentic-lib[bot]"
-          git config user.email "intention-agentic-lib[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git ls-remote --exit-code --heads origin agentic-lib-logs >/dev/null 2>&1; then
             git fetch --depth 1 origin agentic-lib-logs && git checkout agentic-lib-logs
           else

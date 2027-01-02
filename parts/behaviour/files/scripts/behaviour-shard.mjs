@@ -6,8 +6,7 @@
 //   node scripts/behaviour-shard.mjs 2/3                                     prints the files of part 2 of 3
 //   node scripts/behaviour-shard.mjs --times target/behaviour/results.json   writes the times from a run
 
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 
 const TIMES = "behaviour/times.json";
 
@@ -56,7 +55,8 @@ function main([first, second]) {
   console.log(chosen.join("\n"));
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Node gives the module its real path, and keeps a symbolic link in argv.
+if (existsSync(process.argv[1] ?? "") && import.meta.filename === realpathSync(process.argv[1])) {
   try {
     main(process.argv.slice(2));
   } catch (error) {

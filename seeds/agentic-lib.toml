@@ -1,6 +1,6 @@
-# agentic-lib.toml — engine configuration for this intentïon repository.
-# Consumed by the shared transform.yml workflow and read machine-readably by the
-# marginalia supervisor to size work items to the one-shot envelope.
+# agentic-lib.toml — what one run of the engine in this repository takes.
+# No workflow of agentic-lib reads it: the values of a run are in .github/workflows/on-*.yml. It is for the person, or the
+# program, that splits the intent into issues of the size of one run.
 
 [engine]
 # Provider is selected purely by environment variables in CI:
@@ -8,12 +8,10 @@
 #   Bedrock lane   : CLAUDE_CODE_USE_BEDROCK=1 + OIDC AWS creds + AWS_REGION
 #                    + ANTHROPIC_MODEL=<inference-profile-id>
 # See agentic-lib MODELS.md for the full matrix.
-engine = "claude"          # claude (claude -p, Path B) — the selected engine
+engine = "claude"          # claude -p, the only engine
 hosted = "C"               # A=Claude Cloud, B=GitHub-hosted runner, C=self-hosted runner
-model = "haiku"            # opus | sonnet | haiku | fable. Haiku 4.5 is the engine the
-                           # kyu benchmark measures (the system-under-test). The Bedrock
-                           # lane runs ANTHROPIC_MODEL regardless, so this and the Bedrock
-                           # inference profile must agree — keep them both Haiku.
+model = "haiku"            # opus | sonnet | haiku | fable. The Bedrock lane runs
+                           # ANTHROPIC_MODEL, whatever stands here.
 
 [caps]
 max_turns = 30             # per-run --max-turns ceiling (one-shot envelope)

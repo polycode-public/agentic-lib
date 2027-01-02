@@ -13,7 +13,7 @@ Use or extend what you find. Add a new mechanism only when nothing fits.
 
 ## Read first
 
-1. `.agentic-lib/INDEX.md`: what this repository has. When it is missing or older than your change, run `npx -y github:polycode-public/agentic-lib#v9.0.0 index`.
+1. `.agentic-lib/INDEX.md`: what this repository has. When it is missing or older than your change, run `npx -y --min-release-age=0 @polycode-public/agentic-lib@{{kit_version}} index`.
 2. `.agentic-lib/PARTS.md`: the parts of the kit, those added here and those on offer. A part on offer can do the job before you build it.
 
 ## Find
@@ -40,6 +40,7 @@ Try the words of the task and their synonyms. Read the code before you rely on a
 - A thing does the job: run it in its repository, with `bin/in <repository>` or with the `-C` or `-R` option.
 - A thing does most of the job: extend it. Do not write a second tool beside it.
 - Two things overlap with the task: extend the closest, and say which in the commit.
+- Nothing fits, and it is more than one task: write the plan first (`/write-plan`).
 - Nothing fits: build it, and add its line to the README of its repository in the same commit.
 
 Say in your report or PR body what you used, or that nothing fitted.

@@ -18,7 +18,7 @@ export const PARTS = join(ROOT, "parts");
 // The keys of the two files. A key that is not here is an error, so that a wrong spelling cannot pass.
 const LAY_KEYS = ["once", "verbatim", "merge", "rename", "from"];
 const KIT_KEYS = [...LAY_KEYS, "leave"];
-const PART_KEYS = [...LAY_KEYS, "summary", "suits", "proof", "requires", "needs"];
+const PART_KEYS = [...LAY_KEYS, "summary", "suits", "proof", "requires", "needs", "examples"];
 const NEED_KEYS = ["accounts", "secrets", "tools", "cost", "person"];
 const TEXTS = ["summary", "proof", "cost"];
 
@@ -105,15 +105,18 @@ export const partNames = () =>
   (existsSync(PARTS) ? readdirSync(PARTS) : []).filter((name) => existsSync(join(PARTS, name, "part.toml"))).sort();
 
 // What a session reads to choose a part. A key that is absent stays absent here: tests/parts.test.js names it.
-function readChoice({ summary, suits = [], proof, requires = [], needs = {} }, where) {
+function readChoice({ summary, suits = [], proof, requires = [], needs = {}, examples = [], once = [] }, where) {
   refuseUnknown(`${where} [needs]`, needs, NEED_KEYS);
   const isText = (value) => typeof value === "string" && value.trim() !== "";
-  for (const [key, value] of Object.entries({ summary, suits, proof, requires, ...needs })) {
+  for (const [key, value] of Object.entries({ summary, suits, proof, requires, examples, ...needs })) {
     if (value === undefined || (TEXTS.includes(key) ? isText(value) : Array.isArray(value) && value.every(isText)))
       continue;
     throw defect(where, `${key} must be ${TEXTS.includes(key) ? "a text" : "a list of texts"}, and none is empty`);
   }
-  return { summary, suits, proof, requires, needs };
+  // `update` lays a file again when it is gone, but for a `once` file.
+  const kept = examples.find((path) => !once.includes(path));
+  if (kept) throw defect(where, `the example ${kept} is not in \`once\``);
+  return { summary, suits, proof, requires, needs, examples };
 }
 
 export function readPart(name) {

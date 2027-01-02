@@ -8,7 +8,7 @@ This file is yours: the kit laid it once. Put what a session must know of this p
 
 The files that `.agentic-lib/kit.json` names come from the kit of agentic-lib. Do not change them here, because `check` fails on a changed file, and `update` brings a new version. The kit does not own the files that have `"kind": "once"` there, or the keys and lines that you add to a merged file.
 
-Before you build anything new, read `.agentic-lib/INDEX.md`, which says what this repository has, and `.agentic-lib/PARTS.md`, which says what can be added. The command is `npx -y github:polycode-public/agentic-lib#v9.0.0 <command>`: `check`, `update`, `add <part>` or `index`.
+Before you build anything new, read `.agentic-lib/INDEX.md`, which says what this repository has (git does not hold it: run `index` when it is missing or old), and `.agentic-lib/PARTS.md`, which says what can be added. The command is `npx -y --min-release-age=0 @polycode-public/agentic-lib@{{kit_version}} <command>`: `check`, `update`, `add <part>` or `index`. After an update, `.agentic-lib/PARTS.md` has the command with the new version.
 
 | Command | What it does |
 |---|---|
@@ -16,6 +16,7 @@ Before you build anything new, read `.agentic-lib/INDEX.md`, which says what thi
 | `bin/state` | Reads git, GitHub and the board into one file, and prints what is there and what is unknown |
 | `bin/board` | Shows the state as a page on this machine |
 | `bin/worktree-add supervisor <name>` | Makes a worktree on the branch `claude/<name>` |
+| `bin/merge` | `gates <number>` reads each gate of a pull request, `find <branch>` finds one, `open` opens one, and `merge <number>` merges it when all pass. `/auto-merge` alone runs `merge` |
 | `bin/watch-ci` | Reports the runs of `main` and of each open pull request until they end |
 | `bin/measure daily` | Writes the measures of a day |
 | `bin/in <repository> <command>` | Runs a command in the folder of a repository of `repositories.toml` |
@@ -30,7 +31,7 @@ In these commands, in the skills and on the board, `supervisor` is the name of t
 3. Read the task list. Do not start new work before that.
 4. When `INTENT.md` still has the text of the template, or is written and nothing is planned, offer the person `/build-intent`.
 
-During work, put each new requirement of the operator in its `PLAN_<DESCRIPTION>.md`, and make one when there is none. A plan starts with the operator's own words, then gives the tasks and how to prove each one. Write progress in the plan as it lands.
+During work, put each new requirement of the operator in its plan, and make one with the skill `write-plan` when there is none. The skill holds the name and the form of a plan and of a task. A plan names its roadmap under its title, starts with the operator's own words, then gives the tasks and how to prove each one. `NEXT.md` has the list of the roadmaps, and the default that `/board` shows. Write progress in the plan as it lands.
 
 When you compact, keep each request of the operator with its status, the blockers, the plan files, and the test that runs now with its last result.
 

@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026-2027 Polycode Limited
+#
+# Looks each week whether each film is still on YouTube. It opens one issue when a film is gone, and closes it when the film
+# is back. It needs no secret, because YouTube answers this to everybody.
+#
+# GitHub turns a schedule off after 60 days with no activity in a public repository. The part github-settings has the
+# keepalive.
+
+name: youtube-check
+
+on:
+  schedule:
+    - cron: "41 7 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+# Two runs at one time could open two issues.
+concurrency:
+  group: youtube-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    # The list of films of another branch is not the one that counts.
+    if: github.event_name != 'workflow_dispatch' || github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Look at each film
+        run: bin/youtube check --issue
+        env:
+          GH_TOKEN: ${{ github.token }}

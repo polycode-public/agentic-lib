@@ -1,0 +1,22 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026-2027 Polycode Limited
+
+// Makes a film of a real browser, or of another window: a person works, a Mac records, and an edit list says what the film shows.
+//
+//   bin/recording windows         lists the windows of this Mac, each with its number
+//   bin/recording start <name> (--window <id> | --region <x,y,width,height> | --screen <display>)
+//                                 records to target/recordings/<name>.mov until stop. It never takes the whole screen
+//                                 unless --screen says so. A region is in points, from the top left of the main display,
+//                                 and a display is its id or "main"
+//   bin/recording stop <name>     ends it
+//   bin/recording new <name> [--from <file>]
+//                                 writes the first edit list, recordings/<name>.js, for that recording or for another file
+//   bin/recording cut <name> [--out <folder>]
+//                                 makes the film of the edit list in <folder>/<name>/. The default is target/film
+//   bin/recording check <folder>  checks a film before it is published, and lists each part that no person looked at
+//
+// The commands windows, start and stop work on a Mac with macOS 14 or later. Exit codes. 0: done. 1: a fault. 2: wrong usage.
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/film/recording/program.mjs");

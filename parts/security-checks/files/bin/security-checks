@@ -6,6 +6,7 @@
 //
 //   bin/security-checks [check...] [--base <ref>]   workflows, code, audit, licences, personal. With no name, all five
 //   bin/security-checks tools                       gets ESLint and its security rules into target/security-tools
+//                                               of the main checkout, which its worktrees use too
 //   bin/security-checks languages                   the languages of the repository, as the matrix of codeql.yml
 //
 // --base is the commit that the check personal compares with. With none it takes SECURITY_CHECKS_BASE, then the point

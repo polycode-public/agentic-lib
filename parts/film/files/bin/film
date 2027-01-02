@@ -1,0 +1,18 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026-2027 Polycode Limited
+
+// Makes a film of a journey of the behaviour tests: an mp4, its captions, a transcript, its chapters and a still of each step.
+//
+//   bin/film make <name> [--base-url <address>] [--commit <sha>] [--served-at <time>] [--out <folder>] [--voice]
+//                          records films/<name>.js in <folder>/<name>/, then checks it. With no address it starts the
+//                          local server of behaviour/settings.js. The default folder is target/film, and the default
+//                          commit is that of the checkout. With --served-at, the commit and that time stand in the
+//                          picture
+//   bin/film check <folder>  checks a film that is there, by its files
+//   bin/film tools           says whether ffmpeg and ffprobe can do the work
+//
+// Exit codes. 0: done. 1: a fault. 2: wrong usage.
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/film/program.mjs");

@@ -1,14 +1,14 @@
 {
   "type": "module",
   "scripts": {
-    "test": "vitest --run tests/unit/*.test.js",
-    "test:unit": "vitest --run --coverage tests/unit/*.test.js",
+    "test": "vitest --run --passWithNoTests tests/unit/*.test.js",
+    "test:unit": "vitest --run --coverage --passWithNoTests tests/unit/*.test.js",
     "test:behaviour": "npx playwright test --config playwright.config.js",
     "start:cli": "node src/lib/main.js",
-    "reset": "npx -y github:polycode-public/agentic-lib#v9 init --purge",
-    "reset:mission": "npx -y github:polycode-public/agentic-lib#v9 init --purge --mission",
-    "missions": "npx -y github:polycode-public/agentic-lib#v9 init --list-missions",
-    "engine:version": "npx -y github:polycode-public/agentic-lib#v9 version"
+    "reset": "npx -y --min-release-age=0 @polycode-public/agentic-lib@9 init --purge",
+    "reset:mission": "npx -y --min-release-age=0 @polycode-public/agentic-lib@9 init --purge --mission",
+    "missions": "npx -y --min-release-age=0 @polycode-public/agentic-lib@9 init --list-missions",
+    "engine:version": "npx -y --min-release-age=0 @polycode-public/agentic-lib@9 version"
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0",

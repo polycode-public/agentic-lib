@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { configFaults, ignoreFaults } from "../files/lib/secrets/allowed.mjs";
-import { namesIn, optionalIn } from "../files/lib/secrets/workflows.mjs";
+import { namesIn, optionalIn, passedOnIn } from "../files/lib/secrets/workflows.mjs";
 import { newWorld, table } from "./world.mjs";
 
 const names = (text) => [...namesIn(text).names].sort();
@@ -91,4 +91,20 @@ test("a finding that the scan lets pass needs a reason", (t) => {
   const world = newWorld(t);
   world.write(".gitleaksignore", "a.txt:rule:1\n");
   assert.equal(world.secrets("check").status, 1);
+});
+
+test("a secret that only goes to a workflow of another repository is a note, until a step here needs it", (t) => {
+  const call = (uses) => ["jobs:", "  deliver:", "    if: github.event_name == 'push'", `    uses: ${uses}`, "    with:", "      type: tend", "    secrets:", "      # The key of the service.", "      API_KEY: ${{ secrets.API_KEY }}", "", "      ROLE: ${{ secrets.ROLE }}", "  other:", "    runs-on: ubuntu-latest", "    steps:", "      - run: x", "        env:", "          ROLE: ${{ secrets.ROLE }}", "          TOKEN: ${{ secrets.TOKEN }}", ""].join("\n");
+  assert.deepEqual([...passedOnIn(call("other/tool/.github/workflows/run.yml@v9"))], ["API_KEY"]);
+  // The file of this repository is here, and says itself what it needs.
+  assert.deepEqual([...passedOnIn(call("./.github/workflows/run.yml"))], []);
+  const world = newWorld(t);
+  world.write(".github/workflows/on-push.yml", call("other/tool/.github/workflows/run.yml@v9"));
+  const { status, out } = world.secrets("check");
+  assert.equal(status, 1);
+  assert.match(out, /^note: API_KEY: \.github\/workflows\/on-push\.yml can use it/m);
+  assert.match(out, /^ROLE: .*and it is not in secrets\.toml$/m);
+  assert.match(out, /^TOKEN: .*and it is not in secrets\.toml$/m);
+  world.write(".github/workflows/on-push.yml", call("other/tool/.github/workflows/run.yml@v9").split("  other:")[0]);
+  assert.equal(world.secrets("check").status, 0);
 });

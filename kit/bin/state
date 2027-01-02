@@ -6,11 +6,14 @@
 //
 //   bin/state                        reads everything, and prints what the file holds and what is unknown
 //   bin/state repositories           worktrees, branches, pull requests, runs and issues of each repository
+//   bin/state issues                 the open issues of each repository, with their labels and their days
 //   bin/state workers --repo <repository> [--base <branch>]
 //                                    one line for each worker: setup, task, branch, status, landed on <branch>
 //   bin/state handover               the handover file, with its branches and labels against the evidence
 //   bin/state board                  the board, the plans, the wave sets and the commands of the page: this folder and its
 //                                    git alone, with no network
+//   bin/state board --roadmap default|all|<name>
+//                                    the rows, plans and wave sets of one roadmap, and the plans that have none
 //
 //   --cached       prints the view from the last file, and reads nothing
 //   --out <file>   the state file, in place of target/state/state.json

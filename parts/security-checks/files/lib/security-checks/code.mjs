@@ -5,13 +5,22 @@
 // does not read eslint.config.js of the project, and no comment in a file turns a rule off.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const TOOLS = ["eslint@9.39.4", "eslint-plugin-security@4.0.1"];
 export const TOOLS_FOLDER = "target/security-tools";
+
+// The tools are in the main checkout, for it and for each of its worktrees: one download serves them all, whichever of them
+// asks for it, and before or after a worktree is made.
+export function toolsFolder(root) {
+  const link = join(root, ".git");
+  const isLink = existsSync(link) && !statSync(link).isDirectory();
+  const main = isLink && readFileSync(link, "utf8").match(/^gitdir: (.+)\/\.git\/worktrees\/[^/\n]+\s*$/)?.[1];
+  return join(main ? resolve(root, main) : root, TOOLS_FOLDER);
+}
 
 export const isJavaScript = (file) => /\.(js|mjs|cjs|jsx)$/.test(file);
 
@@ -20,7 +29,7 @@ export const isJavaScript = (file) => /\.(js|mjs|cjs|jsx)$/.test(file);
 const OFF = ["security/detect-object-injection", "security/detect-non-literal-fs-filename", "security/detect-non-literal-regexp", "security/detect-unsafe-regex"];
 
 async function load(root) {
-  const folders = [process.env.SECURITY_CHECKS_TOOLS, join(root, TOOLS_FOLDER), root].filter(Boolean);
+  const folders = [process.env.SECURITY_CHECKS_TOOLS, toolsFolder(root), root].filter(Boolean);
   for (const folder of folders) {
     try {
       const require = createRequire(join(folder, "package.json"));
@@ -35,7 +44,7 @@ async function load(root) {
 }
 
 export function installTools(root) {
-  const { status } = spawnSync("npm", ["install", "--no-save", "--no-audit", "--no-fund", "--ignore-scripts", "--prefix", join(root, TOOLS_FOLDER), ...TOOLS], { stdio: "inherit" });
+  const { status } = spawnSync("npm", ["install", "--no-save", "--no-audit", "--no-fund", "--ignore-scripts", "--prefix", toolsFolder(root), ...TOOLS], { stdio: "inherit" });
   return status === 0;
 }
 

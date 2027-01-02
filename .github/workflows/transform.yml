@@ -1,13 +1,21 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: (AGPL-3.0-only OR MIT)
 # Copyright (C) 2025-2026 Polycode Limited
 #
-# transform.yml — THE reusable dispatch for the intentïon delivery loop.
+# transform.yml — the reusable workflow of the delivery engine of agentic-lib.
 #
 # One trigger -> one headless `claude -p` run -> one draft PR (or nothing).
 # A thin wrapper that selects a provider purely by environment variable, assembles
 # a prompt from the trigger context plus components/prompts/<type>.md (shipped in
 # THIS repo, checked out alongside the caller), runs the engine under a turn cap,
-# then commits the result with a `fixes #N` trailer and opens / revises a PR.
+# then commits the result with a `fixes #N` trailer and opens a PR. address-review
+# and fix-ci take an open pull request of this repository: they check out its head
+# and push one commit to its branch, with no force. deliver-intent and tend replace the branch of their own open pull
+# request while it is as a delivery left it. After a person or a revision changed it, they leave it alone.
+#
+# Each job is on a runner of its own: `read` reads the work item, `transform` or `bedrock` runs claude with a token that
+# only reads, and `push` makes the commit, has the token that writes and runs no file of the repository. Artifacts go from
+# one to the next. The two that run claude have the same steps. Permissions take no expression, so the lane of Bedrock has
+# a job of its own: it alone may ask for a role.
 #
 # Provider lanes (no code branch — driven by config):
 #   Anthropic lane : secret ANTHROPIC_API_KEY
@@ -25,7 +33,7 @@ on:
         required: true
         type: string
       work_item:
-        description: "issue/PR number or 'INTENT.md' (string; a leading # is stripped)"
+        description: "issue number, 0 or 'INTENT.md'; the pull request number for address-review and fix-ci (a leading # is stripped)"
         required: false
         default: "INTENT.md"
         type: string
@@ -39,58 +47,212 @@ on:
         required: false
         default: ""
         type: string
+    # Each one is optional. A caller of another organisation passes them by name, because `secrets: inherit` goes to a workflow
+    # of its own organisation or enterprise alone.
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+      AWS_OIDC_ROLE:
+        required: false
+      MARGINALIA_API_KEY:
+        required: false
+      MARGINALIA_GRAPH_ID:
+        required: false
 
-# C8 idempotency: one in-flight transformation per work item.
-concurrency:
-  group: transform-${{ inputs.type }}-${{ inputs.work_item }}
-  cancel-in-progress: false
-
-permissions:
-  contents: write
-  pull-requests: write
-  id-token: write
-
+# The jobs name their permissions. The job `read` has those of the caller, because GitHub starts no run of a caller that
+# gives less than a job here names, and a copy of the seeds can be without `issues: read`.
 jobs:
+  read:
+    # A run starts from a person's event for an owner, a member or a collaborator alone: the author of the comment, the
+    # review or the issue. The event is that of the caller, so this holds with each copy of the seeds. An event that is
+    # not in the first line and has no such author starts nothing.
+    if: >-
+      contains(fromJSON('["workflow_dispatch", "schedule", "push"]'), github.event_name) ||
+      (github.event_name == 'issue_comment' && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)) ||
+      (github.event_name == 'pull_request_review_comment' && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)) ||
+      (github.event_name == 'pull_request_review' && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.review.author_association)) ||
+      (github.event_name == 'issues' && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      wi: ${{ steps.item.outputs.wi }}
+      sha: ${{ steps.item.outputs.sha }}
+      head_ref: ${{ steps.item.outputs.head_ref }}
+      branch: ${{ steps.item.outputs.branch }}
+      branch_sha: ${{ steps.item.outputs.branch_sha }}
+      started: ${{ steps.item.outputs.started }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TYPE: ${{ inputs.type }}
+      WORK_ITEM: ${{ inputs.work_item }}
+    steps:
+      # Each later step and job reads the work item, the branch and the commits from the outputs of this one, through env:.
+      # A branch name is text of a stranger, so it is in no script. `sha` is the commit that the change goes on. With no `sha`, the run ends here and is green.
+      - name: Read the work item, and the pull request that a revision changes
+        id: item
+        run: |
+          set -euo pipefail
+          stop() { echo "::error::$1"; exit 1; }
+          WI="${WORK_ITEM#\#}"          # strip a leading '#'
+          # The time of the commit: the job push makes the same commit when it runs again.
+          echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+          case "${TYPE}" in
+            deliver-intent | tend)
+              [[ "${WI}" =~ ^([0-9]+|INTENT\.md)?$ ]] || stop "The work item must be an issue number or INTENT.md."
+              # The branch of this work item, and where it is before the run: nothing when it is not there.
+              BRANCH="agentic-lib/${TYPE}-${WI}"
+              REFS="${RUNNER_TEMP}/refs.json"
+              gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/heads/${BRANCH}" > "${REFS}"
+              BRANCH_SHA=$(jq -r --arg ref "refs/heads/${BRANCH}" '.[] | select(.ref == $ref) | .object.sha' "${REFS}")
+              OPEN=""
+              if [ -n "${BRANCH_SHA}" ]; then
+                # The owner is in the question, because a fork can have a branch of the same name.
+                OPEN=$(gh api "repos/${GITHUB_REPOSITORY}/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:${BRANCH}" --jq '.[0].number // ""')
+              fi
+              if [ -n "${OPEN}" ]; then
+                # Whose commit is at the end of the branch? GitHub's record of pushes has the account that signed in, and
+                # the name in a commit is what its writer typed. A delivery is a push of the token of a run that puts its
+                # commit in the place of what was there. A commit on top of what was there is of a person or a revision.
+                LAST=$(gh api "repos/${GITHUB_REPOSITORY}/activity?ref=refs/heads/${BRANCH}&per_page=1")
+                PARENT=$(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${BRANCH_SHA}" --jq '.parents[0].sha // ""')
+                if ! jq -e --arg tip "${BRANCH_SHA}" --arg parent "${PARENT}" \
+                  '.[0] | .actor.login == "github-actions[bot]" and .after == $tip and .before != $parent' <<< "${LAST}" > /dev/null; then
+                  SAYS="Pull request #${OPEN} is open for this work, and its branch has changes that came after the delivery. This run changes nothing. Merge the pull request, close it, or ask for a change by a review."
+                  # Nobody waits for a run of the schedule, and the pull request can wait for days. Somebody started each
+                  # other run, and did not get what they asked for.
+                  [ "${GITHUB_EVENT_NAME}" = "schedule" ] || stop "${SAYS}"
+                  echo "::notice::${SAYS}"
+                  exit 0
+                fi
+              fi
+              {
+                echo "wi=${WI}"
+                echo "sha=${GITHUB_SHA}"
+                echo "branch=${BRANCH}"
+                echo "branch_sha=${BRANCH_SHA}"
+              } >> "$GITHUB_OUTPUT"
+              exit 0 ;;
+            address-review | fix-ci) ;;
+            *) stop "The type must be deliver-intent, address-review, fix-ci or tend." ;;
+          esac
+          [[ "${WI}" =~ ^[1-9][0-9]*$ ]] || stop "${TYPE} needs the number of a pull request."
+          PULL="${RUNNER_TEMP}/pull.json"
+          gh api "repos/${GITHUB_REPOSITORY}/pulls/${WI}" > "${PULL}" \
+            || stop "#${WI} is no pull request that this run can read. ${TYPE} takes a pull request, and not an issue."
+          HEAD_REF=$(jq -r '.head.ref' "${PULL}")
+          [ "$(jq -r '.state' "${PULL}")" = "open" ] || stop "Pull request #${WI} is closed."
+          # The repository is null when the fork is deleted.
+          [ "$(jq -r '.head.repo.full_name' "${PULL}")" = "${GITHUB_REPOSITORY}" ] \
+            || stop "Pull request #${WI} comes from a fork. The engine changes branches of this repository alone."
+          if [ "${HEAD_REF}" = "main" ] || [ "${HEAD_REF}" = "$(jq -r '.base.repo.default_branch' "${PULL}")" ]; then
+            stop "The head of pull request #${WI} is the default branch. The engine does not push to it."
+          fi
+          {
+            echo "wi=${WI}"
+            echo "head_ref=${HEAD_REF}"
+            echo "sha=$(jq -r '.head.sha' "${PULL}")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Read what people say about the work item
+        if: steps.item.outputs.sha != ''
+        env:
+          WI: ${{ steps.item.outputs.wi }}
+          HEAD_REF: ${{ steps.item.outputs.head_ref }}
+        run: |
+          set -euo pipefail
+          # What people say about the work item, from two files of gh: the item, and the comments on lines of a diff. What
+          # owners, members and collaborators say goes to claude. The others, an App too, are counted.
+          said_by_members() {
+            jq -rn --slurpfile item "$1" --slurpfile lines "$2" '
+              def known: map(select((.authorAssociation // .author_association) | IN("OWNER", "MEMBER", "COLLABORATOR")));
+              $item[0] as $item | ($item.comments // []) as $comments | ($item.reviews // []) as $reviews | ($lines | add // []) as $lines
+              | ($comments + $reviews + $lines) as $all
+              | ({title: $item.title, body: $item.body, comments: [$comments | known[] | {author: .author.login, body}]}
+                + if $item.reviews then {
+                    reviews: [$reviews | known[] | {author: .author.login, state, body}],
+                    comments_on_lines: [$lines | known[] | {author: .user.login, path, line, body}]
+                  } else {} end | tojson),
+                "\n\(($all | length) - ($all | known | length)) comments are left out, because their authors are no owner, member or collaborator of this repository."'
+          }
+          ITEM="${RUNNER_TEMP}/item.json"; LINES="${RUNNER_TEMP}/lines.json"
+          echo "[]" > "${LINES}"
+          if [ -n "${HEAD_REF}" ]; then
+            gh pr view "${WI}" --json title,body,comments,reviews > "${ITEM}"
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${WI}/comments" > "${LINES}"
+            CONTEXT=$(said_by_members "${ITEM}" "${LINES}")
+          elif [ "${WI}" = "INTENT.md" ] || [ "${WI}" = "0" ] || [ -z "${WI}" ]; then
+            CONTEXT="(no issue — deliver the current INTENT.md)"
+          else
+            gh issue view "${WI}" --json title,body,comments > "${ITEM}" || {
+              echo "::error::Issue #${WI} was not read. In a private repository the workflow that calls this one needs issues: read under permissions."
+              exit 1
+            }
+            CONTEXT=$(said_by_members "${ITEM}" "${LINES}")
+          fi
+          printf '%s\n' "${CONTEXT}" > "${RUNNER_TEMP}/context.md"
+
+      - name: Keep the context for the next job
+        if: steps.item.outputs.sha != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: context-${{ inputs.type }}-${{ steps.item.outputs.wi }}
+          path: ${{ runner.temp }}/context.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
   transform:
+    needs: read
+    if: needs.read.outputs.sha != '' && vars.CLAUDE_CODE_USE_BEDROCK != '1'
+    permissions:
+      contents: read
+    # C8 idempotency: one in-flight transformation per work item. The group is in the job, so that an event that starts
+    # nothing takes no place in the queue. Without `queue: max`, GitHub cancels a run that waits when the next one comes.
+    concurrency: &one-at-a-time
+      group: transform-${{ inputs.type }}-${{ inputs.work_item }}
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
+    env: &the-lanes
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       AWS_OIDC_ROLE: ${{ secrets.AWS_OIDC_ROLE }}
       CLAUDE_CODE_USE_BEDROCK: ${{ vars.CLAUDE_CODE_USE_BEDROCK }}
       AWS_REGION: ${{ vars.AWS_REGION || 'eu-west-2' }}
       ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
       ANTHROPIC_SMALL_FAST_MODEL: ${{ vars.ANTHROPIC_SMALL_FAST_MODEL || vars.ANTHROPIC_MODEL }}
-      GH_TOKEN: ${{ github.token }}
       TYPE: ${{ inputs.type }}
-      WORK_ITEM: ${{ inputs.work_item }}
       MAX_TURNS: ${{ inputs.max_turns }}
       MODEL: ${{ inputs.model }}
-      # Marginalia SEON MCP (this repo's graph memory). Same secrets as summary-export;
-      # unset = the MCP is simply not attached (graceful, see the run step).
+      # A graph server of the repository's own, which MODELS.md describes. With no key, none is attached.
       MARGINALIA_API_KEY: ${{ secrets.MARGINALIA_API_KEY }}
       MARGINALIA_GRAPH_ID: ${{ secrets.MARGINALIA_GRAPH_ID }}
-      MARGINALIA_BASE_URL: ${{ vars.MARGINALIA_BASE_URL || 'https://marginalia.polycode.co.uk' }}
-    steps:
+      MARGINALIA_BASE_URL: ${{ vars.MARGINALIA_BASE_URL }}
+    steps: &run-claude # The commit, and not the branch name: a tag can have the name of the branch.
       - name: Checkout caller repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          ref: ${{ needs.read.outputs.sha }}
+          # No token stays on the runner while claude works. The job `push` brings its own.
+          persist-credentials: false
 
       # The prompt/components live in agentic-lib, not the caller — a reusable
       # workflow checks out the caller, so fetch the engine's content explicitly.
       - name: Checkout engine (prompts/components)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: polycode-public/agentic-lib
-          ref: v8
+          ref: v9
           path: .engine
+          persist-credentials: false
 
       # Bedrock lane: vend short-lived AWS creds via GitHub OIDC. Skipped on the
       # Anthropic lane (no role secret).
       - name: Configure AWS credentials (Bedrock lane)
         if: ${{ env.CLAUDE_CODE_USE_BEDROCK == '1' && env.AWS_OIDC_ROLE != '' }}
-        uses: aws-actions/configure-aws-credentials@v6
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           role-to-assume: ${{ secrets.AWS_OIDC_ROLE }}
           aws-region: ${{ vars.AWS_REGION || 'eu-west-2' }}
@@ -98,28 +260,28 @@ jobs:
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code
 
+      - name: Get the context
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: context-${{ inputs.type }}-${{ needs.read.outputs.wi }}
+          path: ${{ runner.temp }}/context
+
       - name: Assemble prompt
-        id: prompt
+        env:
+          WI: ${{ needs.read.outputs.wi }}
         run: |
           set -euo pipefail
-          WI="${WORK_ITEM#\#}"          # strip a leading '#'
-          echo "wi=${WI}" >> "$GITHUB_OUTPUT"
           PROMPT_FILE=".engine/components/prompts/${TYPE}.md"
           {
             sed "s/{{work_item}}/${WI}/g" "$PROMPT_FILE"
             echo; echo "## Work item context"
-            if [ "${WI}" != "INTENT.md" ] && [ "${WI}" != "0" ] && [ -n "${WI}" ]; then
-              gh issue view "${WI}" --json title,body,comments 2>/dev/null \
-                || gh pr view "${WI}" --json title,body,comments,reviews 2>/dev/null \
-                || echo "(no work item #${WI} found)"
-            else
-              echo "(no issue — deliver the current INTENT.md)"
-            fi
+            cat "${RUNNER_TEMP}/context/context.md"
             echo; echo "## House rules for this run"
             echo "- Implement the change and update/add tests so \`npm test\` passes."
-            echo "- Do NOT run git, push, or open a PR — the surrounding workflow commits your file changes and opens the draft PR."
-          } > /tmp/prompt.md
-          echo "path=/tmp/prompt.md" >> "$GITHUB_OUTPUT"
+            echo "- Do NOT run git, push, or open a PR — the surrounding workflow commits your file changes, and pushes them to the pull request or opens a draft one."
+            echo "- To run a file of this repository, write its path from the root with ./ first: \`node ./src/lib/main.js\`. To try something, write a small file, run it that way and delete it."
+            echo "- These shell commands run: \`npm install\`, \`npm ci\`, \`npm test\`, \`npm run test:unit\`, \`npx vitest run\` and \`node ./<file>\`. \`node -e\` and \`node\` with another flag first are refused, so do not try them."
+          } > "${RUNNER_TEMP}/prompt.md"
 
       - name: Run claude -p (one transformation)
         run: |
@@ -127,21 +289,26 @@ jobs:
           # Least-privilege headless agent: auto-accept file edits, but keep the
           # permission gate ON for shell — only whitelist the build/test commands a
           # delivery needs. Anything else is denied (no human to approve, by design).
-          ALLOWED="Edit,Write,Read,Glob,Grep,Bash(npm install),Bash(npm ci),Bash(npm test),Bash(npm run test:unit),Bash(npx vitest run)"
-          # Marginalia SEON MCP: attach this repo's code-map/memory graph as read-only
-          # tools ONLY when a graph key is present and the repo ships a .mcp.json.
+          # In a rule, * is any text, with spaces. So `node *` would also allow `node -e <code>`, and `node ./*` allows a
+          # file that is named from the root, with any arguments. A deny rule goes before an allow rule.
+          ALLOWED="Edit,Write,Read,Glob,Grep,Bash(npm install),Bash(npm ci),Bash(npm test),Bash(npm run test:unit),Bash(npx vitest run),Bash(node ./*)"
+          DENIED="Bash(node *../*)"
+          # The graph server of the repository: attach its read-only tools ONLY when
+          # a graph key is present and the repo has a .mcp.json.
           # Graceful — unset key or unreachable server just means the agent runs without
           # it (claude -p continues; the MCP tools are simply unavailable).
           MCP_ARGS=()
           if [ -n "${MARGINALIA_API_KEY:-}" ] && [ -f .mcp.json ]; then
             ALLOWED="${ALLOWED},mcp__marginalia-seon__seon_describe,mcp__marginalia-seon__seon_impact,mcp__marginalia-seon__seon_search"
             MCP_ARGS=(--mcp-config .mcp.json)
-            echo "marginalia-seon MCP attached — graph memory available to the agent"
+            echo "The MCP servers of .mcp.json are attached"
           fi
-          ARGS=(-p "$(cat ${{ steps.prompt.outputs.path }})"
+          # The prompt comes on standard input: Linux takes 128 KB in one argument, and a long review is more.
+          ARGS=(-p
                 --max-turns "${MAX_TURNS}"
                 --permission-mode acceptEdits
                 --allowedTools "${ALLOWED}"
+                --disallowedTools "${DENIED}"
                 "${MCP_ARGS[@]}"
                 --output-format json)
           # On the Bedrock lane the model is selected by ANTHROPIC_MODEL; only pass
@@ -149,43 +316,191 @@ jobs:
           if [ -n "${MODEL}" ] && [ "${CLAUDE_CODE_USE_BEDROCK}" != "1" ]; then
             ARGS+=(--model "${MODEL}")
           fi
+          # The job push ignores node_modules, but not a file there that git has. Git runs here for the last time.
+          git ls-files -z -- ':(glob)**/node_modules' ':(glob)**/node_modules/**' > "${RUNNER_TEMP}/kept"
           set +e
-          claude "${ARGS[@]}" > /tmp/result.json
+          # claude and its commands get no right to ask for a role: in the job bedrock, the step before this one has asked for it.
+          env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL \
+            claude "${ARGS[@]}" < "${RUNNER_TEMP}/prompt.md" > "${RUNNER_TEMP}/result.json"
           rc=$?
           set -e
-          subtype=$(grep -o '"subtype":"[^"]*"' /tmp/result.json | head -1)
-          echo "----- claude rc=$rc $subtype -----"; head -c 2000 /tmp/result.json || true; echo
+          subtype=$(grep -o '"subtype":"[^"]*"' "${RUNNER_TEMP}/result.json" | head -1) || true
+          echo "----- claude rc=$rc $subtype -----"; head -c 2000 "${RUNNER_TEMP}/result.json" || true; echo
           # Hitting the turn cap is NOT a hard failure: the model was told to leave the
           # most coherent self-contained slice, which the commit step then opens as a
-          # (partial) PR for the supervisor to follow up. Fail only on other errors.
+          # (partial) PR for a person to follow up. Fail only on other errors.
           if [ "$rc" -ne 0 ] && ! printf '%s' "$subtype" | grep -q 'error_max_turns'; then
             echo "::error::claude -p failed (rc=$rc)"; exit 1
           fi
 
-      - name: Commit, push, open draft PR
-        env:
-          WI: ${{ steps.prompt.outputs.wi }}
+      # What claude ran can have changed each file here, .git too, and can still run. So no git and no program of the tree
+      # runs after it: this step packs the files, and the job `push` takes them as text. tar keeps modes and links.
+      - name: Pack the files for the next job
         run: |
           set -euo pipefail
-          rm -rf .engine   # the engine checkout was only needed for the prompt; keep it out of the diff
-          if [ -z "$(git status --porcelain)" ]; then
+          FILES="${RUNNER_TEMP}/files.tar"
+          # It ends with 1 when a file changes while it reads, such as the log of a server that a test left.
+          tar --create --file="${FILES}" --exclude=.git --exclude=node_modules --exclude=./.engine . || [ $? -eq 1 ]
+          while IFS= read -r -d '' file; do
+            if [ -e "${file}" ] || [ -L "${file}" ]; then printf '%s\0' "${file}"; fi
+          done < "${RUNNER_TEMP}/kept" > "${RUNNER_TEMP}/there"
+          tar --append --file="${FILES}" --null --verbatim-files-from --no-recursion --files-from="${RUNNER_TEMP}/there"
+          # A key of this job is no part of a change, and an artifact holds none.
+          for name in ANTHROPIC_API_KEY AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN MARGINALIA_API_KEY; do
+            if [ -n "${!name:-}" ] && grep -qaF -- "${!name}" "${FILES}"; then
+              echo "::error::A file holds the value of ${name}. Nothing is kept or pushed."; exit 1
+            fi
+          done
+
+      - name: Keep the files for the next job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: change-${{ inputs.type }}-${{ needs.read.outputs.wi }}
+          path: ${{ runner.temp }}/files.tar
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  # The lane of Bedrock: the job `transform`, with the right to ask for the role.
+  bedrock:
+    needs: read
+    if: needs.read.outputs.sha != '' && vars.CLAUDE_CODE_USE_BEDROCK == '1'
+    permissions:
+      contents: read
+      id-token: write
+    concurrency: *one-at-a-time
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env: *the-lanes
+    steps: *run-claude
+
+  push:
+    needs: [read, transform, bedrock]
+    # One of the two was skipped, and with no status function a job does not start after a skipped one.
+    if: ${{ !cancelled() && (needs.transform.result == 'success' || needs.bedrock.result == 'success') }}
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout the commit that the change goes on
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.read.outputs.sha }}
+          persist-credentials: false
+
+      - name: Get the files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: change-${{ inputs.type }}-${{ needs.read.outputs.wi }}
+          path: ${{ runner.temp }}/change
+
+      # The files of the run go in a folder of their own, beside the .git of this checkout. So git reads no configuration and
+      # runs no program of theirs. tar takes no name with .., takes the first / off a name, and writes through no link.
+      - name: Commit the change
+        id: commit
+        env:
+          TYPE: ${{ inputs.type }}
+          WI: ${{ needs.read.outputs.wi }}
+          HEAD_REF: ${{ needs.read.outputs.head_ref }}
+          STARTED: ${{ needs.read.outputs.started }}
+        run: |
+          set -euo pipefail
+          export GIT_DIR="${PWD}/.git" GIT_WORK_TREE="${RUNNER_TEMP}/tree"
+          export GIT_AUTHOR_DATE="${STARTED} +0000" GIT_COMMITTER_DATE="${STARTED} +0000"
+          mkdir "${GIT_WORK_TREE}"
+          cd "${GIT_WORK_TREE}"
+          tar --extract --file="${RUNNER_TEMP}/change/files.tar" --ignore-case --exclude=.git
+          # What the install and the tests leave, in a repository whose .gitignore does not name it. A file that git has is
+          # not ignored, and a line of the repository's own .gitignore wins.
+          printf '%s\n' node_modules/ /coverage/ /test-results/ /playwright-report/ '/*.log' 'npm-debug.log*' > "${RUNNER_TEMP}/ignored"
+          git config core.excludesFile "${RUNNER_TEMP}/ignored"
+          # GitHub refuses a push of the token of a run when a commit changes a workflow. So that part stays out of the
+          # commit, and the rest goes on.
+          git add -A -- . ':(exclude).github/workflows'
+          LEFT_OUT=$(git status --porcelain --untracked-files=all -- .github/workflows)
+          if [ -n "${LEFT_OUT}" ]; then
+            echo "::warning::These changes of workflows are left out, because the token of a run cannot push them: $(tr '\n' ' ' <<< "${LEFT_OUT}")"
+          fi
+          if git diff --cached --quiet; then
+            if [ -n "${LEFT_OUT}" ]; then
+              echo "::error::The run changed workflows alone, and the token of a run cannot push them."; exit 1
+            fi
             echo "No file changes produced — nothing to propose."; exit 0
           fi
-          git config user.name "intention-agentic-lib[bot]"
-          git config user.email "intention-agentic-lib[bot]@users.noreply.github.com"
-          BRANCH="agentic-lib/${TYPE}-${WI}"
-          git checkout -b "${BRANCH}"
-          git add -A
-          SUBJECT="feat: deliver intent (${TYPE})"
-          TRAILER=""
-          if [ "${WI}" != "INTENT.md" ] && [ -n "${WI}" ]; then TRAILER="fixes #${WI}"; fi
-          git commit -m "${SUBJECT}" -m "Delivered by \`claude -p\` (Path B, Bedrock). ${TRAILER}"
-          git push -u origin "${BRANCH}" --force-with-lease
-          if [ "${TYPE}" = "address-review" ] || [ "${TYPE}" = "fix-ci" ]; then
-            echo "Revision pushed to ${BRANCH}."
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ "${TYPE}" = "fix-ci" ]; then
+            SUBJECT="fix: make the tests pass"
+          elif [ -n "${HEAD_REF}" ]; then
+            SUBJECT="fix: address the review"
           else
-            gh pr create --draft --head "${BRANCH}" \
-              --title "${SUBJECT}" \
-              --body "Automated one-shot delivery via the agentic-lib transform engine. ${TRAILER}" \
-              || echo "PR already exists for ${BRANCH}."
+            SUBJECT="feat: deliver intent (${TYPE})"
+          fi
+          # INTENT.md is no issue, and the schedule starts tend with the work item 0.
+          TRAILER=""
+          if [ -n "${HEAD_REF}" ]; then
+            BODY="Revision of #${WI} by \`claude -p\` (${TYPE})."
+          else
+            if [[ "${WI}" =~ ^[1-9][0-9]*$ ]]; then TRAILER="fixes #${WI}"; fi
+            BODY="Delivered by \`claude -p\`. ${TRAILER}"
+          fi
+          # No hook runs: the checks of the pull request judge the change.
+          git -c core.hooksPath=/dev/null commit -m "${SUBJECT}" -m "${BODY}"
+          {
+            echo "change=$(git rev-parse HEAD)"
+            echo "left_out=${LEFT_OUT:+yes}"
+          } >> "$GITHUB_OUTPUT"
+
+      # The token is in the environment of this step, and in no file.
+      - name: Push, open draft PR
+        if: steps.commit.outputs.change != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TYPE: ${{ inputs.type }}
+          WI: ${{ needs.read.outputs.wi }}
+          SHA: ${{ needs.read.outputs.sha }}
+          HEAD_REF: ${{ needs.read.outputs.head_ref }}
+          BRANCH: ${{ needs.read.outputs.branch }}
+          BRANCH_SHA: ${{ needs.read.outputs.branch_sha }}
+          CHANGE: ${{ steps.commit.outputs.change }}
+          LEFT_OUT: ${{ steps.commit.outputs.left_out }}
+        run: |
+          set -euo pipefail
+          BASIC=$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)
+          echo "::add-mask::${BASIC}"
+          export GIT_CONFIG_COUNT=2
+          export GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${BASIC}"
+          export GIT_CONFIG_KEY_1="core.hooksPath" GIT_CONFIG_VALUE_1="/dev/null"
+          # Where the branch is now: nothing when it is not there. It is at the change when this job runs again.
+          REF="refs/heads/${HEAD_REF:-${BRANCH}}"
+          NOW=$(git ls-remote origin "${REF}" | awk -v ref="${REF}" '$2 == ref { print $1 }')
+          if [ -n "${HEAD_REF}" ]; then
+            # A revision: one commit on the branch of the pull request. The push has no force, so git also refuses it when
+            # the branch moves after this look. The look is for a deleted branch, which a push would make again.
+            if [ "${NOW}" != "${SHA}" ] && [ "${NOW}" != "${CHANGE}" ]; then
+              echo "::error::The branch of pull request #${WI} moved during this run, from ${SHA} to ${NOW:-no commit, because it is deleted}. Nothing is pushed. Start the run again."
+              exit 1
+            fi
+            git push origin "${CHANGE}:${REF}"
+            echo "One commit pushed to the branch of pull request #${WI}."
+            exit 0
+          fi
+          if [ "${NOW}" != "${CHANGE}" ]; then
+            git push origin "${CHANGE}:${REF}" "--force-with-lease=${REF}:${BRANCH_SHA}"
+          fi
+          TRAILER=""
+          if [[ "${WI}" =~ ^[1-9][0-9]*$ ]]; then TRAILER="fixes #${WI}"; fi
+          # The owner is in the question, because a fork can have a branch of the same name.
+          OPEN=$(gh api "repos/${GITHUB_REPOSITORY}/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:${BRANCH}" --jq '.[0].number // ""')
+          if [ -n "${OPEN}" ]; then
+            echo "Pull request #${OPEN} has the change: it was open for ${BRANCH} before."; exit 0
+          fi
+          if ! gh pr create --draft --head "${BRANCH}" \
+            --title "feat: deliver intent (${TYPE})" \
+            --body "Automated one-shot delivery via the agentic-lib transform engine. ${TRAILER}${LEFT_OUT:+ The run also changed files under .github/workflows, which are left out: its log names them.}"; then
+            echo "::error::The change is on the branch ${BRANCH}, and its pull request was not opened. Let GitHub Actions create pull requests in Settings > Actions > General, and run the job push again."
+            exit 1
           fi

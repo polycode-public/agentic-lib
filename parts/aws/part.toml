@@ -4,7 +4,7 @@
 # The programs read aws_account, aws_profile, aws_region and aws_sso_session of repositories.toml when they run, and no file
 # holds {{aws_account}}. So the part can be added before there is an account, and its skill says how to get one.
 
-summary = "Stacks on AWS in JavaScript CDK, deployed from main with no key, and proved to answer."
+summary = "Stacks on AWS in JavaScript CDK, deployed from main with no key. Each deploy asks each stack whether it answers."
 suits = [
   "an API or a function that runs on the internet",
   "data that a server keeps",
@@ -20,11 +20,20 @@ once = [
   "infra/functions/hello/index.mjs",
 ]
 
+examples = [
+  "infra/stacks/hello.mjs",
+  "infra/functions/hello/index.mjs",
+]
+
 [needs]
 accounts = ["an AWS account, and a person who is an administrator of it"]
-tools = ["the AWS CLI 2, 2.32.0 or later for a sign-in with no IAM Identity Center", "gh, with write access to the repository", "jq", "the npm packages of the CDK: npm install --save-dev aws-cdk@2 aws-cdk-lib@2 constructs@10"]
+tools = ["a browser is enough for the setup, by the skill onboard", "for the setup from a command line: the AWS CLI 2, 2.32.0 or later for a sign-in with no IAM Identity Center, gh with write access to the repository, and jq", "the npm packages of the CDK: npm install, then commit package-lock.json"]
 cost = "About 0 USD a month for the example, because AWS charges it for each request. What you add has a cost of its own."
-person = ["sign in to AWS", "say yes to each write that sets up the account", "choose the limit of the budget alarm and the address for its mail"]
+person = ["sign in to AWS", "make the access stack from a link, or say yes to each write that sets up the account", "choose the limit of the budget alarm and the address for its mail"]
 
 [rename]
 "gitignore" = ".gitignore"
+
+# git holds no empty folder, and the CDK app reads this one. So it stays when the example goes.
+[from]
+"infra/stacks/README.md" = "parts/aws/stacks.md"

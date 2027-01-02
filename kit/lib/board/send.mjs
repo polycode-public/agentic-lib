@@ -12,7 +12,7 @@ const MOST_ADDRESS = 8000;
 // 32 letters and digits, so that five bits of a random byte pick one with the same chance for each.
 const LETTERS = "abcdefghijkmnpqrstuvwxyz23456789";
 
-export const WAIT = "The laptop's next tick reads the command. The loop of the laptop wakes at least every 30 minutes while it runs. No tick runs in the cloud yet, so with the laptop shut the command waits.";
+export const WAIT = "The next tick reads the command. The loop of the laptop wakes at least every 30 minutes while it runs. With the laptop shut, the command waits until a tick in the cloud runs, or until the laptop is open again.";
 
 // ---- The file of a command
 

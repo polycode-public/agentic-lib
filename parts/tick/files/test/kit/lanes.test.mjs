@@ -4,7 +4,7 @@
 // A wave set in the cloud, from its approval to its merge, by the commands that a tick and a worker run.
 
 import assert from "node:assert/strict";
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { parseCloudSet, readBrief } from "../../lib/state/lanes.mjs";
@@ -37,11 +37,13 @@ test("a set goes from its approval to its merge, and each command can run twice"
   assert.match(world.lane(...land).text, /AB2 is wip/, "nothing lands before every lane is done");
   world.answer("ab2", { "c.txt": "CC\n" });
   assert.match(world.lane("state").text, /next:\n {2}bin\/lane land heron shop/);
-  assert.match(world.lane("land", "heron", "shop").text, /--why "AB1/);
+  assert.match(world.lane("land", "heron", "shop").text, /--why 'AB1/);
   assert.equal(world.lane(...land).status, 0);
   assert.match(world.lane(...land).text, /with 0 new commits/);
   const log = sh(world.origins.shop, "log", "--format=%s|%(trailers:key=Claude-Model,valueonly,separator=%x2C)|%(trailers:key=Claude-Session,valueonly,separator=%x2C)", "main..claude/heron-set");
   assert.deepEqual(log.split("\n"), ["AB2: the b and a new c|claude-haiku-5-5|https://claude.ai/code/session_tick", "AB1: the a is a capital, because titles are|claude-haiku-5-5|https://claude.ai/code/session_tick"]);
+  assert.equal(sh(world.origins.shop, "log", "--format=%an %ae", "main..claude/heron-set"), "Writer w@example.com\nWriter w@example.com", "the person who approved the set is the author");
+  assert.equal(sh(world.origins.shop, "log", "-1", "--format=%an", "claude/heron-ab1~1"), "Claude", "and the session is the author of a claim");
   assert.doesNotMatch(sh(world.origins.shop, "log", "--format=%B", "main..claude/heron-set"), /skip ci/);
   assert.equal(sh(world.origins.shop, "show", "claude/heron-set:c.txt"), "CC");
 
@@ -58,6 +60,20 @@ test("a set goes from its approval to its merge, and each command can run twice"
   assert.equal(sh(world.origins.shop, "show", "main:a.txt"), "A");
   assert.match(world.lane("merge", "heron", "shop").text, /was merged before/);
   assert.match(world.lane("state").text, /no lane to move/);
+});
+
+test("a worker passes over an older task whose product has no clone here", () => {
+  const world = makeWorld(documentOf([brief("AB2")]));
+  world.run("tick", "lock");
+  world.command(START);
+  const list = readFileSync(join(world.factory, "repositories.toml"), "utf8");
+  world.push(world.factory, "A task of another product", {
+    "repositories.toml": `${list}\n[barn]\nfolder = "barn"\ngithub = "org/barn"\ndirect_to_main = "docs"\n`,
+    "tasks/heron-ab1.md": brief("AB1", { repository: "barn" }),
+  });
+  assert.match(world.lane("claim").text, /no task file waits/);
+  assert.equal(world.lane("start", "heron", "AB2").status, 0);
+  assert.match(world.lane("claim").text, /branch: claude\/heron-ab2/);
 });
 
 test("the guard as a command refuses what the hook refuses, and a cloud tick does not start without it", () => {

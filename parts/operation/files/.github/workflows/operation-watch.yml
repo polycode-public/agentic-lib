@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026-2027 Polycode Limited
+
+# Watches the live system each five minutes: reads the alarms of AWS by OIDC, asks the address from outside AWS, and keeps one issue
+# for each cause. It is skipped until the repository variable AWS_OPERATION_ROLE_ARN is there: bin/operation-setup makes both.
+#
+# The agent is off until the repository variable OPERATION_AGENT is "on". It starts from an issue that this workflow wrote, and from
+# nothing else: no comment and no issue of a person starts it. `bin/operation agent off` stops it, also in the middle.
+
+name: operation-watch
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Away from the full hour, when GitHub has the most work and is late.
+    - cron: "3-58/5 * * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    if: vars.AWS_OPERATION_ROLE_ARN != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Two watches at the same time would open two issues. The group is of this job and not of the workflow, so that the next watch does
+    # not wait for the agent.
+    concurrency:
+      group: operation-watch
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    outputs:
+      issue: ${{ steps.take.outputs.issue }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Read the region and the kind of the probe
+        id: facts
+        run: |
+          region=$(node infra/bin/names.mjs region)
+          kind=$(node --input-type=module -e 'import settings from "./operation/settings.mjs"; console.log(settings.probe.kind)')
+          echo "region=$region" >>"$GITHUB_OUTPUT"
+          echo "kind=$kind" >>"$GITHUB_OUTPUT"
+      - name: Install the browser of the smoke journeys
+        if: steps.facts.outputs.kind == 'journey'
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Take the role that reads the alarms
+        # A watch that AWS refuses still asks the address, and ends red.
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
+        with:
+          role-to-assume: ${{ vars.AWS_OPERATION_ROLE_ARN }}
+          role-session-name: operation-${{ github.run_id }}
+          aws-region: ${{ steps.facts.outputs.region }}
+      - name: Open, renew and close the issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_HOLDING: ${{ vars.DEPLOY_HOLDING }}
+        run: bin/operation watch
+      - name: Take the money of one run of the agent
+        id: take
+        if: ${{ !cancelled() && vars.OPERATION_AGENT == 'on' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bin/operation take
+      # The agent reads what this watch wrote, and not the issue, which other people can change. The name has the attempt, so a job of the
+      # agent that runs again finds nothing: its money was taken one time.
+      - name: Keep the prompt for the agent
+        if: ${{ !cancelled() && steps.take.outputs.issue != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: prompt-${{ github.run_attempt }}
+          path: target/operation/prompt.md
+          retention-days: 1
+          if-no-files-found: error
+
+  # The agent is a workflow of its own, because its secret is an option, and only a called workflow can say that.
+  agent:
+    needs: watch
+    if: ${{ !cancelled() && vars.OPERATION_AGENT == 'on' && needs.watch.outputs.issue != '' }}
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: ./.github/workflows/operation-agent.yml
+    with:
+      issue: ${{ needs.watch.outputs.issue }}
+    secrets: inherit

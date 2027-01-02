@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -50,6 +50,14 @@ repository("app", "src/code.js");
 repository("site", "docs/page.md");
 repository("worktrees-app/ops-x", "src/code.js");
 
+// A clone that no table names, whose origin is a product, and a second remote of the supervisor.
+repository("elsewhere", "src/code.js");
+git(join(workspace, "elsewhere"), "remote", "set-url", "origin", "https://github.com/org/app");
+git(supervisor, "init", "-q", "-b", "main");
+git(supervisor, "remote", "add", "origin", "https://github.com/org/factory");
+git(supervisor, "remote", "add", "product", "https://github.com/org/app");
+repository("stranger", "src/code.js");
+
 function answer(command, cwd = supervisor, home = supervisor) {
   const { status, stdout, stderr } = spawnSync(process.execPath, [join(home, HOOK)], {
     input: JSON.stringify({ tool_input: { command }, cwd }),
@@ -76,6 +84,39 @@ const refused = {
   "code by --all": `git -C ${APP} push --all origin`,
   "code behind an environment variable": `GIT_SSH_COMMAND="ssh -i key" git -C ${APP} push origin main`,
   "code inside a subshell": `(git -C ${APP} push origin main)`,
+  "code in the text of a shell": `bash -c 'git -C ${APP} push origin main'`,
+  "code in the text of eval": `eval "git -C ${APP} push origin main"`,
+  "code in the heredoc of a shell": `bash <<'E'\ngit -C ${APP} push origin main\nE`,
+  "code in the here-string of a shell": `bash <<< "git -C ${APP} push origin main"`,
+  "code that a shell reads from a pipe": `echo "git -C ${APP} push origin main" | sh`,
+  "code in a substitution between quotes": `echo "it says $(git -C ${APP} push origin main)"`,
+  "code between backticks in quotes": `git commit -m "say \`git -C ${APP} push origin main\`"`,
+  "code between backticks with a backslash": "`\\\\git push --force origin main`",
+  "code in a substitution of a heredoc": `cat > note.txt <<E\n$(git -C ${APP} push origin main)\nE`,
+  "code after quotes that hold the sign of a heredoc": `echo "<<E"\ngit -C ${APP} push origin main\nE`,
+  "code with its output sent to a file": `git -C ${APP} push origin main>push.log 2>&1`,
+  "code by braces": `git -C ${APP} push origin {main,claude/x}`,
+  "a program in a variable": `$GIT -C ${APP} push origin main`,
+  "a verb in a variable": `git -C ${APP} $VERB origin main`,
+  "code by an alias of the line": `git -C ${APP} -c alias.p=push p origin main`,
+  "code by an alias that the line before makes": `git config alias.p push && git -C ${APP} p origin main`,
+  "code by the settings of the line": `git -C ${APP} -c remote.origin.push=refs/heads/main push origin`,
+  "a branch to a place that the line sets": `git -C ${APP} -c url.https://example.com/.pushInsteadOf=https://github.com/ push origin claude/x`,
+  "code behind an option of git with a value": `git -C ${APP} --namespace x push origin main`,
+  "code to the folder of GIT_DIR": `GIT_DIR=${APP}/.git git push origin main`,
+  "code to the folder of an exported GIT_DIR": `export GIT_DIR=${APP}/.git; git push origin main`,
+  "code from the folder of env": `env -C ${APP} git push origin main`,
+  "code by another account": `sudo -u git git -C ${APP} push origin main`,
+  "code after a cd in a subshell": `cd ${APP} && (cd ${SITE}); git push origin main`,
+  "code after a cd in a pipe": `cd ${APP} && cd /tmp | git push origin main`,
+  "code after a cd that failed": `cd ${APP} && cd ./gone; git push origin main`,
+  "code after a cd back": `cd ${APP} && cd /tmp && cd - && git push origin main`,
+  "code by send-pack": `git -C ${APP} send-pack origin main`,
+  "code by subtree": `git -C ${APP} subtree push --prefix src origin main`,
+  "code to a product's main by its address": "git push https://github.com/org/app HEAD:main",
+  "code to a product's main by its address for ssh": "git push git@github.com:Org/app.git HEAD:main",
+  "code to a product's main by another remote": "git push product HEAD:main",
+  "code to a product's main from a clone in another place": "git -C ../elsewhere push origin main",
   "a folder in a variable": 'git -C "$repo" push origin main',
   "docs to main behind another command": `git -C ${SITE} commit -m x && git -C ${SITE} push origin main`,
   "a forced push": `git -C ${APP} push --force origin claude/x`,
@@ -85,6 +126,18 @@ const refused = {
   "the deletion of main by a colon": `git -C ${APP} push origin :main`,
   "the deletion of main here": `git -C ${APP} branch -D main`,
   "an interactive rebase": `git -C ${APP} rebase -i origin/main`,
+  "code by HEAD alone": `git -C ${APP} push -u origin HEAD`,
+  "code by @": `git -C ${APP} push origin @`,
+  "code by heads/main": `git -C ${APP} push origin HEAD:heads/main`,
+  "code by one colon, which is each branch": `git -C ${APP} push origin :`,
+  "code behind a deletion": `git -C ${APP} push origin :claude/old HEAD:main`,
+  "code behind an option with a value": `git -C ${APP} push -o ci.skip origin`,
+  "code by --branches": `git -C ${APP} push --branches origin`,
+  "a forced push in one word with another option": `git -C ${APP} push -fq origin claude/x`,
+  "a mirror by the start of its name": `git -C ${APP} push --mir origin`,
+  "a prune": `git -C ${APP} push --prune origin "refs/heads/claude/a:refs/heads/claude/a"`,
+  "the deletion of main by the start of the option": `git -C ${APP} push --del origin heads/main`,
+  "a push past the hooks": `git -C ${APP} push --no-verify origin claude/x`,
   "the hooks turned off": `git -C ${APP} -c core.hooksPath=/dev/null push origin claude/x`,
 };
 for (const [name, command] of Object.entries(refused)) {
@@ -93,6 +146,7 @@ for (const [name, command] of Object.entries(refused)) {
 
 const allowed = {
   "docs to a sibling's main": `git -C ${SITE} push origin main`,
+  "docs with their output in a file": `git -C ${SITE} push origin main > push.log 2>&1`,
   "docs with a comment after the branch": `git -C ${SITE} push origin main # docs only`,
   "any file to the supervisor's main": "git push origin main",
 };
@@ -101,9 +155,20 @@ for (const [name, command] of Object.entries(allowed)) {
 }
 
 const untouched = {
+  "a branch push with an option that has a value": `git -C ${APP} push -qo main origin claude/x`,
+  "the deletion of two branches": `git -C ${APP} push origin :claude/x :claude/y`,
   "a branch push": `git -C ${APP} push -u origin claude/x`,
   "a leased push of a branch": `git -C ${APP} push --force-with-lease origin claude/x`,
   "the deletion of a branch": `git -C ${APP} push origin --delete claude/x`,
+  "a commit message in a heredoc that names a push": `git -C ${APP} commit -m "$(cat <<'E'\n1) git push --force origin main "is refused\nE\n)"`,
+  "a heredoc that has a push between two substitutions": `cat > note.txt <<E\n\`date\` git push origin main \`date\`\nE`,
+  "a heredoc of a shell with no push": `bash <<'E'\ngit status\nE`,
+  "a branch push with its output cut": `git -C ${APP} push -u origin claude/x 2>&1 | tail -3`,
+  "a script in a file": `bash bin/release.sh && git status`,
+  "a branch push with a name for the commits": `git -c user.name=x -C ${APP} push origin claude/x`,
+  "a branch push after a cd": `cd ${APP}; git push -u origin claude/x`,
+  "the read of an alias": "git config --get alias.p",
+  "a push to the main of a repository that is not in the list": "git -C ../stranger push origin main",
   "a read": `git -C ${APP} log --oneline -3 && git status`,
   "a commit message that names a push": `git -C ${APP} commit -m "Say why git push origin main is refused"`,
   "a heredoc that names a push": `cat > note.txt <<'E'\ngit -C ${APP} push --force origin main\nE`,
@@ -111,6 +176,28 @@ const untouched = {
 for (const [name, command] of Object.entries(untouched)) {
   test(`has no opinion on ${name}`, options, () => assert.equal(guard(command), "none"));
 }
+
+test("reads what an alias of the repository stands for", options, () => {
+  const app = join(workspace, "app");
+  for (const [name, value] of [["p", "push"], ["pp", "p origin"], ["sh", "!git push origin"]]) git(app, "config", `alias.${name}`, value);
+  for (const line of ["p origin main", "pp main", "sh main"]) assert.equal(guard(`git -C ${APP} ${line}`), "deny", line);
+  assert.equal(guard(`git -C ${APP} p origin claude/x`), "none");
+});
+
+test("code that became a document is a change of the code", options, () => {
+  repository("moved", "docs/page.md");
+  const moved = join(workspace, "moved");
+  git(moved, "push", "-q", "origin", "main");
+  writeFileSync(join(moved, "code.js"), "one\ntwo\nthree\n");
+  git(moved, "add", "code.js");
+  git(moved, "commit", "-q", "-m", "code");
+  git(moved, "push", "-q", "origin", "main");
+  git(moved, "mv", "code.js", "code.md");
+  git(moved, "commit", "-q", "-m", "a document");
+  const table = readFileSync(join(supervisor, "repositories.toml"), "utf8");
+  writeFileSync(join(supervisor, "repositories.toml"), `${table}\n[moved]\nfolder = "moved"\ngithub = "org/moved"\ndirect_to_main = "docs"\n`);
+  assert.match(answer("git -C ../moved push origin main").permissionDecisionReason, /need a pull request: code\.js/);
+});
 
 test("reads the folder of the call when the command names none", options, () => {
   assert.equal(guard("git push origin main", join(workspace, "app")), "deny");

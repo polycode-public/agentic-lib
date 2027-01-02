@@ -1,0 +1,9 @@
+{
+  "channel": "",
+  "playlists": [],
+  "quota": { "units": 10000, "uploads": 100 },
+  "secret": {
+    "read": ["aws", "secretsmanager", "get-secret-value", "--secret-id", "app/prod/youtube", "--query", "SecretString", "--output", "text"],
+    "write": ["sh", "-c", "cat | aws secretsmanager put-secret-value --secret-id app/prod/youtube --secret-string file:///dev/stdin --query Name --output text"]
+  }
+}

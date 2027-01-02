@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026-2027 Polycode Limited
+
+summary = "A site on the public internet with an API behind the same address: private files, strict headers, a firewall with a limit for each visitor, and an alarm on the cost."
+suits = [
+  "a site that anyone on the internet can open",
+  "a page with a form or an API of its own",
+  "a public address that must not cost more when strangers send many requests",
+]
+proof = "The live address passes the scan of its headers, refuses a visitor who sends too many requests, and its bucket refuses a direct request."
+requires = ["deploy"]
+
+# None of these is in `examples`: the stack of the site reads the pages and the function, and the person writes over them.
+once = [
+  "site/settings.mjs",
+  "site/public/index.html",
+  "site/public/404.html",
+  "site/public/style.css",
+  "site/public/main.mjs",
+  "site/public/api.mjs",
+  "infra/functions/site-api/index.mjs",
+]
+
+[needs]
+accounts = ["an AWS account on the paid plan, because the flat-rate plans of CloudFront are not for an account on the AWS Free Tier"]
+cost = "About 0 USD a month on the Free plan of CloudFront: 1 million requests and 100 GB, and no charge above them. With a firewall by use and no plan, about 7 USD a month."
+tools = ["the tools of the part deploy"]
+person = ["make the access for us-east-1 from a link with /onboard, or run bin/site-setup", "confirm the address that gets the mail about the cost", "switch on the billing alerts of the account", "buy the domain, when the site gets one"]

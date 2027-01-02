@@ -121,6 +121,22 @@ test("a plan with no rulesets and no private reports is reported, and is not an 
   assert.equal(gh.state().alerts, true);
 });
 
+test("a repository that becomes public has the private report form as a difference, until apply turns it on", () => {
+  const github = newGitHub();
+  github.repo.private = true;
+  github.fail = { "GET private-vulnerability-reporting": [404, "Not Found"] };
+  const root = newRepository();
+  const gh = withGh(github);
+  assert.doesNotMatch(run(root, gh, "plan").out, /private_vulnerability_reporting: false/);
+  gh.change((now) => Object.assign(now, { repo: { ...now.repo, private: false }, fail: {} }));
+  const { code, out } = run(root, gh, "plan");
+  assert.equal(code, 1, out);
+  has(out, "security.private_vulnerability_reporting: false -> true");
+  assert.equal(run(root, gh, "apply", "--yes").code, 0);
+  assert.equal(gh.state().reports, true);
+  assert.doesNotMatch(run(root, gh, "plan").out, /private_vulnerability_reporting/);
+});
+
 test("what can cost money in a private repository is listed and not written, until the file accepts the cost", () => {
   const github = newGitHub();
   github.repo.private = true;

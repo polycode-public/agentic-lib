@@ -139,12 +139,24 @@ test("bin/intent ends with 1 for a hole, a difference and an intent with no plan
   rmSync(join(folder, "PLAN_X.md"));
   assert.equal(run("check").status, 1);
   for (const args of [["size"], ["size", "--tasks", "0"], ["size", "--tasks", "x"], ["size", "--tasks", "1.5"], ["check", "--tasks", "2"], ["other"]]) assert.equal(run(...args).status, 2, args.join(" "));
-  assert.match(run("size", "--tasks", "2", "--groups", "1").out, /\| 2 \(recommended\) \| 1 \| 1 \| 2 \| 1 \| 1 h 20 min \|/);
+  assert.match(run("size", "--tasks", "2", "--groups", "1").out, /\| 2 \(recommended\) \| 1 \| 1 \| 2 \| 1 \| 16 min \|/);
   assert.match(run("size", "--tasks", "2", "--budget", "50").out, /billed by use[\s\S]*6 to 24 USD/);
 });
 
 test("each plan of this repository gives each criterion a task and a proof", () => {
   assert.deepEqual(readIntent(HERE).problems, []);
+});
+
+const SKILL = join(HERE, ".claude/skills/build-intent/SKILL.md");
+test("the skill takes the settings of GitHub along when the repository becomes public, and proves the report form", { skip: !existsSync(SKILL) && "there is no skill build-intent" }, () => {
+  const steps = readFileSync(SKILL, "utf8").split("**When the repository has become public")[1]?.split("\n## ")[0] ?? "";
+  const inOrder = ["--jq .visibility", "`bin/github-settings plan`", "`bin/github-settings apply --yes`", "private-vulnerability-reporting --jq .enabled"].map((text) => steps.indexOf(text));
+  assert.ok(inOrder.every((at, index) => at > (inOrder[index - 1] ?? -1)), `${inOrder}`);
+});
+
+test("the skill replaces no file of the person by --adopt without their yes, and says what to do where nobody answers", { skip: !existsSync(SKILL) && "there is no skill build-intent" }, () => {
+  const [step] = readFileSync(SKILL, "utf8").split("## 4. Add the parts")[1].split("\n## ");
+  assert.match(step, /`--adopt`[^]*without the person's yes[^]*where nobody answers/);
 });
 
 const FORMS = join(HERE, ".claude/skills/build-intent/forms.md");

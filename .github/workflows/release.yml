@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2025-2026 Polycode Limited
-# release.yml — on a vN.N.N tag: test, npm publish the @polycode-public/agentic-lib
-# scope, and move the major tag of the package's own version (v9 for 9.x.y) to
-# this commit, so that a consumer that pins that tag tracks the release.
+# Copyright (C) 2025-2027 Polycode Limited
+# release.yml — on a vN.N.N tag: test, prove the packed file, publish @polycode-public/agentic-lib
+# on npm by GitHub OIDC with provenance and no token, prove the version that npm serves, and move
+# the major tag of the package's own version (v9 for 9.x.y) to this commit, so that a consumer that
+# pins that tag tracks the release. The steps are those of parts/npm/files/.github/workflows/npm-release.yml.
+# npm trusts this file by its name, in the environment npm, which lets in the tags v* and no branch.
+# A new name of either one stops the publication.
 name: release
 on:
   push:
@@ -12,29 +15,106 @@ concurrency:
   group: release
   cancel-in-progress: false
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 jobs:
-  publish:
-    runs-on: ubuntu-latest
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # To read the environment.
+    permissions:
+      actions: read
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v7
+          persist-credentials: false
+      # No cache in this workflow: another run can write to a cache, and what is in it would go into the package.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
-          cache: "npm"
-          registry-url: "https://registry.npmjs.org"
-      - run: npm ci
-      - run: npm test
-      - name: Publish to npm
-        run: npm publish --provenance --access public
+          package-manager-cache: false
+      - name: The tag names the version, and npm knows the package
+        run: parts/npm/files/bin/npm-release check "$GITHUB_REF_NAME"
+      - name: The environment npm lets in the tags of a release, and no branch
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: parts/npm/files/bin/npm-release environment
+      - run: npm ci
+      # Tests of the parts open a page. The workflow of the part npm has no such step: most packages have no Playwright.
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - run: npm run test:kit
+      - name: Pack it, install the packed file in a clean folder and run it
+        run: parts/npm/files/bin/npm-release pack --run tests/installed.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: npm-package
+          path: target/npm-release/*.tgz
+          if-no-files-found: error
+          overwrite: true
+
+  # This job alone can sign in to npm. It installs no dependency, so no code of another package runs beside that right.
+  publish:
+    needs: test
+    # npm trusts this environment alone, and its rule lets in the tags v* and no branch.
+    environment: npm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Get the packed file that the tests proved
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --name npm-package --dir target/npm-package
+      - name: Publish it, when npm does not have this version
+        run: parts/npm/files/bin/npm-release publish target/npm-package
+
+  prove:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install the version from npm, run it and read its provenance
+        run: parts/npm/files/bin/npm-release prove --run tests/installed.mjs
+
+  major-tag:
+    needs: prove
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Move the major tag of this version
         run: |
           set -euo pipefail
-          MAJOR="v$(node -p "require('./package.json').version.split('.')[0]")"
+          VERSION=$(node -p "require('./package.json').version")
+          MAJOR="v${VERSION%%.*}"
+          # A second run of an old release, or a fix of an old minor version, never takes the tag back.
+          if [ -n "$(git ls-remote origin "refs/tags/$MAJOR")" ]; then
+            git fetch -q --depth 1 --no-tags origin "refs/tags/$MAJOR"
+            NOW=$(git show FETCH_HEAD:package.json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')
+            if [ "$(printf '%s\n' "$NOW" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]; then
+              echo "$MAJOR stays at $NOW, which is newer than $VERSION"
+              exit 0
+            fi
+          fi
           git tag -f "$MAJOR"
-          git push -f origin "$MAJOR"
+          git -c core.hooksPath=/dev/null push -f origin "$MAJOR"

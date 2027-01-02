@@ -7,7 +7,7 @@
 //   bin/tick lock [--minutes <n>]    takes the lock for 20 minutes, or renews the lock that this session has
 //   bin/tick unlock                  gives it back
 //   bin/tick commands                one line of JSON for each open command, with its verdict
-//   bin/tick result <id> started|done|not-done|question|refused [--text "<one line>"]
+//   bin/tick result <id> started|done|not-done|question|refused [--text '<one line>']
 //                                    records what this tick did with one command
 //
 // In the cloud, lock first proves the guard of the pushes, and ends with 1 when it does not answer as it must.

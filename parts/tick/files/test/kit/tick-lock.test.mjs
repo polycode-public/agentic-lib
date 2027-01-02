@@ -42,6 +42,13 @@ test("a lock past its end is taken, and its first holder then has nothing to ren
   assert.deepEqual(await recordResult(world.git("one"), { id: id("aaaa"), state: "started", text: "", holder: "tick:one", now: minutesLater(22) }), { recorded: false, reason: "tick:one does not have the lock" });
 });
 
+test("a lock of a clock that runs a year ahead holds no later tick", async () => {
+  const world = makeWorld(["one", "two"]);
+  await take(world.git("one"), "tick:one", minutesLater(365 * 24 * 60));
+  assert.equal((await take(world.git("two"), "tick:two")).taken, true);
+  assert.equal((await take(world.git("one"), "tick:one", minutesLater(1))).taken, false);
+});
+
 test("the holder renews its lock, and keeps its start", async () => {
   const world = makeWorld();
   await take(world.git(), "tick:one");

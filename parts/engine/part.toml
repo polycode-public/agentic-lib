@@ -17,6 +17,7 @@ secrets = [
   "ANTHROPIC_API_KEY: the key of the Anthropic API",
   "AWS_OIDC_ROLE: the ARN of the role, in place of the key, with the variables CLAUDE_CODE_USE_BEDROCK and ANTHROPIC_MODEL",
 ]
+tools = ["the npm packages of package.json: npm install, then commit package-lock.json"]
 cost = "About 3 to 7 USD a month for the daily pass, and 0.10 to 0.24 USD for each delivery, with Claude Haiku 4.5."
 person = [
   "make the secret in the settings of the repository",
@@ -28,6 +29,5 @@ person = [
 [from]
 ".github/workflows" = "seeds/workflows"
 "AGENTS.md" = "seeds/AGENTS.md"
-".mcp.json" = "seeds/.mcp.json"
 "agentic-lib.toml" = "seeds/agentic-lib.toml"
 "INTENT.md" = "seeds/INTENT.md"

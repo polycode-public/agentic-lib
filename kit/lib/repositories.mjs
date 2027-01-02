@@ -4,6 +4,7 @@
 // Reads repositories.toml: tables of string values, which is all that the file holds. [supervisor] is this repository,
 // and each other table is a repository beside it. A repository that stands alone has [supervisor] and no other table.
 
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,6 +37,14 @@ export function readRepositories(file = join(HERE, "repositories.toml")) {
   const workspace = dirname(mainCheckout(here));
   for (const repository of Object.values(repositories)) repository.path = repository.name === "supervisor" ? here : join(workspace, repository.folder);
   return repositories;
+}
+
+// "owner/name" of the remote `origin`, from the last two steps of its address, so a proxy before them changes nothing.
+// Undefined with no such remote. agentic-lib reads it the same way for `update --here`.
+export function originOf(folder) {
+  const { status, stdout } = spawnSync("git", ["-C", folder, "remote", "get-url", "origin"], { encoding: "utf8" });
+  const path = (status === 0 ? stdout.trim() : "").replace(/^[a-z][a-z+.-]*:\/\/[^/]*/i, "").replace(/^[^/:]+:/, "/");
+  return /(?:^|\/)(?!\.{1,2}\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(path)?.[1];
 }
 
 export const isAlone = (repositories) => Object.keys(repositories).every((name) => name === "supervisor");

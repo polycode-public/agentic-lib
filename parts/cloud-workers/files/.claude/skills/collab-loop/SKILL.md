@@ -64,6 +64,11 @@ bin/state workers --repo <repository> --base <batch-branch>
 
 ## Prime (first run, or after a compaction)
 
+0. **The name of the session** is `<wave set> · <roadmap> · <repository>`, such as `avon · launch · app`, so that the operator finds it in a
+   list. `.claude/hooks/loop-title.mjs` sets it when the operator types `/collab-loop <wave set>`. It keeps a title that a person
+   chose, and leaves out a roadmap that is not there. When the loop began in another way, for example from a sentence, print the command
+   once for the operator: `/rename <title>`, with the title that
+   `echo '{"prompt":"/collab-loop <wave set>"}' | .claude/hooks/loop-title.mjs` gives. No session can run it by itself.
 1. `/iterate`'s "Before the first cycle". Read the wave set plan when
    one is named, and read only the board rows the loop dispatches: `grep -n '<row id>\|Wave set\*\*:
    <set>' NEXT.md`, then each row by its line number. Never read `NEXT.md` whole in the loop; a `/board` render still does. With none, the cycle is `/iterate`'s own, over the board's
@@ -154,7 +159,7 @@ calls `ScheduleWakeup` (1200 to 1800 s) as the fallback. Without it the loop sta
    `bin/measure set <NAME>`. Commit the new rows of `measures/`.
    With the part `board-page`, a tick that landed, pushed, merged or dispatched something ends with `bin/publish-board`,
    so that the operator's page is not older than the work.
-10. **Board.** When a wave lands or a PR merges, `/board` with its write-back, then `/unblock`
+10. **Board.** When a wave lands or a PR merges, `/board` for the roadmap of the set, with its write-back, then `/unblock`
    and `/compact-ready`.
 
 ## Gates in the cloud

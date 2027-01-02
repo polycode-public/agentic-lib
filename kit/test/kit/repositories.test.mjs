@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -85,6 +85,14 @@ test("ccode adds the repositories that are there, and with --core those that say
   const added = (path, ...args) => program(path, "ccode", ...args).out.split("\n");
   assert.deepEqual(added(factory, "--model", "x"), ["claude", "--add-dir", app, "--add-dir", join(work, "many/site"), "--model", "x"]);
   assert.deepEqual(added(factory, "--core"), ["claude", "--add-dir", app]);
+  // The order of the keys means nothing, and a table with no folder gives its `core` to no other one.
+  const file = join(factory, "repositories.toml");
+  const before = readFileSync(file, "utf8");
+  for (const more of ['[site]\ncore = "yes"\nfolder = "site"\n', '[none]\ncore = "yes"\n\n[site]\nfolder = "site"\n']) {
+    writeFileSync(file, `[supervisor]\ncore = "yes"\nfolder = "factory"\n\n${more}\n[app]\nfolder = "app"\ngithub = "org/app"\ncore = "yes"\n`);
+    assert.deepEqual(added(factory, "--core"), ["claude", ...(more.startsWith("[site]") ? ["--add-dir", join(work, "many/site")] : []), "--add-dir", app]);
+  }
+  writeFileSync(file, before);
   // A folder beside a clone can have the name that the clone's table gives, and it is another checkout.
   mkdirSync(join(work, "one/alone"), { recursive: true });
   assert.deepEqual(added(alone), ["claude"]);
@@ -117,6 +125,18 @@ test("bin/worktree-add in a repository with no remote starts from its commit, an
   assert.equal(repositoryOf(alone, read(tree)).name, "supervisor");
 });
 
+test("bin/worktree-add links the packages and the tools of the security checks that the checkout has", () => {
+  const made = repository(join(work, "tools/clone"), table("supervisor", "clone"));
+  const before = program(made, "bin/worktree-add", "supervisor", "before").out;
+  assert.ok(!existsSync(join(before, "target")));
+  for (const folder of ["node_modules", "target/security-tools"]) {
+    mkdirSync(join(made, folder), { recursive: true });
+    writeFileSync(join(made, folder, "one"), "");
+  }
+  const tree = program(made, "bin/worktree-add", "supervisor", "after").out;
+  for (const folder of ["node_modules", "target/security-tools"]) assert.equal(realpathSync(join(tree, folder)), join(made, folder));
+});
+
 test("bin/worktree-add uses the key `worktrees`, and a product beside a worktree is found", () => {
   const tree = join(factory, ".claude/worktrees/fix");
   assert.equal(program(factory, "bin/worktree-add", "supervisor", "fix").out, tree);
@@ -133,6 +153,18 @@ test("bin/worktree-add of a product starts from origin/main, and refuses a check
   const tree = join(work, "many/worktrees-app/fix");
   assert.equal(program(factory, "bin/worktree-add", "app", "fix").out, tree);
   assert.equal(git(tree, "log", "-1", "--format=%s"), "first");
+});
+
+test("bin/worktree-add works in a copy of a template, whose file names the template, and says so", () => {
+  const copy = repository(join(work, "copy/shop"), table("supervisor", "template"));
+  const add = (name) => program(copy, "bin/worktree-add", "supervisor", name);
+  git(copy, "remote", "add", "upstream", join(work, "copy/other.git"));
+  assert.match(add("none").err, /has no origin remote/);
+  execFileSync("git", ["clone", "-q", "--bare", copy, join(work, "copy/person/shop.git")], { stdio: "pipe" });
+  git(copy, "remote", "add", "origin", join(work, "copy/person/shop.git"));
+  const { status, out, err } = add("factory");
+  assert.deepEqual([status, out], [0, join(work, "copy/worktrees-shop/factory")]);
+  assert.match(err, /not org\/template\. In the worktree, agentic-lib update --here/);
 });
 
 test("bin/worktree-add refuses a wrong name and a repository with no commit, and makes nothing", () => {

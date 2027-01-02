@@ -5,17 +5,22 @@
 
 import { createHash } from "node:crypto";
 import {
+  accessSync,
   chmodSync,
+  constants,
   lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmdirSync,
+  rmSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
+import { Refusal } from "./refusal.mjs";
 
 export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 export const isExecutable = (stat) => (stat.mode & 0o100) !== 0;
@@ -52,33 +57,105 @@ export function readState(target, path) {
   } catch (error) {
     if (error.code === "ENOTDIR") return { blocked: "a folder above it is a file" };
     if (error.code === "ENOENT") return { blocked: "a folder above it is a broken link" };
+    if (error.code === "EACCES") return { blocked: "a folder above it cannot be read" };
     throw error;
   }
   if (stat === undefined) return { absent: true };
   if (!stat.isFile()) return { blocked: "it is a folder or a link, and a file must be there" };
-  const bytes = readFileSync(file);
+  let bytes;
+  try {
+    bytes = readFileSync(file);
+  } catch (error) {
+    return { blocked: `it cannot be read (${error.code})` };
+  }
   return { bytes, sha256: sha256(bytes), executable: isExecutable(stat) };
 }
 
+// Takes the folders above a path away while they are empty. A link to a folder is not a folder of ours.
 function removeEmptyFolders(target, path) {
   for (let folder = dirname(path); folder !== "."; folder = dirname(folder)) {
-    if (readdirSync(join(target, folder)).length > 0) return;
-    rmdirSync(join(target, folder));
+    const place = join(target, folder);
+    if (!lstatSync(place).isDirectory() || readdirSync(place).length > 0) return;
+    rmdirSync(place);
   }
 }
 
+const canDo = (file, mode) => {
+  try {
+    accessSync(file, mode);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// Why a path cannot change, if it cannot: a new text needs the right to write in the folder, because it comes there as a new
+// file, and a file that is read-only is so for a reason.
+function whyFixed(target, path) {
+  const file = join(target, path);
+  if (statOf(file) && !canDo(file, constants.W_OK)) return "it is read-only for you";
+  let folder = dirname(file);
+  while (statOf(folder) === undefined) folder = dirname(folder);
+  return canDo(folder, constants.W_OK | constants.X_OK) ? undefined : "its folder is read-only for you";
+}
+
+// A new text is a new file that takes the place of the old one in one step, so a run that breaks off leaves the old text or
+// the new one.
+function put(file, bytes, mode) {
+  const fresh = `${file}.agentic-lib-new`;
+  try {
+    writeFileSync(fresh, bytes);
+    if (mode !== undefined) chmodSync(fresh, mode);
+    renameSync(fresh, file);
+  } catch (error) {
+    rmSync(fresh, { force: true });
+    throw error;
+  }
+}
+
+function apply(target, { path, action, bytes, executable }) {
+  const file = join(target, path);
+  const old = statOf(file);
+  if (action === "delete") {
+    unlinkSync(file);
+    removeEmptyFolders(target, path);
+    return;
+  }
+  mkdirSync(dirname(file), { recursive: true });
+  if (executable !== undefined) put(file, bytes, executable ? 0o755 : 0o644);
+  else put(file, bytes, old && old.mode & 0o777);
+}
+
 // A write is { path, action, bytes, executable }. The action "delete" has no bytes. A write that gives no `executable`
-// keeps the mode of the file.
+// keeps the mode of the file. When one of them fails, those before it are taken back, and a refusal says so.
 export function applyWrites(target, writes) {
-  for (const { path, action, bytes, executable } of writes) {
-    const file = join(target, path);
-    if (action === "delete") {
-      unlinkSync(file);
-      removeEmptyFolders(target, path);
-      continue;
+  const fixed = writes.flatMap(({ path }) => {
+    const why = whyFixed(target, path);
+    return why ? [`${path}: ${why}`] : [];
+  });
+  if (fixed.length > 0) throw new Refusal("Nothing is written: a path cannot change.", fixed);
+  const before = [];
+  for (const write of writes) {
+    const file = join(target, write.path);
+    const stat = statOf(file);
+    before.unshift({
+      path: write.path,
+      isNew: stat === undefined,
+      bytes: stat?.isFile() && readFileSync(file),
+      mode: stat && stat.mode & 0o777,
+    });
+    try {
+      apply(target, write);
+    } catch (error) {
+      for (const { path, isNew, bytes, mode } of before) {
+        if (bytes) {
+          mkdirSync(dirname(join(target, path)), { recursive: true });
+          put(join(target, path), bytes, mode);
+        } else if (isNew && statOf(join(target, path))) apply(target, { path, action: "delete" });
+      }
+      throw new Refusal("Nothing is written: a write failed, and those before it are taken back.", [
+        `${write.path}: ${error.message}`,
+      ]);
     }
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, bytes);
-    if (executable !== undefined) chmodSync(file, executable ? 0o755 : 0o644);
   }
 }

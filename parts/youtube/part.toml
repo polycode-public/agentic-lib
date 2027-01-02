@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026-2027 Polycode Limited
+
+summary = "The films on YouTube as files: titles, chapters, captions, playlists and thumbnails, with a plan and an apply. An upload is unlisted until a person publishes it."
+suits = ["a film that people must find on YouTube", "a site that shows films", "films that change with the product"]
+proof = "`bin/youtube apply` uploads one film, unlisted, and a second run says that the channel is as the files say."
+requires = ["film", "secrets"]
+
+once = ["youtube/channel.json"]
+
+[needs]
+accounts = ["a Google account with a channel on YouTube", "a project in Google Cloud, which is free", "the AWS account of the secret, or another place that two commands read and write"]
+secrets = ["YOUTUBE_CREDENTIALS: the OAuth client and the refresh token, in the place that youtube/channel.json names"]
+tools = ["the AWS CLI 2, for the place of the secret", "gh, for the issue of the weekly check"]
+cost = "None for the API. The secret in AWS Secrets Manager is about 0.40 USD a month."
+person = [
+  "choose the channel, make the OAuth client and give the consent, one time",
+  "watch each film, and make it public with bin/youtube publish",
+]

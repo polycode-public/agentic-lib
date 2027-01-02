@@ -1,6 +1,6 @@
 ---
 name: board
-description: Render the open-work board from NEXT.md, the plans, the alarm issues, what is live and a branch audit of every repository. Invoke when the operator asks for the board, the open items, or "what's in flight".
+description: Render the open-work board from NEXT.md, the plans, the alarm issues, what is live and a branch audit of every repository. Shows the default roadmap of NEXT.md; "/board all" shows every roadmap and "/board <name>" another one. Invoke when the operator asks for the board, the open items, or "what's in flight".
 ---
 
 <!-- SPDX-License-Identifier: MIT -->
@@ -9,6 +9,36 @@ description: Render the open-work board from NEXT.md, the plans, the alarm issue
 # board
 
 Render the board from `NEXT.md`, the `PLAN_*.md` documents and the `WAVE_SET_*.md` documents, all at the root of this repository. Read every file again at every render.
+
+## The roadmap
+
+A roadmap is a goal that several plans share. `NEXT.md` lists the names under `## Roadmaps`, with the line `**Default roadmap**: <name>.` A plan names its roadmap on the line under its title: `**Roadmap**: <name>.` A row has the roadmap of its own `**Roadmap**` field, or else of its plan. With no section `## Roadmaps`, each form of the command shows everything, and there is no sweep.
+
+| Invoked as | What Parts 1 and 2 show |
+|---|---|
+| `/board` | The rows, plans and wave sets of the default roadmap, and those with no roadmap |
+| `/board <name>` | The same for the roadmap `<name>` |
+| `/board all` | Every row, plan and wave set |
+
+Run this first, with `default`, `all` or the name:
+
+```bash
+bin/state board --roadmap default
+```
+
+It prints the rows and the plans to show, those of another roadmap, and the plans with no roadmap. For a name that `NEXT.md` does not have, say so and give the names.
+
+**Parts 3, 4 and 5 and the handover cover every roadmap**, in each form of the command.
+
+**The sweep.** Give each plan under `Plans with no roadmap` its roadmap before Part 1:
+
+1. Read its title, its assertions and its `Follows` lines. The roadmap is obvious when the operator named it, when `NEXT.md` lists one alone, or when every other plan of the same repository or stream has the same one. Write the line and say so in one sentence after Part 5.
+2. In all other cases, ask with `AskUserQuestion`: one question for each plan, with the names of `NEXT.md` and a new roadmap as the options. For a new roadmap, add its line to `NEXT.md` too.
+3. With no operator present, leave the plan with no roadmap. Each render then shows it.
+
+Only the operator changes the default roadmap.
+
+**A skill that runs `/board` for a wave or a wave set** gives the roadmap of its plans, or `all` when they have more than one.
 
 ## The repositories
 
@@ -30,7 +60,9 @@ A repository that stands alone has one heading. The render then leaves out the c
 
 A mode line, then exactly five parts, in this order, under the headings `## Part 1` to `## Part 5`.
 
-**The mode line** gives two facts.
+**The mode line** gives three facts.
+
+Roadmap. Name the roadmap that this render shows, and count what it leaves out: `Roadmap: launch (default). Not shown: 1 task and 5 plans of billing.` For `/board all`, and with no section `## Roadmaps`, say `Roadmap: all`.
 
 Cool-down. `/cool-down` writes its marker at the top of `## In flight`, and `/wake` deletes it:
 
@@ -48,7 +80,7 @@ pgrep -fl 'watch-ci' 2>/dev/null | head -5
 
 The end of a monitor's state folder names its repository. Say which monitors run and over what scope, or that none does. A red with no monitor needs an owner now.
 
-**Part 1. A table** with every open item of `NEXT.md`:
+**Part 1. A table** with every open item of `NEXT.md` that the roadmap shows:
 
 | # | Item | Plan | State | Where | Needs | Size | Model | Status | GH issue |
 
@@ -78,7 +110,7 @@ Columns:
   - `waiting`: only a future time or an event with no actor moves it. `Status` names that time or event.
   - `blocked`: it waits on another item, a decision not yet made, or an outside party.
 
-  A change that is on `main` and waits only for a passive event is `waiting`. A branch that `git -C <checkout> ls-remote --heads origin` does not list is not in flight. Nor is a branch whose pull request `gh pr list -R <owner/name> --state all --head <branch>` reports `MERGED`.
+  A change that is on `main` and waits only for a passive event is `waiting`. A branch that `git -C <checkout> ls-remote --heads origin` does not list is not in flight. Nor is a branch whose pull request is merged: `bin/merge find <branch> --repo <repository>` says so.
 - `Where`: for an in-flight row, the short name of the repository, the branch, the pull request and each running run (`app: claude/brent-docs, PR #12`). Read it from `bin/state repositories`. For another row give `—`.
 - `Needs`: one of three.
   - `machine-ask`: a session does the work, and a person authenticates or approves. Examples are an SSO login, a command that the session's policy denies, or a write that needs the operator's yes.
@@ -93,14 +125,14 @@ Columns:
 
 **Wave sets.** A row that ends with `**Wave set**: <name> W<n> <lane>.` starts its `Status` with `<name> W<n>` (or `<name> beside`). A row of a wave in progress is `in-flight`, with the wave branch in `Where`. While the set is not on `main`, Part 5 lists its branches as `open`.
 
-**Part 2. The plans.** Every root `PLAN_*.md` and `WAVE_SET_*.md` appears once, in exactly one of five sub-parts. Each sub-part prints its heading, and `none` when it has no plan.
+**Part 2. The plans.** Every root `PLAN_*.md` and `WAVE_SET_*.md` that the roadmap shows appears once, in exactly one of five sub-parts. Each sub-part prints its heading, and `none` when it has no plan.
 
 A task is open when the plan does not record it as landed (a merge commit, a pull request number, "on main"). It is on the board when its label, or a row whose **Source** names it, is in `NEXT.md`. Search both with `grep`. The plans under `plans/strategy/` are not part of a render.
 
-**Part 2a. Plans with open tasks not on the board.** One list for each plan, headed `**PLAN_<NAME>.md**`, in the plan's order. Each line gives the label, a short name, then the state and the blocker:
+**Part 2a. Plans with open tasks not on the board.** One list for each plan, headed `**<the file of the plan>**`, in the plan's order. Each line gives the label, a short name, then the state and the blocker:
 
 ```
-**PLAN_ENGINE.md**
+**PLAN_APP_ENGINE.md**
 - ENG11 Release workflow [ready, —]
 - ENG12 Link from the site [blocked, ENG11]
 ```
@@ -113,7 +145,7 @@ The state is `ready`, `waiting` or `blocked`, by the tests of Part 1. These list
 - WAVE_SET_BRENT.md: building wave 2.
   - app: W1 gated, W2 building.
   - site: pull request #7, checks green.
-  - PLAN_ENGINE.md: ENG3 to ENG6, wave 1 landed.
+  - PLAN_APP_ENGINE.md: ENG3 to ENG6, wave 1 landed.
 ```
 
 A plan whose every open task is in a set is listed here only.
@@ -121,20 +153,20 @@ A plan whose every open task is in a set is listed here only.
 **Part 2c. Plans with every open task on the board.** One line each: the plan, the count of open tasks, then the count and labels for each `State`:
 
 ```
-- PLAN_ENGINE.md: 4 open, all boarded: in-flight 2 (ENG3, ENG4); ready 2 (ENG5, ENG6).
+- PLAN_APP_ENGINE.md: 4 open, all boarded: in-flight 2 (ENG3, ENG4); ready 2 (ENG5, ENG6).
 ```
 
 **Part 2d. Plans held off the board.** One line for each plan that the operator keeps off the board, with the reason in a few words. Read its whole Status section and run `grep -n -i 'held' <plan>` before you list a plan in 2a. A held task is never `ready` in 2a. A plan that an active wave set mostly has is not held.
 
 **Part 2e. Plans with no open task.** One line each, as a candidate for `plans/archive/`. A render does not archive.
 
-**Part 3. Alarm issues.** Read the open issues with the label `alarm` in each repository:
+**Part 3. Alarm issues.** Read the open issues of each repository, and take those with the label `alarm`:
 
 ```bash
-gh issue list -R <owner/name> --state open --label alarm --limit 200 --json number,title,createdAt,updatedAt
+bin/state issues
 ```
 
-With none, print one sentence: `No open alarm issue.` Otherwise print one row for each cause:
+A repository whose issues are `UNKNOWN` is not without alarms: say that it was not read. With none, print one sentence: `No open alarm issue.` Otherwise print one row for each cause:
 
 | Repository | Cause | Issues | Recommended action | NEXT.md item |
 
@@ -173,13 +205,13 @@ Branch names follow `CLAUDE.md`, and `/do-next` for a batch. A branch with an ol
 
 ## Rules
 
-- **Every render is complete.** Print all five parts in full from a fresh read. Never write "no change", "as before" or a summary in place of a part. The operator reads each render on its own.
+- **Every render is complete for its roadmap.** Print all five parts in full from a fresh read. Never write "no change", "as before" or a summary in place of a part. The operator reads each render on its own.
 - Show only open and in-flight work.
 - Never annotate an item "deferred" or "later". A status word gives state, not priority.
 - Drop the reference to an issue that is closed.
 - After Part 5, give one line for each issue that `NEXT.md` cites and that has no row. Then give one line for each repository with open issues: its name, the count, and the numbers that no row names.
 - Add no commentary beyond the tables, the lists and those lines. Add one sentence for each file fix that the render made, with its commit.
-- **Keep `NEXT.md` in board order.** It has five headings: `## In flight`, `## Machine-only`, `## Machine-ask`, `## Human-driven`, `## Blocked`. The heading is the classification, so a row has no separate tag for it. Each blocked row names its blocker. Each in-flight row names its branch, pull request and running run. Inside a heading, rows run as in Part 1. Move each row whose class, state or position changed, before you render.
+- **Keep `NEXT.md` in board order.** It has five headings: `## In flight`, `## Machine-only`, `## Machine-ask`, `## Human-driven`, `## Blocked`. The heading is the classification, so a row has no separate tag for it. Each blocked row names its blocker. Each in-flight row names its branch, pull request and running run. Inside a heading, rows run as in Part 1. Move each row whose class, state or position changed, before you render. A row of another roadmap keeps its text and its place among the rows of its own roadmap.
 - **Each alarm issue has a home on `NEXT.md`.** A cause to close joins the operator's item that lists issues to close. A cause to `fix`, `tune` or `investigate` gets an item `AL<n>` with its file, owner and model. `keep open and watch` needs no item.
 - **A render changes nothing on GitHub.** Never close, label or comment on an issue during a render. Do it after the render.
 - **Show every operator command in full,** in its own fenced block with the `!` prefix:
@@ -194,7 +226,7 @@ Branch names follow `CLAUDE.md`, and `/do-next` for a batch. A branch with an ol
 
 ## Then `/unblock`
 
-Run `/unblock` after the write-back is pushed. It tests the blocked, machine-ask and human-driven rows, asks the open decisions and prints the commands that move a row. Its corrections are a second commit of `NEXT.md`. It changes nothing on GitHub during a render.
+Run `/unblock` after the write-back is pushed. It tests the blocked, machine-ask and human-driven rows that this render shows, asks the open decisions and prints the commands that move a row. Its corrections are a second commit of `NEXT.md`. It changes nothing on GitHub during a render.
 
 ## Then `/compact-ready`
 

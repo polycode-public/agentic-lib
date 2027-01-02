@@ -68,14 +68,18 @@ worker_prompt() {
   echo "You are the cloud worker $1. Run: git fetch origin collab:refs/remotes/origin/collab && git show origin/collab:.collab/worker/WORKER.md. Follow that file."
 }
 
-# The id of the claude.ai/code environment of the workers, from environment.txt, or nothing when there is no such file.
+# The id of the claude.ai/code environment of the workers: the key cloud_environment of [supervisor], or with no key the file
+# environment.txt, or nothing when neither is there.
 environment_id() {
-  local id
-  [ -f "$POOLS_DIR/environment.txt" ] || return 0
-  id=$(awk 'NF && !/^#/ { print $1; exit }' "$POOLS_DIR/environment.txt")
+  local id from=repositories.toml
+  if ! id=$(repository_value supervisor cloud_environment 2>/dev/null); then
+    from=$POOLS_DIR/environment.txt
+    [ -f "$from" ] || return 0
+    id=$(awk 'NF && !/^#/ { print $1; exit }' "$from")
+  fi
   case $id in
     env_*) echo "$id" ;;
-    *) echo "$POOLS_DIR/environment.txt does not hold an env_ environment id" >&2; return 1 ;;
+    *) echo "$from does not hold an env_ environment id" >&2; return 1 ;;
   esac
 }
 

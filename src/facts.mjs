@@ -2,11 +2,13 @@
 // Copyright (C) 2026 Polycode Limited
 
 // The facts of an estate are the values of the table [supervisor] in the target's repositories.toml. A file of the kit
-// or of a part holds {{name}} where two estates differ. `${{ name }}` of a GitHub workflow is not a fact.
+// or of a part holds {{name}} where two estates differ.
+// {{kit_version}} is the version of the package that runs, and repositories.toml cannot change it. `${{ name }}` of a GitHub workflow is not a fact.
 
 import { basename } from "node:path";
 import { parse } from "smol-toml";
 import { originOf } from "./git.mjs";
+import { VERSION } from "./package.mjs";
 import { Refusal } from "./refusal.mjs";
 
 export const FACTS_FILE = "repositories.toml";
@@ -31,7 +33,7 @@ export class Filler {
   missing = new Map();
 
   constructor(values) {
-    this.values = values;
+    this.values = new Map([...values, ["kit_version", VERSION]]);
   }
 
   fill(bytes, path) {

@@ -7,7 +7,7 @@
 //   bin/lane state                     each cloud set: its approval, its lanes, its pull request, and what comes next
 //   bin/lane start <set> <task>        commits the task file, whose push starts a worker
 //   bin/lane claim                     a worker takes a task file: its folder, its branch and the task message
-//   bin/lane land <set> <repository> --why "<task>: <what and why>" ...
+//   bin/lane land <set> <repository> --why '<task>: <what and why>' ...
 //                                      one commit for each lane on the set's branch, and one push
 //   bin/lane open <set> <repository>   the pull request of the set
 //   bin/lane wait <set> <repository> [--minutes <n>]

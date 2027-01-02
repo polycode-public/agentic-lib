@@ -44,6 +44,7 @@ export function parseTask(line) {
     model: fieldOf(text, "Model"),
     size: fieldOf(text, "Size"),
     repository: fieldOf(text, "Repository"),
+    roadmap: fieldOf(text, "Roadmap"),
     follows: fieldOf(text, "Follows"),
     source: fieldOf(text, "Source"),
     waveSet: fieldOf(text, "Wave set"),
@@ -53,20 +54,28 @@ export function parseTask(line) {
   };
 }
 
-// NEXT.md: { coolDown, rows }, each row with its section and its line.
+// The roadmap that a line of its own names: "**Roadmap**: factory".
+const roadmapOf = (text, name) => text.match(new RegExp(`^\\*\\*${name}\\*\\*: ([a-z][a-z0-9-]*)\\.?$`, "m"))?.[1] ?? null;
+
+// NEXT.md: { coolDown, defaultRoadmap, roadmaps, rows }, each row with its section and its line. The section
+// "Roadmaps" holds the line of the default and one line for each name: "- `factory`: what it brings."
 export function parseBoard(text) {
   const rows = [];
+  const roadmaps = [];
   let section = null;
+  let listed = false;
   for (const [index, line] of text.split("\n").entries()) {
     const heading = line.match(/^## (.*)$/)?.[1];
-    if (heading) section = SECTIONS.includes(heading) ? heading : null;
+    if (heading) [section, listed] = [SECTIONS.includes(heading) ? heading : null, heading === "Roadmaps"];
+    const roadmap = listed && line.match(/^- `([a-z][a-z0-9-]*)`/)?.[1];
+    if (roadmap) roadmaps.push(roadmap);
     if (!section || !line.startsWith("- [ ] ")) continue;
     const task = parseTask(line);
     if (!task) throw new Error(`NEXT.md:${index + 1} is a row with no label: ${line.slice(0, 60)}`);
     const { done: _done, follows: _follows, ...row } = task;
     rows.push({ section, line: index + 1, ...row });
   }
-  return { coolDown: text.match(/^\*\*(COOL-DOWN is on since [^*]*)/m)?.[1] ?? null, rows };
+  return { coolDown: text.match(/^\*\*(COOL-DOWN is on since [^*]*)/m)?.[1] ?? null, defaultRoadmap: roadmapOf(text, "Default roadmap"), roadmaps, rows };
 }
 
 const paragraphAfter = (lines, heading) => {
@@ -91,6 +100,7 @@ export function parsePlan(file, text, rows) {
     file,
     title: lines.find((line) => line.startsWith("# "))?.replace(/^# (PLAN: )?/, "") ?? null,
     status: paragraphAfter(lines, "## Status") ?? said.find((line) => line.startsWith("Status")) ?? null,
+    roadmap: roadmapOf(text, "Roadmap"),
     held: said.some((line) => /held off the board/i.test(line)),
     tasks: tasks.filter(({ done }) => done !== true).map((task) => ({ ...task, onBoard: onBoard(task.label) })),
     done: tasks.filter(({ done }) => done === true).length,
@@ -139,4 +149,30 @@ export function questionsOf(rows, workers) {
     ...rows.filter(forOperator).map(({ label, title, section, waiting, blocked }) => ({ from: "board", label, title, section, waiting, blocked })),
     ...Object.entries(workers).flatMap(([worker, { value }]) => (value?.tasks ?? []).flatMap(({ task, branch, tip, status, pushedAt, questions }) => questions.map((text) => ({ from: "worker", worker, task, branch, tip, status, pushedAt, text })))),
   ];
+}
+
+export const ALL = "all";
+
+// What a render of one roadmap shows: what is of that roadmap, and what has none. `name` is a roadmap, "all", or null
+// for the default of NEXT.md. A row has the roadmap of its own field, or else of the plan that its source names, or
+// else of the plan that holds its label. A wave set is shown when one of its tasks is of a plan that is shown.
+export function scopeOf({ board, plans, waveSets }, name = null) {
+  const roadmap = name ?? board.defaultRoadmap ?? ALL;
+  if (roadmap !== ALL && !board.roadmaps.includes(roadmap)) throw new Error(`NEXT.md has no roadmap "${roadmap}": it has ${board.roadmaps.join(", ") || "none"}`);
+  const shown = (one) => roadmap === ALL || one.roadmap === null || one.roadmap === roadmap;
+  const split = (list) => ({ shown: list.filter(shown), hidden: list.filter((one) => !shown(one)) });
+  const holder = (row) => plans.find(({ file }) => row.source?.includes(file)) ?? plans.find(({ tasks }) => tasks.some(({ label }) => label === row.label));
+  const plansOf = ({ labels }) => plans.filter(({ tasks }) => tasks.some(({ label }) => labels.includes(label)));
+  const sets = waveSets.map((set) => {
+    const own = plansOf(set);
+    return { ...set, roadmap: own.length === 0 || own.some(shown) ? null : own[0].roadmap };
+  });
+  return {
+    roadmap,
+    isDefault: roadmap === board.defaultRoadmap,
+    rows: split(board.rows.map((row) => ({ ...row, roadmap: row.roadmap ?? holder(row)?.roadmap ?? null }))),
+    plans: split(plans),
+    waveSets: split(sets),
+    untagged: plans.filter((plan) => plan.roadmap === null).map(({ file }) => file),
+  };
 }

@@ -29,6 +29,13 @@ export function newFolder(name = "agentic-lib-kit-") {
   return folders.at(-1);
 }
 
+// A folder that is the root of a git repository, as each command that lays files asks for.
+export function newRepository() {
+  const folder = newFolder();
+  spawnSync("git", ["init", "-q", "-b", "main", folder]);
+  return folder;
+}
+
 export const removeFolders = () =>
   folders.splice(0).forEach((folder) => rmSync(folder, { recursive: true, force: true }));
 
@@ -51,10 +58,13 @@ const contentAt = (file) => {
   return stat.isFile() ? { text: readFileSync(file, "utf8"), executable: (stat.mode & 0o100) !== 0 } : "a link";
 };
 
-// Every file of a folder with its content and its executable bit.
+// Every file of a folder with its content and its executable bit, but for those of git.
 export function tree(folder) {
   const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => !entry.isDirectory());
-  const paths = files.map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1)).sort();
+  const paths = files
+    .map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1))
+    .filter((path) => !path.startsWith(".git/"))
+    .sort();
   return Object.fromEntries(paths.map((path) => [path, contentAt(join(folder, path))]));
 }
 

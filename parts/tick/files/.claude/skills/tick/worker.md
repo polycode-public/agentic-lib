@@ -8,13 +8,16 @@ repository, or one whose clone is beside it. With two clones, no hook runs here.
 
 1. **Take a task.** In the clone of this repository, run `bin/lane claim --model <your exact model id>`. It prints the
    folder to work in, the branch that it made and the task message. When the product is this repository, the folder is a
-   worktree beside the clone, and the clone stays on `main`. On an end of 3, no task waits: end with that line. On an end
-   of 1, print the cause and end.
+   worktree beside the clone, and the clone stays on `main`. It passes over a task whose product has no clone here, and over one that no approved set has. On an
+   end of 3, no task waits: end with that line. On an end of 1, print the cause and end.
 2. **Read `CLAUDE.md` in that folder** for the rules of the code and the tests. What it says of the board, the handover
    file and pull requests is for the coordinator. Then do what `brief:` asks, in that folder and on that branch. Do nothing that
    it does not ask. For Node 24, start a call with `export PATH=/opt/node24/bin:$PATH`.
-3. **Run each command of `gates:`**. Repair what your change broke.
-4. **Commit.** The body of the last commit is the report: what changed and why, and the last lines of each gate. Then
+3. **Commit your change, then run each command of `gates:`**, because a gate can compare the folder with the commit. Repair
+   what your change broke. A call of Bash ends after two minutes: give a longer one a timeout of 600000 ms, or run it in the
+   background and wait for its end.
+4. **Write the report.** Commit the repairs, or amend your commit of step 3 when there are none, because it is not pushed yet.
+   The body of the last commit is the report: what changed and why, and the last lines of each gate. Then
    these lines, in this order:
 
    ```

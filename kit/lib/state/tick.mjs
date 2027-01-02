@@ -44,7 +44,9 @@ async function readLock(git, tip) {
   return lock;
 }
 
-const isHeld = (lock, now) => Boolean(lock) && new Date(lock.end) > now;
+// No tick takes a lock for longer than MOST_MINUTES. An end that is further away comes from a clock that was wrong, and it would
+// hold each tick until then. The clocks of two places can differ by some minutes.
+const isHeld = (lock, now) => Boolean(lock) && new Date(lock.end) > now && new Date(lock.end) - now <= (MOST_MINUTES + 10) * 60000;
 
 // Makes a commit on `tip` with each file of `files` written, or taken away when its value is null.
 async function commitOn(git, tip, files, message) {

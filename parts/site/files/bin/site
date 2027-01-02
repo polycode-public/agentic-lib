@@ -1,0 +1,18 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026-2027 Polycode Limited
+
+// The site on this machine, and the proofs of the live one. The skill site describes them.
+//
+//   bin/site serve                       the site at http://127.0.0.1:$PORT/ (3000), with the headers and the API of the live one
+//   bin/site headers <address>           scans the headers, the way from http, old TLS and the error page
+//   bin/site rate <address> [--requests <count>] [--seconds <count>]
+//                                        sends requests until the address refuses one. It blocks this machine for some minutes
+//   bin/site direct <address>            asks the bucket or the own address of the API, which must refuse
+//   bin/site drift [--stage <stage>]     says which resource of the stacks somebody changed by hand. It needs the sign-in
+//   bin/site empty --confirm <bucket>    deletes each file of the bucket, before its stack is removed. It needs the sign-in
+//
+// A proof ends with 1 when something is wrong.
+
+// The code is in a file .mjs, because a package.json with the type "commonjs" makes this one CommonJS.
+import("../lib/programs/site.mjs");

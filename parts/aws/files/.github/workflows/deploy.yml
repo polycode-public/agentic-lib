@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Polycode Limited
 
-# Deploys each stack of infra/stacks/ from main, then asks each one whether it answers. The job signs in by GitHub OIDC to the
-# role of AWS_DEPLOY_ROLE_ARN, which may only take the roles of the CDK bootstrap (AWS_ACCOUNT.md). It is skipped until that
-# repository variable is there: bin/aws-setup makes both. The job names no `environment:`, because an environment changes the
-# OIDC subject, and the role trusts the subject of main alone.
+# Deploys each stack of infra/stacks/ from main, then asks each one whether it answers. deploy-stage.yml holds the steps. It is
+# skipped until the repository variable AWS_DEPLOY_ROLE_ARN is there: bin/aws-setup makes it, and with no command line the skill
+# /onboard says how a person makes it in a browser. No job names an `environment:`, because an environment changes the OIDC
+# subject, and the role trusts the subject of main alone.
+#
+# With the repository variable DEPLOY_CI=on, a second set of the stacks, the stage ci, gets each version first. The version goes to
+# prod when it answers there.
 
 name: deploy
 
@@ -12,52 +15,50 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    # Text, the measures and the settings of Claude Code are not deployed. A push that changes anything else is.
-    paths-ignore:
-      - "**.md"
-      - ".claude/**"
-      - ".agentic-lib/**"
-      - "measures/**"
+    # Text, the measures, the settings of Claude Code, and the commands and tasks of the supervisor are not deployed. A push that
+    # changes anything else is. The last line that fits a file decides, so each file that the site serves is deployed, also text.
+    paths:
+      - "**"
+      - "!**.md"
+      - "!.claude/**"
+      - "!.agentic-lib/**"
+      - "!measures/**"
+      - "!commands/**"
+      - "!tasks/**"
+      - "site/public/**"
 
 permissions:
   contents: read
 
-# A deploy that is cancelled leaves a stack half updated, so a later push waits its turn.
+# A deploy that is cancelled leaves a stack half updated, so a later push waits its turn. With no `queue`, GitHub keeps one waiting
+# run and drops it for a later one, also for a run that deploys nothing, such as one on a branch, or an old one that runs again.
+# No other workflow may use this group.
 concurrency:
   group: deploy
   cancel-in-progress: false
+  queue: max
 
 jobs:
-  deploy:
-    if: vars.AWS_DEPLOY_ROLE_ARN != '' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+  ci:
+    if: vars.AWS_DEPLOY_ROLE_ARN != '' && vars.DEPLOY_CI == 'on' && github.ref == 'refs/heads/main'
     permissions:
       id-token: write
       contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run build --if-present
-      - name: Test the templates of the stacks
-        run: node --test test/kit/aws-stacks.test.mjs
-      - name: Read the region from repositories.toml
-        id: names
-        run: |
-          region=$(node infra/bin/names.mjs region)
-          echo "region=$region" >>"$GITHUB_OUTPUT"
-      - name: Take the deploy role by GitHub OIDC
-        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
-        with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          role-session-name: deploy-${{ github.run_id }}
-          aws-region: ${{ steps.names.outputs.region }}
-      - run: npx --no-install cdk deploy --all --require-approval never --outputs-file target/outputs.json
-      - name: Each stack answers
-        run: bin/aws-prove target/outputs.json
+    uses: ./.github/workflows/deploy-stage.yml
+    with:
+      stage: ci
+      way-back: false
+
+  deploy:
+    needs: ci
+    # A skipped job counts as passed for the one that needs it, so the result of ci is read here by its name.
+    if: >-
+      !cancelled() && vars.AWS_DEPLOY_ROLE_ARN != '' && github.ref == 'refs/heads/main' &&
+      (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && vars.DEPLOY_CI != 'on'))
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/deploy-stage.yml
+    with:
+      stage: prod
+      way-back: true

@@ -10,6 +10,14 @@ A row is one line of this form, with a label of capital letters and a number:
 
 The five sections say what carries a row to its end. **In flight**: a branch, a pull request or a run in motion. **Machine-only**: a session does it alone. **Machine-ask**: a session does it with a person present to sign in or say yes. **Human-driven**: a person does it. **Blocked**: it waits on something named.
 
+## Roadmaps
+
+A roadmap is a goal that several plans share. A plan names its roadmap on the line under its title, as in `**Roadmap**: intent.`, and a row with no plan can have the field **Roadmap**. `/board` shows the default roadmap and what has none, `/board <name>` another one, and `/board all` everything.
+
+**Default roadmap**: intent.
+
+- `intent`: what `INTENT.md` asks for.
+
 ## In flight
 
 ## Machine-only

@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026-2027 Polycode Limited
+
+summary = "A page with a design of its own: a direction first, then the components, a review of its screenshots by page, and accessibility last."
+suits = ["a page that a person uses", "a site that must not look like every other one", "a look that changes"]
+proof = "`node scripts/visual-review.mjs` lists each page at a phone's and a laptop's width, light and dark, and the review of them names a seeded fault."
+requires = ["behaviour", "accessibility"]
+
+[needs]
+tools = ["the Chromium of Playwright, which the part behaviour also needs", "Python 3, for the search of the skill ui-ux-pro-max"]
+cost = "None for a month on its own. Each review reads at least four pictures for each step, which counts in the usage of the Claude plan."
+
+[rename]
+"gitignore" = ".gitignore"

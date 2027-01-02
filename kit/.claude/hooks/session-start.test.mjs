@@ -16,7 +16,7 @@ const HOOK = ".claude/hooks/session-start.mjs";
 const LIBRARY = "lib/intent/intent.mjs";
 const folder = mkdtempSync(join(tmpdir(), "session-start-"));
 after(() => rmSync(folder, { recursive: true, force: true }));
-for (const path of [HOOK, LIBRARY]) cpSync(join(ROOT, path), join(folder, path));
+for (const path of [HOOK, LIBRARY, "lib/repositories.mjs"]) cpSync(join(ROOT, path), join(folder, path));
 
 const write = (name, text) => writeFileSync(join(folder, name), text);
 function runHook({ env = {} } = {}) {
@@ -32,6 +32,20 @@ test("offers /build-intent while INTENT.md is the template's", () => {
   const { hookEventName, additionalContext } = runHook();
   assert.equal(hookEventName, "SessionStart");
   assert.match(additionalContext, /new factory.*\/build-intent/);
+});
+
+test("names the other repository whose facts are here, as in a copy of a template", () => {
+  const git = (...args) => assert.equal(spawnSync("git", ["-C", folder, ...args]).status, 0);
+  const facts = (github) => write("repositories.toml", `[supervisor]\nfolder = "x"\ngithub = "${github}"\n`);
+  facts("maker/template");
+  assert.doesNotMatch(runHook().additionalContext, /facts of/, "with no remote");
+  git("init", "-q");
+  git("remote", "add", "origin", "https://github.com/person/shop.git");
+  assert.match(runHook().additionalContext, /new factory.*facts of maker\/template, and this repository is person\/shop/);
+  facts("Person/shop");
+  assert.doesNotMatch(runHook().additionalContext, /facts of/);
+  write("repositories.toml", "not toml");
+  assert.match(runHook().additionalContext, /new factory/);
 });
 
 test("says that a written intent is not planned", () => {

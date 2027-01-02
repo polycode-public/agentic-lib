@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "init = refresh scaffolding (safe); reset = init --purge (reset product + clean GitHub repo)"
+        description: "init = refresh scaffolding (the draft PR shows each file that it replaces); reset = init --purge (reset product + clean GitHub repo)"
         type: choice
         options:
           - init
@@ -35,13 +35,14 @@ permissions:
   pull-requests: write
   issues: write
   actions: write
-  id-token: write # init.yml uses OIDC->AWS to read the M5 App key (workflow-file push)
+  id-token: write # an option: init.yml reads the key of a GitHub App of yours from AWS, which may push workflow files
 
 jobs:
   init:
-    uses: polycode-public/agentic-lib/.github/workflows/init.yml@v8
+    uses: polycode-public/agentic-lib/.github/workflows/init.yml@v9
     with:
       mode: ${{ inputs.mode }}
       mission: ${{ inputs.mission }}
       dry_run: ${{ inputs.dry_run }}
-    secrets: inherit
+    secrets:
+      AWS_OIDC_ROLE: ${{ secrets.AWS_OIDC_ROLE }}

@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026-2027 Polycode Limited
+
+# One deploy of one stage, which deploy.yml calls. With the part aws alone it deploys each stack and asks each one. With the part
+# deploy, bin/deploy is there: it follows the smoke journeys on the live address, and the job way-back serves the last good version
+# again when this one does not become good.
+
+name: deploy stage
+
+on:
+  workflow_call:
+    inputs:
+      stage:
+        description: "prod, or the name of a second set of the stacks"
+        type: string
+        required: true
+      way-back:
+        description: "Whether the last good version serves again when this one is not good"
+        type: boolean
+        required: true
+
+permissions:
+  contents: read
+
+# deploy.yml has the queue. A group with its name here would wait for itself.
+concurrency:
+  group: deploy-stage-${{ inputs.stage }}
+  cancel-in-progress: false
+
+env:
+  DEPLOY_STAGE: ${{ inputs.stage }}
+  DEPLOY_HOLDING: ${{ inputs.stage == 'prod' && vars.DEPLOY_HOLDING || '' }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # bin/deploy change asks whether the last good version is newer than this one.
+          fetch-depth: 0
+      # No cache in this file: a run that obeys a stranger's text can write one on main, and what is in it would run beside the role.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build --if-present
+      - name: Test the templates of the stacks
+        run: node --test test/kit/aws-stacks.test.mjs
+      # Before the deploy, so that a browser that does not arrive changes nothing that is live.
+      - name: Install the browser of the smoke journeys
+        if: hashFiles('bin/deploy') != ''
+        run: npx playwright install --with-deps chromium
+      - name: Read the region from repositories.toml
+        id: names
+        run: |
+          region=$(node infra/bin/names.mjs region)
+          echo "region=$region" >>"$GITHUB_OUTPUT"
+      - name: Take the deploy role by GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
+        with:
+          role-to-assume: ${{ inputs.stage == 'ci' && vars.AWS_DEPLOY_ROLE_ARN_CI || vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: deploy-${{ github.run_id }}
+          aws-region: ${{ steps.names.outputs.region }}
+
+      - name: Deploy each stack
+        if: hashFiles('bin/deploy') == ''
+        run: npx --no-install cdk deploy --all --require-approval never --outputs-file target/outputs.json
+      - name: Each stack answers
+        if: hashFiles('bin/deploy') == ''
+        run: bin/aws-prove target/outputs.json
+
+      # A run that a person starts deploys each stack, also one with no change, because somebody can have changed it by hand.
+      - name: Deploy each stack that changed
+        if: hashFiles('bin/deploy') != ''
+        timeout-minutes: 30
+        env:
+          ALL: ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
+        run: bin/deploy change --stage "$DEPLOY_STAGE" ${ALL:+"$ALL"}
+      - name: Follow the smoke journeys on the live address
+        if: hashFiles('bin/deploy') != ''
+        timeout-minutes: 10
+        run: bin/deploy smoke --stage "$DEPLOY_STAGE"
+      - name: Keep this version as the last good one
+        if: hashFiles('bin/deploy') != ''
+        run: bin/deploy good --stage "$DEPLOY_STAGE"
+      # For deploy-film.yml. The deploy is good already, so nothing that goes wrong here may make it red and start the way back.
+      - name: Keep what this deploy changed
+        if: vars.DEPLOY_FILM == 'on' && hashFiles('target/good.json') != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: deployed-${{ inputs.stage }}
+          path: target/good.json
+          overwrite: true
+      - name: Keep the screenshots of the smoke journeys
+        if: ${{ !cancelled() && hashFiles('bin/deploy') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: smoke-${{ inputs.stage }}
+          path: target/behaviour/screenshots
+          if-no-files-found: ignore
+
+  # A job of its own, so that it also runs when the runner of the deploy is lost or a person cancels the run. Its sign-in starts
+  # again, because the first one lasts for an hour. The run stays red, because the job deploy failed.
+  way-back:
+    needs: deploy
+    if: always() && inputs.way-back && needs.deploy.result != 'success' && needs.deploy.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # The last good version can be any commit of main.
+          fetch-depth: 0
+      - name: Say that there is no way back
+        if: hashFiles('bin/deploy') == ''
+        run: echo "The part deploy is not in this repository, so what the deploy left is what serves."
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: hashFiles('bin/deploy') != ''
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Read the region from repositories.toml
+        if: hashFiles('bin/deploy') != ''
+        id: names
+        run: |
+          region=$(node infra/bin/names.mjs region)
+          echo "region=$region" >>"$GITHUB_OUTPUT"
+      - name: Take the deploy role by GitHub OIDC
+        if: hashFiles('bin/deploy') != ''
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
+        with:
+          role-to-assume: ${{ inputs.stage == 'ci' && vars.AWS_DEPLOY_ROLE_ARN_CI || vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: way-back-${{ github.run_id }}
+          aws-region: ${{ steps.names.outputs.region }}
+      - name: Serve the last good version again
+        if: hashFiles('bin/deploy') != ''
+        run: bin/deploy back --stage "$DEPLOY_STAGE"

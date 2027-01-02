@@ -3,14 +3,14 @@
 
 // Reads the parts of the state side by side, and joins them with the last file.
 
-import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { questionsOf, readBoard, readPlans, readWaveSets } from "./board.mjs";
 import { fetchOrigin, readCheckout } from "./checkout.mjs";
 import { readDeployments } from "./deployments.mjs";
-import { alarmsOf, readOpenItems, readRuns } from "./github.mjs";
+import { alarmsOf, readIssues, readPulls, readRuns } from "./github.mjs";
 import { readHandover } from "./handover.mjs";
-import { failed, good, keepLast, reading } from "./reading.mjs";
+import { keepLast, reading } from "./reading.mjs";
 import { readSending, readSent } from "./sent.mjs";
 import { gitAt } from "./tick.mjs";
 import { readWorkers } from "./workers.mjs";
@@ -44,16 +44,12 @@ export function readEvents(here, hasRelay) {
 
 async function readRepositories(run, repositories, fetched, now) {
   const list = Object.values(repositories);
-  const items = readOpenItems(run, list).catch((error) => ({ cause: error.message }));
   const read = await Promise.all(
     list.map(async ({ name, github, site, path }) => {
-      const runs = reading(() => readRuns(run, github), now);
+      const [pulls, runs, issues] = [readPulls, readRuns, readIssues].map((read) => reading(() => read(run, github), now));
       const fetch = await fetched(name);
       const checkout = await readCheckout(run, path, fetch, now);
-      const answer = await items;
-      const own = answer.cause ? answer : answer[name];
-      const [pulls, issues] = own.cause ? [failed(own.cause, now), failed(own.cause, now)] : [good(own.pulls, now), good(own.issues, now)];
-      return [name, { folder: basename(path), github, ...(site && { site }), fetch, ...checkout, pulls, runs: await runs, issues }];
+      return [name, { folder: basename(path), github, ...(site && { site }), fetch, ...checkout, pulls: await pulls, runs: await runs, issues: await issues }];
     }),
   );
   return Object.fromEntries(read);
@@ -68,7 +64,7 @@ export async function readState({ run, here, repositories, pools, parts = PARTS,
 
   const board = await reading(() => readBoard(here), now);
   const rows = board.value?.rows ?? [];
-  const state = { board, plans: await reading(() => readPlans(here, rows), now), waveSets: await reading(() => readWaveSets(here), now), events: await reading(() => readEvents(here, Boolean(repositories.supervisor.relay_namespace)), now) };
+  const state = { board, plans: await reading(() => readPlans(here, rows), now), waveSets: await reading(() => readWaveSets(here), now), events: await reading(() => readEvents(here, existsSync(join(here, "bin/relay"))), now) };
 
   const reads = [];
   reads.push(

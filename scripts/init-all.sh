@@ -20,5 +20,5 @@ fi
 
 for repo in "${REPOS[@]}"; do
   echo "=== ${COMMAND[*]}: ${repo} ==="
-  npx @polycode-public/agentic-lib "${COMMAND[@]}" --target "$repo"
+  npx @polycode-public/agentic-lib "${COMMAND[@]}" --adopt --target "$repo"
 done

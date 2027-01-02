@@ -10,6 +10,7 @@ import { MERGES } from "./merge/index.mjs";
 import { VERSION } from "./package.mjs";
 import { withRequired } from "./parts.mjs";
 import { PIN_FILE } from "./pin.mjs";
+import { isAsLaid } from "./versions.mjs";
 
 function causeOf(target, path, laid) {
   if (laid.kind === "once") return [];
@@ -18,7 +19,7 @@ function causeOf(target, path, laid) {
   if (disk.absent) return [`${path}: missing`];
   if (laid.kind === "merge")
     return MERGES[laid.by].missing(disk.bytes.toString("utf8"), laid.claims, path).map((cause) => `${path}: ${cause}`);
-  if (disk.sha256 !== laid.sha256) return [`${path}: changed since the kit laid it`];
+  if (!isAsLaid(path, disk, laid)) return [`${path}: changed since the kit laid it`];
   return disk.executable === (laid.executable ?? false) ? [] : [`${path}: its executable bit changed`];
 }
 

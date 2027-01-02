@@ -2,7 +2,7 @@
 
 agentic-lib is a versioned software factory for Claude Code. `bin/agentic-lib.js` lays files in another repository, records them in a pin, updates them and checks them. The one-shot delivery engine is one part of it. `README.md` is for a user, `src/README.md` for the command, `CONCEPT.md` for the why.
 
-Package `@polycode-public/agentic-lib`, not on npm yet. Licence `(AGPL-3.0-only OR MIT)`; the files of `kit/` and `parts/` have an MIT header.
+Package `@polycode-public/agentic-lib`, on npm from version 9.1.0. Licence `(AGPL-3.0-only OR MIT)`; the files of `kit/` and `parts/` have an MIT header, but for the skills that `NOTICE` names with a licence of their own.
 
 ## Folders
 
@@ -49,15 +49,18 @@ This repository holds no plan. A new requirement of the user goes in a plan of t
 4. Run `npm run catalogue` after a change to a part.
 5. Try it: `node bin/agentic-lib.js init --target <empty folder>`, then `check`.
 
-**No name of one estate goes in `kit/` or `parts/`**: no name of a product or a repository, no account number, address, session id or path of a machine. `tests/kit-names.test.js` checks them. A file that comes from another repository gets a line in `NOTICE`.
+**No name of one estate goes in `kit/` or `parts/`**: no name of a product or a repository, no account number, address, session id or path of a machine. `tests/kit-names.test.js` checks them. The one exception is the address of the published template in `parts/aws/files/lib/onboard/published.json`, by the operator on 2027-01-02. A file that comes from another repository gets a line in `NOTICE`.
 
 A part claims few keys of a merged file. The kit leaves the script `test` to the part `engine`.
 
 ## Release
 
 - A merge to `main` publishes nothing. `test.yml` runs.
-- A tag `vN.N.N` starts `release.yml`: `npm test`, `npm publish`, then it moves the tag `vN` of that version.
-- A consumer of the kit names a version (`#v9.0.0`). A consumer of the engine names a major tag in its workflows. `seeds/workflows/` names `v8`.
+- A tag `vN.N.N` starts `release.yml`. It uses the program of the part `npm`, `parts/npm/files/bin/npm-release`: `npm test` and `npm run test:kit`, `npm pack` and an install of the packed file, the publication by GitHub OIDC with provenance, then an install from npm and a check of the provenance. Last, it moves the tag `vN` of that version.
+- The tag must equal the version in `package.json` and `package-lock.json`. A second run on a published version publishes nothing and is green.
+- No npm token exists. npm trusts `release.yml` of this repository by its name, in the environment `npm` of GitHub: rename neither. The environment lets in the tags `v*` and no branch, and `parts/npm/files/bin/npm-release environment` reads that back. `parts/npm/files/bin/npm-release setup --workflow release.yml` prints the steps of a person.
+- `tests/installed.mjs` is what the release runs on the installed package.
+- A consumer of the kit names a version (`@polycode-public/agentic-lib@9.1.0`). A consumer of the engine names a major tag in its workflows. `seeds/workflows/` names `v9`.
 
 ## The engine
 

@@ -2,18 +2,20 @@
 // Copyright (C) 2026 Polycode Limited
 
 // An AWS account and a GitHub repository in one JSON file, behind programs named `aws`, `gh` and `cdk`. They answer the
-// calls that bin/aws-setup and bin/aws-remove make, change the file on a write, and keep each call. A call that they do not
-// know fails, so a new call of a program shows in the tests.
+// calls that bin/aws-setup and bin/aws-remove make, and those of a deploy, change the file on a write, and keep each call. A
+// call that they do not know fails, so a new call of a program shows in the tests. `cdk deploy --app <folder>` puts the
+// templates of the folder in the world with a copy of each function beside the file, so that a test can serve what is live.
 
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, delimiter, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HERE } from "../../lib/repositories.mjs";
 
 export const ACCOUNT = "111122223333";
 export const SUBJECT = "repo:owner/app:ref:refs/heads/main";
+export const REPOSITORY_ID = "34";
 const REGIONS = ["eu-west-2", "us-east-1", "ap-south-1"];
 const tagged = (tags) => Object.entries(tags).map(([Key, Value]) => ({ Key, Value }));
 
@@ -36,10 +38,15 @@ export function makeWorld({ facts = "", ...given } = {}) {
     read,
     remove: () => rmSync(root, { recursive: true, force: true }),
     // Runs a program of the repository: { status, text, writes }. The writes are those of this run.
-    run(program, ...args) {
+    // An object at the end gives more of the environment.
+    run(program, ...given) {
+      const more = typeof given.at(-1) === "object" ? given.at(-1) : {};
+      const args = given.filter((word) => word !== more);
       const before = read().calls.length;
       const env = { ...process.env, AWS_WORLD: file, PATH: `${programs}${delimiter}${process.env.PATH}` };
       delete env.AWS_PROFILE;
+      delete env.DEPLOY_STAGE;
+      Object.assign(env, more);
       const { status, stdout, stderr } = spawnSync(join(repository, "bin", program), args, { cwd: root, encoding: "utf8", env });
       const writes = read().calls.slice(before).filter(({ write }) => write).map(({ call }) => call);
       return { status, text: `${stdout}${stderr}`, writes };
@@ -48,7 +55,27 @@ export function makeWorld({ facts = "", ...given } = {}) {
 }
 
 // A stack as CloudFormation describes it.
-export const stackOf = (name, tags, more = {}) => ({ region: "eu-west-2", StackName: name, StackId: `arn:aws:cloudformation:eu-west-2:${ACCOUNT}:stack/${name}/1`, Tags: tagged(tags), ...more });
+export const stackOf = (name, tags, more = {}) => ({ region: "eu-west-2", StackName: name, StackId: `arn:aws:cloudformation:${more.region ?? "eu-west-2"}:${ACCOUNT}:stack/${name}/1`, Tags: tagged(tags), ...more });
+
+// Puts one stack of a folder of templates in the world. Each output that is no plain text gets the value of `outputs`, or the address of the world.
+function deployOne(world, folder, { properties, environment }, name) {
+  const template = JSON.parse(readFileSync(join(folder, properties.templateFile), "utf8"));
+  const code = Object.values(template.Resources).filter(({ Type }) => Type === "AWS::Lambda::Function").map(({ Properties }) => Properties.Code.S3Key?.replace(".zip", "")).filter(Boolean);
+  const functions = join(dirname(process.env.AWS_WORLD), "functions");
+  for (const key of code) cpSync(join(folder, `asset.${key}`), join(functions, key), { recursive: true });
+  const before = world.stacks.find(({ StackName }) => StackName === name);
+  const at = new Date().toISOString();
+  const stack = stackOf(name, properties.tags ?? {}, {
+    region: environment.split("/").at(-1),
+    StackStatus: before ? "UPDATE_COMPLETE" : "CREATE_COMPLETE",
+    CreationTime: before?.CreationTime ?? at,
+    LastUpdatedTime: at,
+    Outputs: Object.entries(template.Outputs ?? {}).map(([OutputKey, { Value }]) => ({ OutputKey, OutputValue: typeof Value === "string" ? Value : (world.outputs?.[OutputKey] ?? world.address) })),
+    functions: code,
+    template,
+  });
+  world.stacks = [...world.stacks.filter((other) => other !== before), stack];
+}
 
 function answer(program, words, world) {
   const option = (name) => words[words.indexOf(name) + 1];
@@ -60,6 +87,7 @@ function answer(program, words, world) {
     change();
     return { write: true };
   };
+  const bucketsOf = () => (world.stacks.some(({ StackId }) => StackId === option("--stack-name")) && world.buckets?.[option("--stack-name").split("/")[1]]) || [];
   const document = () => JSON.parse(readFileSync(option("--policy-document").replace("file://", ""), "utf8"));
   const call = program === "aws" ? `aws ${words[0]} ${words[1]}` : program === "cdk" ? `cdk ${words[0]}` : `gh ${words[0]}`;
 
@@ -86,7 +114,15 @@ function answer(program, words, world) {
     "aws iam delete-role": () => (Object.keys(role().policies).length ? absent("DeleteConflict") : save(() => delete world.roles[option("--role-name")])),
     "aws ec2 describe-regions": () => json({ Regions: REGIONS.map((RegionName) => ({ RegionName })) }),
     "aws cloudformation describe-stacks": () => {
-      if (option("--stack-name") === "CDKToolkit") return world.bootstrap ? json({ Stacks: [{}] }) : absent("Stack with id CDKToolkit does not exist");
+      const named = words.includes("--stack-name") ? option("--stack-name") : null;
+      if (named === "CDKToolkit") return world.bootstrap === true || (world.bootstrap || []).includes(option("--region")) ? json({ Stacks: [{}] }) : absent("Stack with id CDKToolkit does not exist");
+      if (named) {
+        const found = inRegion().find(({ StackName, StackId }) => StackName === named || StackId === named);
+        // A stack that is at work is ready at the next question. One whose change set never ran stays as it is.
+        const shown = found && { ...found };
+        if (found?.StackStatus?.endsWith("_IN_PROGRESS") && found.StackStatus !== "REVIEW_IN_PROGRESS") found.StackStatus = "UPDATE_COMPLETE";
+        return found ? json({ Stacks: [shown] }) : absent(`Stack with id ${named} does not exist`);
+      }
       return world.closed.includes(option("--region")) ? absent("An error occurred (AccessDenied)") : json({ Stacks: inRegion() });
     },
     "aws cloudformation delete-stack": () => save(() => {}),
@@ -97,22 +133,54 @@ function answer(program, words, world) {
       world.stacks = world.stacks.filter((other) => other !== stack);
       return { out: "" };
     },
-    "aws cloudformation list-stack-resources": () => json({ StackResourceSummaries: [{ ResourceStatus: "DELETE_SKIPPED", ResourceType: "AWS::S3::Bucket", PhysicalResourceId: "a-bucket" }, { ResourceStatus: "DELETE_COMPLETE" }] }),
-    "cdk bootstrap": () => save(() => (world.bootstrap = true)),
+    // `buckets` holds those of a stack: { <stack>: [{ name, files, keeps }] }.
+    "aws cloudformation list-stack-resources": () => json({ StackResourceSummaries: [...bucketsOf().map(({ name }) => ({ ResourceStatus: "CREATE_COMPLETE", ResourceType: "AWS::S3::Bucket", LogicalResourceId: `Of${name}`, PhysicalResourceId: name })), { ResourceStatus: "DELETE_SKIPPED", ResourceType: "AWS::S3::Bucket", PhysicalResourceId: "a-bucket" }, { ResourceStatus: "DELETE_COMPLETE" }] }),
+    "aws cloudformation get-template": () => json({ TemplateBody: { Resources: Object.fromEntries(bucketsOf().map(({ name, keeps }) => [`Of${name}`, { Type: "AWS::S3::Bucket", DeletionPolicy: keeps ? "Retain" : "Delete" }])) } }),
+    "aws s3api list-object-versions": () => json(Object.values(world.buckets).flat().find(({ name }) => name === option("--bucket")).files ? { Versions: [{ Key: "index.html" }] } : {}),
+    // `refused` holds the regions in which the deploy role may take no role of the bootstrap.
+    "aws sts assume-role": () => (world.refused?.some((region) => option("--role-arn").endsWith(`-${region}`)) ? absent("An error occurred (AccessDenied)") : json({ Credentials: { AccessKeyId: "role", SecretAccessKey: option("--role-arn"), SessionToken: "token" } })),
+    "aws ssm get-parameter": () => {
+      if (world.denied) return absent("An error occurred (AccessDeniedException)");
+      const value = world.parameters?.[option("--name")];
+      return value === undefined ? absent("An error occurred (ParameterNotFound)") : json({ Parameter: { Value: value } });
+    },
+    "aws ssm get-parameters-by-path": () => json(Object.keys(world.parameters ?? {}).filter((name) => name.startsWith(`${option("--path")}/`))),
+    "aws ssm delete-parameter": () => save(() => delete world.parameters[option("--name")]),
+    "aws ssm put-parameter": () => save(() => (world.parameters = { ...world.parameters, [option("--name")]: option("--value") })),
+    // `failing` names a stack at which the deploy stops, after those before it have changed.
+    "cdk deploy": () => {
+      const folder = option("--app");
+      const { artifacts } = JSON.parse(readFileSync(join(folder, "manifest.json"), "utf8"));
+      const named = words.slice(1, words.findIndex((word, index) => index > 0 && word.startsWith("--") && word !== "--all")).filter((word) => word !== "--all");
+      const stacks = Object.entries(artifacts).filter(([name, { type }]) => type === "aws:cloudformation:stack" && (named.length === 0 || named.includes(name)));
+      for (const [id, artifact] of stacks) {
+        const name = artifact.properties.stackName ?? id;
+        if (world.failing === name) {
+          delete world.failing;
+          return { ...absent(`${name}: UPDATE_ROLLBACK_COMPLETE`), write: true };
+        }
+        deployOne(world, folder, artifact, name);
+      }
+      return { write: true };
+    },
+    // `bootstrap` is true for each region, or the list of those that have one.
+    "cdk bootstrap": () => save(() => (world.bootstrap = [...(world.bootstrap || []), words[1].split("/").at(-1)])),
     "gh api": () => {
       const path = words[1];
-      if (path.endsWith("/oidc/customization/sub")) return { out: "repo:owner/app" };
+      if (path.startsWith("repos/owner/app/branches")) return { out: world.branches.join("\n") };
+      if (path.endsWith("/oidc/customization/sub")) return { out: spawnSync("jq", ["-r", option("--jq")], { input: JSON.stringify(world.oidc ?? { use_default: true, sub_claim_prefix: "repo:owner/app" }), encoding: "utf8" }).stdout.trim() };
+      if (path === "repos/owner/app") return { out: option("--jq") === ".full_name" ? (world.fullName ?? "owner/app") : REPOSITORY_ID };
       if (path.includes("/workflows/deploy.yml/runs")) return world.runs ? json({ workflow_runs: world.runs }) : absent("gh: Not Found (HTTP 404)");
       const variable = path.match(/^repos\/owner\/app\/actions\/variables\/(\w+)$/)?.[1];
       if (!variable) return absent(`unknown path ${path}`);
-      return variable in world.variables ? json({ name: variable }) : absent("gh: Not Found (HTTP 404)");
+      return variable in world.variables ? json({ name: variable, value: world.variables[variable] }) : absent("gh: Not Found (HTTP 404)");
     },
     "gh variable": () => save(() => (words[1] === "set" ? (world.variables[words[2]] = option("--body")) : delete world.variables[words[2]])),
   };
   return { call, ...(calls[call]?.() ?? absent(`the test world does not know: ${call}`)) };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url) && process.env.AWS_WORLD) {
+if (existsSync(process.argv[1] ?? "") && import.meta.filename === realpathSync(process.argv[1]) && process.env.AWS_WORLD) {
   const [program, ...words] = process.argv.slice(2);
   const world = JSON.parse(readFileSync(process.env.AWS_WORLD, "utf8"));
   const { call, out, error, write = false } = answer(program, words, world);

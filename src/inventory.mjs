@@ -12,6 +12,9 @@ import { Refusal } from "./refusal.mjs";
 import { KIT } from "./sets.mjs";
 
 export const INDEX_FILE = ".agentic-lib/INDEX.md";
+// The start of each index that the command wrote. A file with another start is of a person.
+const TITLE = "# What this repository has\n\n`agentic-lib index` writes this file";
+export const isIndex = (text) => text.replaceAll("\r\n", "\n").startsWith(TITLE);
 
 const IS_TEST = /((^|\/)(tests?|__tests__)\/)|(\.(test|spec)\.[a-z]+$)/;
 const HOOKS = [".claude/hooks/", ".githooks/"];
@@ -74,8 +77,7 @@ export function takeInventory(target) {
     ["With no description", silent.map((path) => `- ${asCode(path)}`)],
   ].filter(([, lines]) => lines.length > 0);
   const text = [
-    "# What this repository has",
-    "`agentic-lib index` writes this file from the first comment of each program and workflow, and from the `description` of each skill and agent. Do not change it by hand. Run the command again after you add or change one.",
+    `${TITLE} from the first comment of each program and workflow, and from the \`description\` of each skill and agent. Do not change it by hand. Run the command again after you add or change one.`,
     ...sections.flatMap(([heading, lines]) => [`## ${heading}`, lines.join("\n")]),
   ].join("\n\n");
   const count = [...groups.values()].flat().length + scripts.length + silent.length;

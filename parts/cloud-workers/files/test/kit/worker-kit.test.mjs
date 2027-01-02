@@ -10,7 +10,7 @@ import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, 
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, test } from "node:test";
-import { HERE } from "../../lib/repositories.mjs";
+import { HERE, readRepositories } from "../../lib/repositories.mjs";
 
 const SKILL = ".claude/skills/new-cloud-session";
 const work = mkdtempSync(join(tmpdir(), "worker-kit-"));
@@ -97,6 +97,39 @@ test("a worker starts in the environment that the command keeps", () => {
   assert.deepEqual(words.slice(0, 9), ["claude", "--model", "some-model", "--effort", "low", "--permission-mode", "auto", "--settings", JSON.stringify({ remote: { defaultEnvironmentId: "env_abc123" } })]);
   assert.deepEqual(words.slice(9, 12), ["--name", "app anvil", "--cloud"]);
   for (const name of ["start-workers.sh", "new-cloud-session.sh"]) assert.match(readFileSync(join(HERE, SKILL, name), "utf8"), /^ *worker_launch .*$[^]*"\$\{WORKER_LAUNCH\[@\]\}"/m, name);
+});
+
+test("the key cloud_environment comes before the file, and the command writes no second place", () => {
+  const toml = join(factory, "repositories.toml");
+  const before = readFileSync(toml, "utf8");
+  const id = () => spawnSync("bash", ["-c", `. "${factory}/lib/pools.sh"; environment_id`], { encoding: "utf8", env });
+  works("environment", "env_file");
+  const kept = readFileSync(join(factory, SKILL, "environment.txt"), "utf8");
+  assert.equal(id().stdout, "env_file\n");
+  writeFileSync(toml, before.replace("[supervisor]\n", '[supervisor]\ncloud_environment = "env_key"\n'));
+  assert.equal(id().stdout, "env_key\n");
+  assert.match(script("environment", "env_other").text, /comes before the file/);
+  works("environment", "env_key");
+  assert.equal(readFileSync(join(factory, SKILL, "environment.txt"), "utf8"), kept);
+  writeFileSync(toml, before.replace("[supervisor]\n", '[supervisor]\ncloud_environment = "prod"\n'));
+  assert.match(id().stderr, /repositories\.toml does not hold an env_/);
+  writeFileSync(toml, before);
+});
+
+test("a worker whose file of the relay has one line signs with the default namespace of the relay", async () => {
+  const { folder } = readRepositories().supervisor;
+  const text = readFileSync(join(HERE, "worker/WORKER.md"), "utf8");
+  const lines = text.match(/^\{ read -r url; read -r namespace; \}.*\n(?:.*namespace=.*\n)?/m)[0];
+  const namespaceOf = (file, name) => execFileSync("bash", ["-c", `git() { printf '${file}'; }\n${lines.replace(`'${folder}'`, `'${name}'`)}printf '%s %s' "$url" "$namespace"`], { encoding: "utf8" });
+  assert.equal(namespaceOf("https://relay\\nold-name\\n", "app"), "https://relay old-name");
+  const cases = { "app": "app-collab", "my.site_2": "my-site-2-collab", "2048": "r-2048-collab", ".github": "github-collab", [`${"a".repeat(39)}.b`]: `${"a".repeat(39)}-collab`, ["a".repeat(60)]: `${"a".repeat(40)}-collab` };
+  for (const [name, expected] of Object.entries(cases)) assert.equal(namespaceOf("https://relay\\n", name), `https://relay ${expected}`, name);
+  // The relay's own rule, where its part is.
+  const names = join(HERE, "lib/relay/names.mjs");
+  if (existsSync(names)) {
+    const { relayNamesOf } = await import(names);
+    for (const [name, expected] of Object.entries(cases)) assert.equal(relayNamesOf({ folder: name }).namespace, expected);
+  }
 });
 
 test("a repository that stands alone has a pool of its own, and its sessions have the name of its folder", () => {

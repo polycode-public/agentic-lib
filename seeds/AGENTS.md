@@ -5,13 +5,14 @@ Guidance for AI agents working in this repository, on the open
 keep a pointer there if needed. This file is assembled from agentic-lib's
 `components/agents/` fragments at `init` time — edit those upstream, not here.
 
-This repository is part of the **intentïon** fleet. Its fixed point is `INTENT.md`.
+`INTENT.md` says what this repository must become. All work goes toward it.
 The delivery engine is [`@polycode-public/agentic-lib`](https://github.com/polycode-public/agentic-lib):
 one trigger runs **one whole transformation** (work item → PR-ready branch) via
-`claude -p`, then stops. The agent holds no plan and no state between runs —
-decomposition and memory live in the marginalia supervisor graph.
+`claude -p`, then stops. The agent holds no plan and no state between runs. A person
+splits a large intent into issues, and the issues and the pull requests are the memory.
 
 <!-- assembled: components/agents/house-conventions.md -->
+
 ## House conventions
 
 - **Runtime**: Node.js 24+, ES modules. No TypeScript build step.
@@ -24,16 +25,18 @@ decomposition and memory live in the marginalia supervisor graph.
   lines; leave the test suite green.
 
 <!-- assembled: components/agents/definition-of-done.md -->
+
 ## Definition of done
 
-Done is mechanical: a **draft PR exists** referencing its work item, and the change
-makes the suite pass. You do not decide whether the intent is realised (the graph
-and operator do). **Never merge; never decide scope.** Oversized intents are split
-into work items by the supervisor; you execute exactly one, statelessly.
+Done is mechanical: the change is in the files and makes the suite pass. The
+workflow commits it and opens the **draft PR** that references the work item. You do not decide whether the intent is
+realised: a person does. **Never merge; never decide scope.** A person splits an intent
+that is too large into issues. You do exactly one of them in each run.
 
 <!-- assembled: components/agents/provenance.md -->
+
 ## Provenance contract
 
 Every PR carries a closure trailer — `fixes #N` / `Fixes #N` — for the work item it
-resolves; the shared `transform.yml` workflow gates on it. Use conventional-commit
+resolves; the shared `transform.yml` workflow writes it. Use conventional-commit
 prefixes. All work runs under one stable bot identity.

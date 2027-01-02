@@ -5,6 +5,7 @@
 // consumer has every other key, and every other item of the same lists.
 //
 // A claim is { key: ["engines", "node"], value: ">=24" } or { key: ["permissions", "deny"], item: "Bash(rm:*)" }.
+// A claim of a package under dependencies or devDependencies holds in each of the two, at its version or a later one.
 // An item that is an object must have the kit's keys and values, and a list inside it may hold more items: the consumer
 // can add a hook to the list of a matcher that the kit laid.
 
@@ -12,8 +13,9 @@
 
 import { isDeepStrictEqual } from "node:util";
 import { Refusal } from "../refusal.mjs";
+import { isVersion, reaches } from "../versions.mjs";
 
-const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+export const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const isEmpty = (value) => typeof value === "object" && value !== null && Object.keys(value).length === 0;
 const nameOf = ({ key }) => key.join(".");
 const sameKey = (a, b) => isDeepStrictEqual(a.key, b.key) && "value" in a && "value" in b;
@@ -23,7 +25,7 @@ export const show = (claim) =>
     ? `${nameOf(claim)} has ${JSON.stringify(claim.item)}`
     : `${nameOf(claim)} is ${JSON.stringify(claim.value)}`;
 
-function parse(text, path) {
+export function parse(text, path) {
   let doc;
   try {
     doc = JSON.parse(text);
@@ -62,6 +64,16 @@ const valueAt = (doc, { key }) => key.reduce((value, name) => childOf(value, nam
 const both = (doc, claim) =>
   `${nameOf(claim)} is ${JSON.stringify(valueAt(doc, claim))}, and the kit has ${JSON.stringify(claim.value ?? [claim.item])}`;
 
+const PACKAGES = ["dependencies", "devDependencies"];
+const isPackage = ({ key }) => key.length === 2 && PACKAGES.includes(key[0]);
+
+// The claim of a package at the table where the repository has it.
+function placed(doc, claim) {
+  if (!isPackage(claim) || valueAt(doc, claim) !== undefined) return claim;
+  const other = { ...claim, key: [PACKAGES.find((name) => name !== claim.key[0]), claim.key[1]] };
+  return valueAt(doc, other) === undefined ? claim : other;
+}
+
 // "held", "absent", or "other" when the consumer has another value there.
 function stateOf(doc, claim) {
   let value = doc;
@@ -71,6 +83,7 @@ function stateOf(doc, claim) {
     value = childOf(value, name);
   }
   if (value === undefined) return "absent";
+  if (isPackage(claim)) return reaches(value, claim.value) ? "held" : "other";
   if ("value" in claim) return value === claim.value ? "held" : "other";
   if (!Array.isArray(value)) return "other";
   return value.some((item) => itemMatches(item, claim.item)) ? "held" : "absent";
@@ -116,43 +129,63 @@ function take(doc, claim) {
 }
 
 const indentOf = (text) => text.match(/^([ \t]+)"/m)?.[1] ?? 2;
+
+// A document as text, with the indent, the line ends and the last line end of the text that it comes from.
+export function textOf(doc, text = "\n") {
+  const end = text.endsWith("\n") ? "\n" : "";
+  const written = JSON.stringify(doc, null, indentOf(text)) + end;
+  return text.includes("\r\n") ? written.replaceAll("\n", "\r\n") : written;
+}
+
 const has = (list, claim) => list.some((other) => isDeepStrictEqual(other, claim));
 
 // What to do for a claim of the package: "keep" the value, "put" the kit's, or stop because the value is the consumer's
 // "own", or is one of the kit that the consumer "changed".
-function verdictOn(doc, claim, base, adopt) {
+function verdictOn(doc, claim, before, adopt) {
   const state = stateOf(doc, claim);
   if (state === "held") return "keep";
   if (state === "absent") return "put";
-  const before = base.find((other) => sameKey(other, claim));
-  if (before) return stateOf(doc, before) === "held" ? "put" : "changed";
+  if (before) return stateOf(doc, { ...before, key: claim.key }) === "held" ? "put" : "changed";
   return adopt ? "put" : "own";
+}
+
+// Whether a claim that goes takes its value along. The version of a package goes at each version, because a tool moves it. In the
+// other table, or with no version, it is the choice of a person, and stays.
+function goesWith(doc, claim) {
+  if (stateOf(doc, claim) !== "held") return false;
+  return !isPackage(claim) || valueAt(doc, claim) === claim.value || isVersion(valueAt(doc, claim));
 }
 
 // Moves the text from the claims `base` to the claims `want`. `found` is the claims that the consumer had before the
 // kit came; they stay when the kit goes. `own` and `changed` name the values that stop the command, and with `adopt`
-// the kit's value wins over the consumer's own.
+// the kit's value wins over the consumer's own. `replaced` names it, and a version that was moved and is now too low.
 export function merge(text, { want, base = [], found = [], adopt = false, path }) {
   const doc = text === undefined ? {} : parse(text, path);
-  const result = { own: [], changed: [], found: found.filter((claim) => has(want, claim)), count: 0 };
+  const result = { own: [], changed: [], replaced: [], count: 0 };
+  // A package that the consumer had first is theirs also when the kit asks for a later version.
+  const isFound = (claim) => has(found, claim) || (isPackage(claim) && found.some((other) => sameKey(other, claim)));
+  result.found = want.filter(isFound);
   const goes = base.filter(
     (claim) => !has(want, claim) && !has(found, claim) && !want.some((other) => sameKey(other, claim)),
   );
-  for (const claim of goes.filter((one) => stateOf(doc, one) === "held")) {
+  for (const claim of goes.filter((one) => goesWith(doc, one))) {
     take(doc, claim);
     result.count++;
   }
-  for (const claim of want) {
-    const verdict = verdictOn(doc, claim, base, adopt);
+  for (const wanted of want) {
+    const claim = placed(doc, wanted);
+    const before = base.find((other) => sameKey(other, wanted));
+    const verdict = verdictOn(doc, claim, before, adopt);
     if (verdict === "put") {
+      if (stateOf(doc, claim) === "other" && valueAt(doc, claim) !== before?.value)
+        result.replaced.push(both(doc, claim));
       put(doc, claim);
       result.count++;
     } else if (verdict !== "keep") result[verdict].push(both(doc, claim));
-    else if (!has(base, claim) && !has(result.found, claim)) result.found.push(claim);
+    else if (!before && !has(result.found, wanted) && !has(base, wanted)) result.found.push(wanted);
   }
-  const end = text === undefined || text.endsWith("\n") ? "\n" : "";
   const changed = result.count > 0 || text === undefined;
-  result.text = changed ? JSON.stringify(doc, null, indentOf(text ?? "")) + end : text;
+  result.text = changed ? textOf(doc, text) : text;
   result.empty = isEmpty(doc);
   return result;
 }
@@ -160,6 +193,6 @@ export function merge(text, { want, base = [], found = [], adopt = false, path }
 export function missing(text, wanted, path) {
   const doc = parse(text, path);
   return wanted
-    .filter((claim) => stateOf(doc, claim) !== "held")
+    .filter((claim) => stateOf(doc, placed(doc, claim)) !== "held")
     .map((claim) => `the kit's value is gone: ${show(claim)}`);
 }

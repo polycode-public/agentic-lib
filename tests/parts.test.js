@@ -3,12 +3,25 @@
 
 // The parts: their manifests, their catalogue, and `list`, `add` and `remove`.
 
-import { readFileSync, rmSync } from "fs";
+import { spawnSync } from "child_process";
+import { existsSync, readFileSync, rmSync, symlinkSync } from "fs";
 import { join } from "path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CATALOGUE_FILE, packageCatalogue } from "../src/catalogue.mjs";
-import { partNames, readPart } from "../src/sets.mjs";
-import { newFolder, newPackage, read, readJson, removeFolders, ROOT, run, tree, write } from "./kit-world.js";
+import { Filler } from "../src/facts.mjs";
+import { partNames, readKit, readPart } from "../src/sets.mjs";
+import {
+  newFolder,
+  newPackage,
+  newRepository,
+  read,
+  readJson,
+  removeFolders,
+  ROOT,
+  run,
+  tree,
+  write,
+} from "./kit-world.js";
 
 const PIN = ".agentic-lib/kit.json";
 
@@ -91,7 +104,7 @@ describe("a part that requires another", () => {
     lib = newPackage({ parts: PARTS });
   });
   beforeEach(() => {
-    repo = newFolder();
+    repo = newRepository();
     at("init");
   });
 
@@ -166,7 +179,7 @@ describe("a part that requires another", () => {
       "files/shared.toml": "a = 1\n",
     });
     const from = newPackage({ parts: { one: once("one"), two: once("two") } });
-    repo = newFolder();
+    repo = newRepository();
     const step = (...args) => expect(run(from, ...args, "--target", repo).code).toBe(0);
     step("init");
     const before = tree(repo);
@@ -220,6 +233,198 @@ describe("a part that requires another", () => {
   });
 });
 
+// The command fills a once file one time. The remote can come later, and then nobody corrects the name in the file.
+it("no once file names the repository on GitHub, but for the facts themselves", () => {
+  const files = [readKit(), ...partNames().map(readPart)].flatMap((set) => [...set.files.values()]);
+  const wrong = files.filter(({ once, source }) => once && readFileSync(source, "utf8").includes("{{github}}"));
+  expect(wrong.map(({ path }) => path)).toEqual(["repositories.toml"]);
+});
+
+it("the record of the AWS account asks for no name of another project", () => {
+  expect(readFileSync(join(ROOT, "parts/aws/files/AWS_ACCOUNT.md"), "utf8")).not.toMatch(/^\|.*other projects.*\|/m);
+});
+
+// Node gives a module its real path, and keeps a symbolic link in argv. So a comparison of the two needs realpathSync, or a
+// program that is started by a link does nothing and ends with 0.
+describe("a program that asks whether it was started", () => {
+  const FORM = 'existsSync(process.argv[1] ?? "") && import.meta.filename === realpathSync(process.argv[1])';
+  const wrongIn = (text) =>
+    text.split("\n").flatMap((line, index) => {
+      const compares = line.includes("process.argv[1]") && line.includes("import.meta.");
+      return compares && !line.includes(FORM) ? [index + 1] : [];
+    });
+
+  it.each(["kit", ...partNames().map((name) => `parts/${name}`)])("has the one form in %s", (folder) => {
+    const found = Object.entries(tree(join(ROOT, folder)))
+      .map(([path]) => path)
+      .filter((path) => /\.(m?js|sh)$/.test(path) || !path.includes("."))
+      .flatMap((path) => wrongIn(read(ROOT, join(folder, path))).map((line) => `${folder}/${path}:${line}`));
+    expect(found).toEqual([]);
+  });
+
+  it("is found in another form", () => {
+    expect(wrongIn(`if (${FORM}) {`)).toEqual([]);
+    for (const wrong of [
+      "if (process.argv[1] === import.meta.filename) {",
+      "if (process.argv[1] === fileURLToPath(import.meta.url)) {",
+      "if (import.meta.url === pathToFileURL(process.argv[1]).href) {",
+    ])
+      expect(wrongIn(wrong)).toEqual([1]);
+  });
+});
+
+// Each one keeps its own licence and its own words. NOTICE names its source.
+describe("a skill of a part that is not ours", () => {
+  const SKILLS = "parts/design/files/.claude/skills";
+  const wouldFill = (bytes) => {
+    const filler = new Filler(new Map());
+    return !filler.fill(bytes, "x").equals(bytes) || filler.causes().length > 0;
+  };
+
+  it.each(["frontend-design", "ui-ux-pro-max"])(
+    "%s has its licence, and no {{name}} that the kit would fill",
+    (name) => {
+      const folder = join(ROOT, SKILLS, name);
+      const paths = Object.keys(tree(folder));
+      expect(paths).toContain("LICENSE.txt");
+      expect(paths.filter((path) => wouldFill(readFileSync(join(folder, path))))).toEqual([]);
+      expect(read(ROOT, "NOTICE")).toContain(`${SKILLS}/${name}/`);
+    },
+  );
+
+  it("a name in double braces is found, and one with spaces inside is not", () => {
+    expect(wouldFill(Buffer.from("a {{title}} b"))).toBe(true);
+    expect(wouldFill(Buffer.from("a {{kit_version}} b"))).toBe(true);
+    expect(wouldFill(Buffer.from("a {{ title }} b"))).toBe(false);
+  });
+});
+
+describe("remove-examples", () => {
+  const more = 'once = ["page.js", "server.js", "own.toml"]\nexamples = ["page.js", "server.js"]\n';
+  const shop = {
+    "part.toml": manifest("shop", more),
+    "files/page.js": "page\n",
+    "files/server.js": "server\n",
+    "files/own.toml": "a = 1\n",
+    "files/lib.js": "lib\n",
+  };
+  let lib;
+  let repo;
+  const at = (command, ...args) => run(lib, command, ...args, "--target", repo);
+  beforeAll(() => {
+    lib = newPackage({ parts: { shop } });
+  });
+  beforeEach(() => {
+    repo = newRepository();
+    at("init");
+    at("add", "shop");
+  });
+
+  it("takes the examples, leaves the part, and neither check nor update brings them back", () => {
+    const before = tree(repo);
+    const { code, lines } = at("remove-examples");
+    expect(code).toBe(0);
+    expect(lines).toEqual(["delete page.js", "delete server.js", "Examples: 2 removed, 0 left."]);
+    const rest = { ...before };
+    for (const path of ["page.js", "server.js"]) delete rest[path];
+    expect(tree(repo)).toEqual(rest);
+    expect(at("check").code).toBe(0);
+    at("update");
+    expect(tree(repo)).toEqual(rest);
+    expect(at("remove-examples").lines).toEqual(["Examples: 0 removed, 0 left."]);
+  });
+
+  it("leaves an example that the person changed, and names it", () => {
+    write(repo, { "page.js": "mine\n" });
+    const { code, lines } = at("remove-examples");
+    expect(code).toBe(0);
+    expect(lines).toContain("page.js: you changed it, so it stays");
+    expect(read(repo, "page.js")).toBe("mine\n");
+    expect(existsSync(join(repo, "server.js"))).toBe(false);
+    expect(at("check").code).toBe(0);
+  });
+
+  it("writes nothing on a dry run", () => {
+    const before = tree(repo);
+    expect(at("remove-examples", "--dry-run").out).toContain("would delete page.js");
+    expect(tree(repo)).toEqual(before);
+  });
+
+  // Each import of a file that is not there, in the folders of the journeys and the films.
+  const lostImports = (here) =>
+    Object.keys(tree(here))
+      .filter((path) => /^(films|behaviour|site)\/.*\.m?js$/.test(path))
+      .flatMap((path) => [...read(here, path).matchAll(/from "(\.[^"]+)"/g)].map(([, file]) => join(path, "..", file)))
+      .filter((file) => !existsSync(join(here, file)));
+
+  it("leaves the smoke journey of the part deploy whole when it takes the journey contact", () => {
+    const here = newRepository();
+    for (const args of [["init"], ["add", "deploy"]]) run(ROOT, ...args, "--target", here);
+    const { lines } = run(ROOT, "remove-examples", "--target", here);
+    expect(lines).toContain("delete behaviour/steps/contact.js");
+    for (const path of ["behaviour/smoke.behaviour.js", "behaviour/steps/smoke.js"])
+      expect(existsSync(join(here, path))).toBe(true);
+    expect(lostImports(here)).toEqual([]);
+    expect(run(ROOT, "check", "--target", here).out).toContain("hold");
+  });
+
+  // films/contact.js imports the steps of the part behaviour, so neither example can go without the other.
+  it("takes the example film with the steps that it uses, and no file left imports one that went", () => {
+    const here = newRepository();
+    for (const args of [["init"], ["add", "film"]]) run(ROOT, ...args, "--target", here);
+    const steps = "behaviour/steps/contact.js";
+    expect(read(here, "films/contact.js")).toContain(`from "../${steps}"`);
+    const { lines } = run(ROOT, "remove-examples", "--target", here);
+    expect(lines).toEqual(expect.arrayContaining(["delete films/contact.js", `delete ${steps}`]));
+    expect(lines.at(-1)).toBe("Examples: 5 removed, 0 left.");
+    expect(existsSync(join(here, "films/settings.js"))).toBe(true);
+    expect(lostImports(here)).toEqual([]);
+    expect(run(ROOT, "check", "--target", here).out).toContain("hold");
+  });
+
+  // The stack of the part site reads these files, so the person writes over them and no command takes them away.
+  it("leaves the first pages and the API of the part site, and bin/deploy makes its stack", () => {
+    const here = newRepository();
+    for (const args of [["init"], ["add", "site"]]) run(ROOT, ...args, "--target", here);
+    run(ROOT, "remove-examples", "--target", here);
+    for (const path of ["site/public/index.html", "site/public/404.html", "infra/functions/site-api/index.mjs"])
+      expect(existsSync(join(here, path))).toBe(true);
+    const facts = 'aws_account = "111122223333"\naws_profile = "sandbox"\naws_region = "eu-west-2"\n';
+    write(here, {
+      "repositories.toml": read(here, "repositories.toml").replace("\n[supervisor]\n", (table) => table + facts),
+    });
+    symlinkSync(join(ROOT, "node_modules"), join(here, "node_modules"));
+    const { status, stdout, stderr } = spawnSync("bin/deploy", ["synth"], { cwd: here, encoding: "utf8" });
+    expect({ status, out: status === 0 ? "" : stdout + stderr }).toEqual({ status: 0, out: "" });
+    const made = Object.keys(tree(here)).filter((path) => path.endsWith(".template.json"));
+    expect(made.some((path) => path.endsWith("-site.template.json"))).toBe(true);
+  }, 60000);
+
+  it("leaves the parts aws and behaviour whole: check and the test of the stacks pass in a clone", () => {
+    const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args]);
+    const here = newRepository();
+    git("init", "-q", here);
+    for (const args of [["init"], ["add", "aws", "behaviour"]]) run(ROOT, ...args, "--target", here);
+    const { lines } = run(ROOT, "remove-examples", "--target", here);
+    expect(lines.at(-1)).toBe("Examples: 6 removed, 0 left.");
+    git("-C", here, "add", "-A");
+    git("-C", here, "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "x");
+    const clone = join(newFolder(), "clone");
+    expect(git("clone", "-q", here, clone).status).toBe(0);
+    expect(run(ROOT, "check", "--target", clone).out).toContain("hold");
+    symlinkSync(join(ROOT, "node_modules"), join(clone, "node_modules"));
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const stacks = spawnSync(process.execPath, ["--test", "test/kit/aws-stacks.test.mjs"], {
+      cwd: clone,
+      encoding: "utf8",
+      env,
+    });
+    // The count of the failed tests is 0 also when a hook fails and each test is cancelled.
+    expect(stacks.status, stacks.stdout + stacks.stderr).toBe(0);
+  }, 60000);
+});
+
 describe("a defect in a manifest", () => {
   it.each([
     ["an unknown key", 'sumary = "a"\n', "unknown keys sumary"],
@@ -227,10 +432,11 @@ describe("a defect in a manifest", () => {
     ["a text in place of a list", 'suits = "a"\n', "suits must be a list of texts"],
     ["a list in place of a text", 'summary = ["a"]\n', "summary must be a text"],
     ["an empty text", '[needs]\ncost = ""\n', "cost must be a text, and none is empty"],
+    ["an example that update lays again", 'examples = ["a.js"]\n', "the example a.js is not in `once`"],
     ["a part that does not exist", 'requires = ["nope"]\n', 'There is no part "nope"'],
   ])("stops the command at %s", (_name, text, cause) => {
     const lib = newPackage({ parts: { bad: { "part.toml": text } } });
-    const repo = newFolder();
+    const repo = newRepository();
     run(newPackage(), "init", "--target", repo);
     const { code, out } = run(lib, "add", "bad", "--target", repo);
     expect(code).toBe(1);

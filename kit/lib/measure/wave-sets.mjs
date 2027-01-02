@@ -5,6 +5,7 @@
 
 import { isGenerated } from "./git.mjs";
 import { round } from "./numbers.mjs";
+import { parseWaveSet } from "../state/board.mjs";
 
 const LABEL = /\b[A-Z]{2,6}\d+[a-z]?\b/g;
 const labelsIn = (text) => [...new Set(text.match(LABEL) ?? [])];
@@ -22,17 +23,20 @@ export function setTasks(text) {
 
 export const setStart = {
   name: "startedAt",
-  definition: "The first task post to a worker whose base is a branch of the set.",
-  of(workers, name) {
+  definition: "The first task post to a worker whose base is a branch of the set. With no such post, sub-agents built the set, and it is the first commit on main in which the Status of its file says approved or building.",
+  // `versions` are those of the file of the set, the oldest first: [{ at, text }].
+  of(workers, name, versions = []) {
     const times = workers.flatMap(({ tasks }) => tasks).filter(({ base }) => branchOfSet(name).test(base ?? "")).map(({ postedAt }) => postedAt);
-    if (times.length === 0) throw new Error("no task post names a branch of the set");
-    return Math.min(...times);
+    if (times.length) return Math.min(...times);
+    const first = versions.find(({ text }) => /(?<!not )\b(approved|building)\b/i.test(parseWaveSet("", text).status ?? ""));
+    if (!first) throw new Error("no task post names a branch of the set, and the Status of its file never said approved or building");
+    return first.at;
   },
 };
 
 export const setWorkers = {
   name: "workers",
-  definition: "Workers with a task posted from the start to prod whose base is a branch of the set.",
+  definition: "Workers with a task posted from the start to prod, or to the last merge when nothing was put on prod, whose base is a branch of the set.",
   of(workers, name, from, to) {
     return workers.filter(({ tasks }) => tasks.some(({ base, postedAt }) => branchOfSet(name).test(base ?? "") && postedAt >= from && postedAt <= to)).length;
   },
@@ -52,6 +56,12 @@ export const hoursToProd = {
   name: "hoursToProd",
   definition: "Hours from the start to the end of the first deploy that succeeded on main after the set's last pull request merged.",
   of: (from, deployedAt) => round((deployedAt - from) / 3600000),
+};
+
+export const hoursToMain = {
+  name: "hoursToMain",
+  definition: "Hours from the start to the merge of the set's last pull request. It is the time of a set in a repository with no deploy.",
+  of: (from, mergedAt) => round((mergedAt - from) / 3600000),
 };
 
 // The lanes of each wave table under "## Waves", each with its tasks in the order of the table.

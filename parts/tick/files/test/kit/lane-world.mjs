@@ -42,17 +42,19 @@ const [path, query = ""] = args[0].split("?");
 const body = method === "GET" ? null : JSON.parse(readFileSync(0, "utf8"));
 const say = (value) => console.log(typeof value === "string" ? value : JSON.stringify(value));
 if (path.endsWith("/activity")) say(hub.pushes.map((push) => JSON.stringify(push)).join("\\n"));
+else if (path.endsWith("/commits/main")) say({ sha: git("rev-parse", "main"), commit: { committer: { date: "2027-01-01T00:00:00Z" } } });
 else if (/factory\\/commits\\/\\w+$/.test(path)) say(args.join(" ").includes("verified") ? { committer: hub.committer, verified: true } : hub.author);
-else if (path.endsWith("/pulls") && method === "POST") { hub.pull = { number: 7, state: "open", merged: false, merged_at: null, draft: false, mergeable: true, mergeable_state: "clean", html_url: "https://example.com/7", ref: body.head, title: body.title }; hub.opened = (hub.opened ?? 0) + 1; say(hub.pull); }
-else if (path.endsWith("/pulls")) say(hub.pull ? [hub.pull] : []);
-else if (path.endsWith("/merge")) { const tree = git("merge-tree", "--write-tree", "main", body.sha); const sha = git("-c", "user.name=G", "-c", "user.email=g@example.com", "commit-tree", tree, "-p", "main", "-p", body.sha, "-m", "Merge"); git("update-ref", "refs/heads/main", sha); Object.assign(hub.pull, { state: "closed", merged: true, merged_at: "now" }); say({ sha }); }
-else if (/\\/pulls\\/7$/.test(path)) say({ ...hub.pull, head: { sha: git("rev-parse", hub.pull.ref) } });
+else if (path.endsWith("/pulls") && method === "POST") { hub.pull = { number: 7, state: "open", merged: false, merged_at: null, draft: false, mergeable: true, mergeable_state: "clean", html_url: "https://example.com/7", ref: body.head, base: { ref: body.base }, title: body.title }; hub.opened = (hub.opened ?? 0) + 1; say(hub.pull); }
+else if (path.endsWith("/pulls")) say(hub.pull && query.endsWith(":" + hub.pull.ref) ? [hub.pull] : []);
+else if (path.endsWith("/merge")) { const tree = git("merge-tree", "--write-tree", "main", body.sha); const sha = git("-c", "user.name=G", "-c", "user.email=g@example.com", "commit-tree", tree, "-p", "main", "-p", body.sha, "-m", "Merge"); git("update-ref", "refs/heads/main", sha); if (hub.deletesBranch) git("update-ref", "-d", "refs/heads/" + hub.pull.ref); Object.assign(hub.pull, { state: "closed", merged: true, merged_at: "now", mergedHead: body.sha }); say({ sha }); }
+else if (/\\/pulls\\/7$/.test(path)) say({ ...hub.pull, head: { sha: hub.pull.mergedHead ?? git("rev-parse", hub.pull.ref) } });
 else if (path.includes("/compare/")) say({ ahead_by: Number(git("rev-list", "--count", "main.." + path.split("...")[1])) });
 else if (path.endsWith("/ccr/review_threads")) say({ threads: hub.threads });
 else if (path.endsWith("/reviews")) say(hub.reviews);
 else if (path.endsWith("/comments")) say(hub.comments);
-else if (path.endsWith("/actions/runs")) say({ workflow_runs: query.includes("branch=main") ? [] : hub.runs });
+else if (path.endsWith("/actions/runs")) say({ workflow_runs: query.includes("branch=main") ? [] : hub.runs.map((run) => ({ head_branch: hub.pull?.ref, ...run })) });
 else if (path.includes("/rules/")) say([]);
+else if (path.endsWith("/branches/main")) say({ protection: { enabled: false } });
 else if (path.endsWith("/check-runs")) say({ check_runs: [] });
 else { console.error("no answer for " + path); process.exit(1); }
 // The gates read side by side, and a read during a write would find half a file.
@@ -111,7 +113,7 @@ export function makeWorld(text, { alone = false } = {}) {
     return id;
   };
   world.run = (program, ...args) => {
-    const env = { ...PLAIN, PATH: `${join(home, "programs")}${delimiter}${process.env.PATH}`, FAKE_GH: file, CLAUDE_CODE_REMOTE_SESSION_ID: "cse_tick" };
+    const env = { ...PLAIN, PATH: `${join(home, "programs")}${delimiter}${process.env.PATH}`, FAKE_GH: file, GIT_AUTHOR_NAME: "Claude", GIT_AUTHOR_EMAIL: "claude@example.com", CLAUDE_CODE_REMOTE_SESSION_ID: "cse_tick" };
     const { status, stdout, stderr } = spawnSync(join(factory, "bin", program), args, { cwd: factory, encoding: "utf8", env });
     return { status, text: `${stdout}${stderr}` };
   };

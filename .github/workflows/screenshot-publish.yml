@@ -15,20 +15,20 @@ name: screenshot-publish
 on:
   workflow_call: {}
 
+# The job `screenshot` runs the code of the repository, with a token that reads. The job `publish` writes, and runs none.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   screenshot:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v7
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       - name: Install deps + browser
@@ -41,22 +41,62 @@ jobs:
       - name: Run behaviour test (produces SCREENSHOT_INDEX.png)
         run: npm run test:behaviour || (sleep 3 && npm run test:behaviour) || true
 
-      - name: Publish SCREENSHOT_INDEX.png → agentic-lib-logs
+      - name: Find SCREENSHOT_INDEX.png
+        id: find
         run: |
           set -euo pipefail
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           SHOT=$(find . -maxdepth 3 -name SCREENSHOT_INDEX.png -not -path './node_modules/*' | head -1)
           if [ -z "${SHOT}" ]; then echo "::warning::no SCREENSHOT_INDEX.png produced — skipping"; exit 0; fi
-          cp "${SHOT}" /tmp/SCREENSHOT_INDEX.png
-          git config user.name "intention-agentic-lib[bot]"
-          git config user.email "intention-agentic-lib[bot]@users.noreply.github.com"
+          cp "${SHOT}" "${RUNNER_TEMP}/SCREENSHOT_INDEX.png"
+          echo "found=yes" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the screenshot for the next job
+        if: steps.find.outputs.found != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: screenshot-index
+          path: ${{ runner.temp }}/SCREENSHOT_INDEX.png
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+    outputs:
+      found: ${{ steps.find.outputs.found }}
+
+  publish:
+    needs: screenshot
+    if: needs.screenshot.outputs.found != ''
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Get the screenshot
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: screenshot-index
+          path: /tmp/screenshot
+
+      - name: Publish SCREENSHOT_INDEX.png → agentic-lib-logs
+        env:
+          # This job can write, so git runs no hook of the repository.
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.hooksPath
+          GIT_CONFIG_VALUE_0: /dev/null
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           publish() {
             if git ls-remote --exit-code --heads origin agentic-lib-logs >/dev/null 2>&1; then
               git fetch --depth 1 origin agentic-lib-logs && git checkout -B agentic-lib-logs origin/agentic-lib-logs
             else
               git checkout --orphan agentic-lib-logs && git rm -rf . >/dev/null 2>&1 || true
             fi
-            cp /tmp/SCREENSHOT_INDEX.png SCREENSHOT_INDEX.png
+            cp /tmp/screenshot/SCREENSHOT_INDEX.png SCREENSHOT_INDEX.png
             git add SCREENSHOT_INDEX.png
             git commit -m "logs: update SCREENSHOT_INDEX.png [skip ci]" || { echo "no change"; return 0; }
             git push origin agentic-lib-logs

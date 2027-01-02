@@ -52,6 +52,45 @@ test("a later push or a merge by a named person does not make a stranger's comma
   assert.match((await world.verdicts()).aaaa, /^refused: mallory pushed it/);
 });
 
+test("a command that comes inside a push of other work is refused, because its writer can have taken the email of that person", async () => {
+  const world = makeWorld();
+  const folder = world.paths.one;
+  sh(folder, "checkout", "-q", "-b", "side");
+  put(folder, file("aaaa"), JSON.stringify(START));
+  sh(folder, "add", "-A");
+  sh(folder, "commit", "-q", "-m", "A translation");
+  world.github.authors[sh(folder, "rev-parse", "HEAD")] = "olive";
+  sh(folder, "checkout", "-q", "main");
+  const before = sh(folder, "rev-parse", "HEAD");
+  sh(folder, "merge", "-q", "--no-ff", "--no-edit", "side");
+  sh(folder, "push", "-q", "origin", "main");
+  world.github.pushes.push({ before, after: sh(folder, "rev-parse", "HEAD"), type: "push", login: "olive", at: "2027-01-03T00:00:00Z" });
+  assert.deepEqual(await world.verdicts(), { aaaa: "refused: it came to main with later commits, and a command has a push of its own" });
+});
+
+test("a command file that got a new name does not run a second time", async () => {
+  const world = makeWorld();
+  world.push({ [file("aaaa")]: START });
+  await take(world.git(), "tick:one");
+  for (const state of ["started", "done"]) await recordResult(world.git(), { id: id("aaaa"), state, text: "", holder: "tick:one", now: NOW });
+  sh(world.paths.one, "mv", file("aaaa"), file("bbbb"));
+  world.push({});
+  assert.deepEqual(await world.verdicts(), { bbbb: "refused: its commit takes another command away, so it can be that one with a new name" });
+});
+
+test("the list of people takes a login with any capitals", async () => {
+  const world = makeWorld();
+  world.push({ [file("aaaa")]: START }, { by: "Olive" });
+  assert.deepEqual(await world.verdicts(), { aaaa: "do" });
+});
+
+test("the commands come in the order of main, whatever time their names have", async () => {
+  const world = makeWorld();
+  const names = ["20990101T000000Z-aaaa", "20270105T120000Z-bbbb", "20200101T000000Z-cccc"];
+  for (const [index, name] of names.entries()) world.push({ [`commands/${name}.json`]: { ...START, command: index % 2 ? "hold-set" : "start-set" } });
+  assert.deepEqual((await world.read()).commands.map((command) => command.id), names);
+});
+
 test("a merge that changes the file itself is a later change", async () => {
   const world = makeWorld();
   const folder = world.paths.one;
@@ -196,6 +235,10 @@ test("the list of this repository names skills that are here, each in one part",
   const all = [...skills.run, ...Object.keys(skills.ask)];
   assert.deepEqual(all.filter((name, index) => all.indexOf(name) !== index), []);
   assert.deepEqual(all.filter((name) => !existsSync(join(HERE, ".claude/skills", name, "SKILL.md"))), []);
+});
+
+test("no text of the skill or of a program shows free words between double quotes, where bash runs a part of them", () => {
+  for (const path of [".claude/skills/tick/SKILL.md", "bin/tick", "bin/lane", "lib/programs/tick.mjs", "lib/programs/lane.mjs", "lib/state/lanes.mjs"]) assert.doesNotMatch(readFileSync(join(HERE, path), "utf8"), /--(text|why) "/, path);
 });
 
 test("the command line: one whole tick, with shell text that stays text", () => {

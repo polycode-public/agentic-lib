@@ -104,6 +104,7 @@ Each secret has a table in `secrets.toml`: what it opens, where it is, who repla
 - A name that is in the register and in no workflow is a note: remove the secret and its table when nothing needs it.
 - `secrets: inherit`, `toJSON(secrets)` and `secrets[...]` with a variable name no secret, so the comparison names the workflow and cannot check it. Add the secrets that it uses to the register by hand.
 - A called workflow must use the name that the register has.
+- A name that only goes to a workflow of another repository is a note, because that file is not here and can do without it. Add the ones that you made.
 - GitHub turns a scheduled workflow off when a public repository has no activity for 60 days. The part `github-settings` has the keepalive.
 
 ## The scans

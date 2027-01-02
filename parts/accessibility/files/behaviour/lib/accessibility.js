@@ -14,7 +14,7 @@
 //   focus-covered       nothing covers the control with the focus (2.4.11)
 
 import { createHash } from "node:crypto";
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { finishAnimations, install, stateOfPage } from "./accessibility-page.js";
@@ -269,7 +269,23 @@ export async function checkSteps(page, testInfo, steps, { seen = new Set(), know
 const isJourney = (value) => Array.isArray(value) && value.length > 0 && value.every((step) => step?.name && typeof step.run === "function");
 const words = (name) => name.replace(/([a-z0-9])(?=[A-Z])|([A-Z])(?=[A-Z][a-z])/g, "$& ").toLowerCase();
 
-// Each journey of behaviour/steps/, then each page of settings.js, as { name, steps }.
+// The addresses of the HTML files that the part site serves, when the tests start its server. A build writes a folder that is not there
+// before it. The statement has a test of its own.
+async function pagesOfSite({ statement }, folder) {
+  const root = new URL("../../", folder);
+  const files = [new URL("behaviour/settings.js", root), new URL("site/settings.mjs", root)];
+  if (!files.every((file) => existsSync(file))) return [];
+  const [{ default: tests }, { default: site }] = await Promise.all(files.map((file) => import(file.href)));
+  const served = new URL(`${site.files}/`, root);
+  if (!/\bsite serve\b/.test(tests.command) || !existsSync(served)) return [];
+  return readdirSync(served, { recursive: true })
+    .map((file) => file.replaceAll("\\", "/"))
+    .filter((file) => file.endsWith(".html") && `${site.files}/${file}` !== statement.file)
+    .map((file) => file.replace(/(^|\/)index\.html$/, "$1") || "./")
+    .sort();
+}
+
+// Each journey of behaviour/steps/, then each page of settings.js and of the site, as { name, steps }.
 export async function casesOf(settings, folder = new URL("../steps/", import.meta.url)) {
   let files = [];
   try {
@@ -286,6 +302,7 @@ export async function casesOf(settings, folder = new URL("../steps/", import.met
   if (unknown.length > 0) {
     throw new Error(`behaviour/accessibility/settings.js leaves out ${unknown.join(", ")}. The journeys are: ${journeys.map(({ name }) => name).join(", ")}`);
   }
-  const pages = settings.pages.map((address) => ({ name: `page ${address}`, steps: [{ name: "Open the page", run: (page) => page.goto(address) }] }));
+  const addresses = new Set([...settings.pages, ...(await pagesOfSite(settings, folder))]);
+  const pages = [...addresses].map((address) => ({ name: `page ${address}`, steps: [{ name: "Open the page", run: (page) => page.goto(address) }] }));
   return [...journeys.filter(({ name }) => !settings.leaveOut.includes(name)), ...pages];
 }

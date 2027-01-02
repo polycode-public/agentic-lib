@@ -25,7 +25,7 @@ describe("the stacks of infra/stacks", () => {
     outdir = mkdtempSync(join(tmpdir(), "aws-stacks-"));
     const { buildApp } = await import("../../infra/lib/stacks.mjs").catch((error) => {
       if (error.code !== "ERR_MODULE_NOT_FOUND") throw error;
-      throw new Error("the CDK is not installed. Run: npm install --save-dev aws-cdk@2 aws-cdk-lib@2 constructs@10", { cause: error });
+      throw new Error("the CDK is not installed. Run: npm install", { cause: error });
     });
     const built = await buildApp(names, { outdir });
     stacks = built.stacks;
@@ -44,6 +44,19 @@ describe("the stacks of infra/stacks", () => {
       assert.ok(stack.stackName.startsWith(`${names.project}-`), stack.stackName);
       assert.equal(environment.account, names.account, stack.stackName);
       assert.deepEqual({ project: tags.project, repository: tags.repository }, { project: names.project, repository: names.repository });
+    }
+  });
+
+  it("are a second set in another stage, and a stack with a name of its own stays out of it", async () => {
+    const { buildApp } = await import("../../infra/lib/stacks.mjs");
+    const ci = namesOf({ ...supervisor, aws_account: names.account, aws_region: names.region }, { DEPLOY_STAGE: "ci" });
+    const built = await buildApp(ci, { outdir: join(outdir, "ci") });
+    const inCi = built.app.synth().stacks;
+    assert.ok(inCi.length <= stacks.length);
+    for (const { stackName, tags, template } of inCi) {
+      assert.ok(stackName.startsWith(`${names.project}-ci-`), stackName);
+      assert.deepEqual([tags.stage, tags.repository], ["ci", names.repository]);
+      assert.deepEqual(judge(template, ci.prefix, built.stacks.find(({ stack }) => stack.stackName === stackName).allow), []);
     }
   });
 });

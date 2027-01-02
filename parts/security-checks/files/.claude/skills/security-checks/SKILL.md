@@ -12,7 +12,7 @@ description: Run the security checks of this repository, read their findings, co
 |---|---|
 | `bin/security-checks` | All five checks. One line for each, then each place |
 | `bin/security-checks workflows personal` | The checks that you name |
-| `bin/security-checks tools` | Gets ESLint and its security rules into `target/security-tools`. Once on each machine, and in CI |
+| `bin/security-checks tools` | Gets ESLint and its security rules into `target/security-tools` of the main checkout, which each worktree uses. Once on each machine, and in CI |
 
 The workflow `security-checks.yml` runs them on each pull request. `codeql.yml` is apart. The settings are in `security-checks.json`.
 

@@ -9,7 +9,8 @@
       "Bash(gh pr checks:*)",
       "Bash(npm test:*)",
       "Bash(bin/in supervisor npm test:*)",
-      "Bash(bin/state:*)"
+      "Bash(bin/state:*)",
+      "Bash(bin/merge gates:*)"
     ],
     "deny": [
       "Bash(git push --force:*)",

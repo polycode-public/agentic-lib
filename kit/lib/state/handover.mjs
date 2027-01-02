@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { gitIn } from "./checkout.mjs";
-import { graphql, repositoryField } from "./github.mjs";
+import { pullOf } from "./merge.mjs";
 
 // The file names branches, sessions and paths. So it is in git only in a repository that says that it is private, and
 // under private/, which git ignores, in every other one.
@@ -49,18 +49,20 @@ export function placeBranches(names, repositories, merged) {
   }));
 }
 
-// The repositories in which a merged pull request had each branch as its head, and those that were not read.
+// The repositories in which the newest pull request of each branch is merged, and those that were not read.
 async function readMerged(run, names, repositories) {
-  if (names.length === 0) return { merged: {}, notRead: [] };
-  const list = Object.values(repositories);
-  const { data } = await graphql(
-    run,
-    list.map(({ github }, r) => `${repositoryField(`r${r}`, github)} { ${names.map((name, b) => `b${b}: pullRequests(headRefName: ${JSON.stringify(name)}, states: MERGED, first: 1) { nodes { number } }`).join(" ")} }`),
+  const merged = Object.fromEntries(names.map((name) => [name, []]));
+  const read = await Promise.all(
+    Object.values(repositories).map(async ({ name: repository, github }) => {
+      try {
+        return { repository, pulls: await Promise.all(names.map((name) => pullOf(run, github, name))) };
+      } catch {
+        return { repository };
+      }
+    }),
   );
-  return {
-    merged: Object.fromEntries(names.map((name, b) => [name, list.flatMap(({ name: repository }, r) => (data[`r${r}`]?.[`b${b}`].nodes ?? []).map(({ number }) => ({ repository, number })))])),
-    notRead: list.filter((_, r) => !data[`r${r}`]).map(({ name }) => name),
-  };
+  for (const { repository, pulls = [] } of read) pulls.forEach((pull, index) => pull?.state === "merged" && merged[names[index]].push({ repository, number: pull.number }));
+  return { merged, notRead: names.length ? read.filter(({ pulls }) => !pulls).map(({ repository }) => repository) : [] };
 }
 
 // `read` holds the readings of the repositories, and `rows` is the board's.
@@ -77,7 +79,7 @@ export async function readHandover(run, { here, repositories, read, rows }) {
   const patches = others.length ? [gitIn(run, here, { seconds: 40 })("log", "--since=90.days", "-U0", "-p", "--format=", "--", "NEXT.md")] : [];
   const [newer, merged, ...past] = await Promise.all([
     git("rev-list", "--count", "HEAD..refs/remotes/origin/main", "--", path),
-    readMerged(run, branches, repositories).catch((error) => ({ merged: {}, notRead: Object.keys(repositories), cause: error.message })),
+    readMerged(run, branches, repositories),
     ...patches,
   ]);
   const left = new Set(past.flatMap((patch) => [...labelsOfPatch(patch)]));

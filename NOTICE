@@ -3,7 +3,8 @@ NOTICE
 agentic-lib
 Copyright (C) 2025-2026 Polycode Limited
 
-The files in the tables below carry the MIT licence. The text of the licence is in LICENSE-MIT.
+The files in the tables below carry the MIT licence of this package. The text of the licence is in LICENSE-MIT. The
+skills in the last section, "Skills with a licence of their own", keep the licence that is beside them.
 
 ## DIY Accounting Limited
 
@@ -11,7 +12,10 @@ The licence, from the operator, on 2026-12-29, confirmed on behalf of DIY Accoun
 
 > DIY Accounting Limited licenses the files listed under FAC17 to Polycode Limited and the public under MIT.
 
-FAC17 is the task that keeps this list. A commit is the last commit of the source file on 2026-12-29. Some files here
+On 2027-01-02 the operator confirmed the same, on behalf of DIY Accounting Limited, for the files that this list gained for
+version 9.1.0.
+
+FAC17 is the task that keeps this list. A commit is the one that the file was taken from. Some files here
 have new words on the same subject. A program in `bin/` keeps its code in `lib/programs/`, so both files are listed.
 
 ### From diya-repositoryminus1
@@ -107,6 +111,7 @@ have new words on the same subject. A program in `bin/` keeps its code in `lib/p
 | `kit/lib/state/commands.mjs` | `lib/state/commands.mjs` | `ed27964` |
 | `kit/lib/state/github.mjs` | `lib/state/github.mjs` | `ef69d83` |
 | `kit/lib/state/handover.mjs` | `lib/state/handover.mjs` | `ef69d83` |
+| `kit/lib/state/merge.mjs` | `lib/state/merge.mjs` | `dc01a6c` |
 | `kit/lib/state/pushes.mjs` | `lib/state/pushes.mjs` | `ed27964` |
 | `kit/lib/state/reading.mjs` | `lib/state/reading.mjs` | `ef69d83` |
 | `kit/lib/state/run.mjs` | `lib/state/run.mjs` | `ef69d83` |
@@ -156,24 +161,27 @@ have new words on the same subject. A program in `bin/` keeps its code in `lib/p
 | `parts/security/files/.claude/skills/code-security-review/SKILL.md` | `.claude/skills/code-security-review/SKILL.md` | `8f6f0b8` |
 | `parts/security/files/.claude/skills/security-alerts/SKILL.md` | `.claude/skills/security-alerts/SKILL.md` | `8f6f0b8` |
 | `parts/security/files/.claude/skills/security-overview/SKILL.md` | `.claude/skills/security-overview/SKILL.md` | `8f6f0b8` |
-| `parts/tick/files/.claude/skills/tick/SKILL.md` | `.claude/skills/tick/SKILL.md` | `ed27964` |
-| `parts/tick/files/.claude/skills/tick/worker.md` | `.claude/skills/tick/worker.md` | `ed27964` |
+| `parts/tick/files/.claude/skills/cloud-supervisor/SKILL.md` | `.claude/skills/cloud-supervisor/SKILL.md` | `fda70f2` |
+| `parts/tick/files/.claude/skills/cloud-supervisor/calls.mjs` | `.claude/skills/cloud-supervisor/calls.mjs` | `81794d2` |
+| `parts/tick/files/.claude/skills/tick/SKILL.md` | `.claude/skills/tick/SKILL.md` | `bee8d6f` |
+| `parts/tick/files/.claude/skills/tick/worker.md` | `.claude/skills/tick/worker.md` | `7003e38` |
 | `parts/tick/files/bin/guard` | `bin/guard` | `ed27964` |
 | `parts/tick/files/bin/lane` | `bin/lane` | `ed27964` |
 | `parts/tick/files/bin/tick` | `bin/tick` | `ed27964` |
 | `parts/tick/files/lib/programs/guard.mjs` | `bin/guard` | `ed27964` |
-| `parts/tick/files/lib/programs/lane.mjs` | `bin/lane` | `ed27964` |
+| `parts/tick/files/lib/programs/lane.mjs` | `bin/lane` | `8f3d462` |
 | `parts/tick/files/lib/programs/tick.mjs` | `bin/tick` | `ed27964` |
 | `parts/tick/files/lib/state/guard.mjs` | `lib/state/guard.mjs` | `ed27964` |
-| `parts/tick/files/lib/state/lanes.mjs` | `lib/state/lanes.mjs` | `ed27964` |
-| `parts/tick/files/lib/state/merge.mjs` | `lib/state/merge.mjs` | `ed27964` |
-| `parts/tick/files/test/kit/lane-world.mjs` | `test/lane-world.mjs` | `ed27964` |
+| `parts/tick/files/lib/state/lanes.mjs` | `lib/state/lanes.mjs` | `75de834` |
+| `parts/tick/files/lib/state/set-gates.mjs` | `lib/state/merge.mjs` | `dc01a6c` |
+| `parts/tick/files/test/kit/cloud-supervisor.test.mjs` | `test/cloud-supervisor.test.mjs` | `81794d2` |
+| `parts/tick/files/test/kit/lane-world.mjs` | `test/lane-world.mjs` | `8f3d462` |
 | `parts/tick/files/test/kit/lanes-approval-changed.test.mjs` | `test/lanes-approval.test.mjs` | `ed27964` |
 | `parts/tick/files/test/kit/lanes-approval-hold.test.mjs` | `test/lanes-approval.test.mjs` | `ed27964` |
 | `parts/tick/files/test/kit/lanes-approval.test.mjs` | `test/lanes-approval.test.mjs` | `ed27964` |
 | `parts/tick/files/test/kit/lanes-land.test.mjs` | `test/lanes-merge.test.mjs` | `ed27964` |
-| `parts/tick/files/test/kit/lanes-merge.test.mjs` | `test/lanes-merge.test.mjs` | `ed27964` |
-| `parts/tick/files/test/kit/lanes.test.mjs` | `test/lanes.test.mjs` | `ed27964` |
+| `parts/tick/files/test/kit/lanes-merge.test.mjs` | `test/lanes-merge.test.mjs` | `8f3d462` |
+| `parts/tick/files/test/kit/lanes.test.mjs` | `test/lanes.test.mjs` | `75de834` |
 | `parts/tick/files/test/kit/tick-lock.test.mjs` | `test/tick.test.mjs` | `71ee270` |
 | `parts/tick/files/test/kit/tick-world.mjs` | `test/tick.test.mjs` | `71ee270` |
 | `parts/tick/files/test/kit/tick.test.mjs` | `test/tick.test.mjs` | `71ee270` |
@@ -189,10 +197,27 @@ have new words on the same subject. A program in `bin/` keeps its code in `lib/p
 | `parts/aws/files/.github/workflows/cloud-credentials.yml` | `.github/workflows/cloud-credentials.yml` | `2894b74` |
 | `parts/cloud-workers/files/worker/WORKER.md` | `.claude/skills/collaborate/SKILL.md` | `97ad79c` |
 | `parts/cloud-workers/files/worker/environment-setup.sh` | `.claude/skills/new-cloud-session/environment-setup.sh` | `157348e` |
+| `parts/design/files/.claude/skills/visual-review/SKILL.md` | `.claude/skills/visual-review/SKILL.md` | `d6ee850` |
+| `parts/film/files/lib/film/capture.mjs` | `scripts/lib/video/capture.js` | `e8a718b` |
+| `parts/film/files/lib/film/captions.mjs` | `scripts/lib/video/captions.js` | `157348e` |
+| `parts/film/files/lib/film/chapters.mjs` | `scripts/lib/video/chapters.js` | `157348e` |
+| `parts/film/files/lib/film/checks.mjs` | `scripts/lib/video/checks.js` | `157348e` |
+| `parts/film/files/lib/film/encode.mjs` | `scripts/lib/video/encode.js` | `157348e` |
+| `parts/film/files/lib/film/overlay-page.js` | `scripts/lib/video/overlay-runtime.js` | `f228484` |
+| `parts/film/files/lib/film/overlay.mjs` | `scripts/lib/video/overlay.js` | `1ce1a5e` |
+| `parts/film/files/lib/film/pace.mjs` | `scripts/lib/video/pacing.js` | `1ce1a5e` |
+| `parts/film/files/lib/film/place.mjs` | `scripts/lib/video/headlinePlacement.js` | `2526fc0` |
+| `parts/film/files/lib/film/secrets.mjs` | `scripts/lib/video/secrets.js` | `157348e` |
+| `parts/film/files/lib/film/voice.mjs` | `scripts/lib/video/narration.js` | `157348e` |
+| `parts/npm/files/.claude/skills/npm-release/options.md` | `.github/workflows/publish-mcp-registry.yml` | `3023a63` |
 | `parts/relay/files/infra/functions/collab-relay/handler.mjs` | `app/functions/collab/collabRelay.js` | `157348e` |
 | `parts/relay/files/infra/functions/collab-relay/relay.mjs` | `app/functions/collab/collabRelay.js` | `157348e` |
 | `parts/relay/files/test/kit/collab-relay-dynamodb.test.mjs` | `app/system-tests/collabRelay.system.test.js` | `157348e` |
 | `parts/relay/files/test/kit/collab-relay.test.mjs` | `app/unit-tests/functions/collabRelay.test.js` | `157348e` |
+| `parts/youtube/files/lib/youtube/api.mjs` | `scripts/youtube-upload.js` | `abe675f` |
+| `parts/youtube/files/lib/youtube/plan.mjs` | `scripts/youtube-upload.js` | `abe675f` |
+| `parts/youtube/files/lib/youtube/quota.mjs` | `scripts/lib/video/youtubeBudget.mjs` | `ec64db7` |
+| `parts/youtube/files/lib/youtube/sign-in.mjs` | `scripts/youtube-upload.js` | `abe675f` |
 
 ### Ideas and text taken after the comparison
 
@@ -224,6 +249,7 @@ files, the other files and the ideas in these tables here under MIT.
 | `parts/aws/files/infra/bin/app.mjs` | `infra/bin/app.mjs` | `dbd8f10` |
 | `parts/aws/files/infra/iam/cloud-worker.json` | `infra/iam-trust-policies/cloud-worker-permissions.json` | `5e24027` |
 | `parts/aws/files/infra/iam/deploy.json` | `infra/iam-trust-policies/gitlab-deploy-assume-cdk-roles.json` | `dbd8f10` |
+| `parts/aws/files/infra/iam/trust-deploy.json` | `infra/iam-trust-policies/cloud-worker-trust.json` | `2d8a033` |
 | `parts/aws/files/infra/iam/trust-main.json` | `infra/iam-trust-policies/cloud-worker-trust.json` | `2d8a033` |
 | `parts/relay/files/infra/functions/collab-relay/handler.mjs` | `infra/functions/collab-relay/handler.mjs` | `f16c42e` |
 | `parts/relay/files/infra/functions/collab-relay/relay.mjs` | `infra/functions/collab-relay/relay.mjs` | `2decad9` |
@@ -244,3 +270,33 @@ files, the other files and the ideas in these tables here under MIT.
 | skill `wave-set` | `mechanical-librarian` | `collab-loop/SKILL.md` | `0c8bc2a` |
 | skill `collab-loop` | `mechanical-librarian` | `collab-loop/SKILL.md` | `0c8bc2a` |
 | `kit/.githooks/pre-push` | `mechanical-librarian` | `.githooks/pre-push` | `567f59b` |
+
+## Public sector information of the United Kingdom
+
+`parts/accessibility/files/behaviour/lib/accessibility-statement.js` makes an accessibility statement in the form of the sample of
+GOV.UK, and `parts/accessibility/files/.claude/skills/accessibility/SKILL.md` names the pages that it took its words from. Both contain
+public sector information licensed under the Open Government Licence v3.0.
+
+- Source: https://www.gov.uk/government/publications/sample-accessibility-statement
+- Licence: https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+
+## Skills with a licence of their own
+
+### frontend-design
+
+`parts/design/files/.claude/skills/frontend-design/` is the skill of the plugin frontend-design of Anthropic, under the Apache License 2.0. The text
+of the licence is in its `LICENSE.txt`. The file `SKILL.md` is unchanged.
+
+- Source: https://github.com/anthropics/claude-plugins-official, `plugins/frontend-design/skills/frontend-design/SKILL.md`
+- Commit: `44490cccaf6d9f82fdeec9416fbf7c9bd72575dc`
+
+### ui-ux-pro-max
+
+`parts/design/files/.claude/skills/ui-ux-pro-max/` is ui-ux-pro-max v2.15.0, Copyright (c) 2024 Next Level Builder, under the MIT licence. The
+text of the licence is in its `LICENSE.txt`.
+
+- Source: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill
+- Commit: `a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5`
+- Left out: its tests, its validator and its source catalogues.
+- Changed: the commands name the path of the search in the repository, and one example has a space inside its double braces,
+  because this package fills a name in double braces.

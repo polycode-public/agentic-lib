@@ -6,7 +6,7 @@ import { chmodSync, existsSync } from "fs";
 import { join } from "path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { describe as describeFile } from "../src/headers.mjs";
-import { newFolder, newPackage, read, removeFolders, run, tree, write } from "./kit-world.js";
+import { newFolder, newPackage, newRepository, read, removeFolders, ROOT, run, tree, write } from "./kit-world.js";
 
 const INDEX = ".agentic-lib/INDEX.md";
 
@@ -76,7 +76,7 @@ describe("index", () => {
     lib = newPackage();
   });
   beforeEach(() => {
-    repo = newFolder();
+    repo = newRepository();
     spawnSync("git", ["init", "-q", repo]);
     write(repo, {
       ".gitignore": "ignored/\n",
@@ -121,8 +121,8 @@ describe("index", () => {
     expect(run(lib, "check", "--target", repo).code).toBe(0);
   });
 
-  it("ends with 1 on --check when it is missing or behind, and writes nothing", () => {
-    expect(index("--check").out).toContain(`${INDEX}: it is missing`);
+  it("passes on --check when it is not there, ends with 1 when it is behind, and writes nothing", () => {
+    expect(index("--check").code).toBe(0);
     expect(existsSync(join(repo, INDEX))).toBe(false);
     index();
     expect(index("--check").code).toBe(0);
@@ -133,6 +133,37 @@ describe("index", () => {
     expect(out).toContain("it is behind");
     expect(index("--dry-run").out).toContain("would write");
     expect(tree(repo)).toEqual(before);
+  });
+
+  it("never conflicts in a merge: each checkout writes its own, and git holds none", () => {
+    const clone = newFolder();
+    const git = (...args) => {
+      const own = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
+      return spawnSync("git", ["-C", clone, ...own, "-c", "core.hooksPath=/dev/null", ...args], { encoding: "utf8" });
+    };
+    const program = (name) => {
+      write(clone, { [`bin/${name}`]: `#!/bin/sh\n# Says what the program ${name} is for, in one line of text.\n` });
+      expect(run(ROOT, "index", "--target", clone).code).toBe(0);
+      git("add", "-A");
+      git("commit", "-q", "-m", name);
+    };
+    git("init", "-q", "-b", "main");
+    run(ROOT, "init", "--target", clone);
+    program("first");
+    git("switch", "-q", "-c", "other");
+    program("z-one");
+    git("switch", "-q", "main");
+    program("z-two");
+    expect(git("merge", "-q", "--no-edit", "other").status).toBe(0);
+    expect(run(ROOT, "index", "--target", clone).out).not.toContain("git holds it");
+    expect(read(clone, INDEX)).toMatch(/bin\/z-one[^]*bin\/z-two/);
+  });
+
+  it("says how to take it out of a git that holds it", () => {
+    index();
+    expect(index().out).not.toContain("git holds it");
+    spawnSync("git", ["-C", repo, "add", INDEX]);
+    expect(index().out).toContain(`Run git rm --cached ${INDEX}`);
   });
 
   it("stops in a folder that is not the root of a repository", () => {

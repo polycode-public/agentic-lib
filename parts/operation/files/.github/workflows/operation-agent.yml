@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026-2027 Polycode Limited
+
+# The agent of the watch reads one issue that the watch wrote. operation-watch.yml calls this file when the repository variable
+# OPERATION_AGENT is "on" and the budget of the day has the money of one run. Nothing else starts it.
+
+name: operation-agent
+
+on:
+  workflow_call:
+    inputs:
+      issue:
+        description: "The number of the issue"
+        type: string
+        required: true
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: operation-agent
+  cancel-in-progress: false
+  # The money of each waiting run is taken, so none is dropped for a later one.
+  queue: max
+
+jobs:
+  # The model works here. This job can write nothing to GitHub and has no sign-in to AWS.
+  triage:
+    if: vars.OPERATION_AGENT == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code@2.1.358
+      - name: Get the prompt that the watch of this attempt wrote
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: prompt-${{ github.run_attempt }}
+          path: target/operation
+      # The model can change each file of its folder, and so the programs and the git configuration there. What runs after it, beside
+      # the key, runs from this copy, which its tools cannot reach.
+      - name: Keep a copy of the repository for the steps after the model
+        run: cp -a . "$RUNNER_TEMP/clean"
+      - name: Read the issue and the code
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_MAX_OUTPUT_TOKENS: "8000"
+        run: |
+          set -euo pipefail
+          setting() { node --input-type=module -e 'import settings from "./operation/settings.mjs"; console.log(settings.agent[process.argv[1]])' "$1"; }
+          model=$(setting model) run=$(setting run) turns=$(setting turns)
+          # --restricted takes away each tool that runs a command or asks the network, and keeps the file tools in this folder.
+          # A server of MCP that comes with Claude Code can load all the same, and --tools says nothing of its tools, so they are denied.
+          claude -p --restricted --strict-mcp-config --tools "Read,Grep,Glob,Edit,Write" --disallowedTools "mcp__*" --permission-mode acceptEdits \
+            --model "$model" --max-budget-usd "$run" --max-turns "$turns" --no-session-persistence --output-format json \
+            <target/operation/prompt.md >"$RUNNER_TEMP/clean/target/operation/result.json" || echo "the agent ended early"
+      - name: Collect the answer
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ISSUE: ${{ inputs.issue }}
+        run: '"$RUNNER_TEMP/clean/bin/operation" collect "$ISSUE" --tree "$GITHUB_WORKSPACE"'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: triage
+          path: |
+            ${{ runner.temp }}/clean/target/operation/answer.md
+            ${{ runner.temp }}/clean/target/operation/change.patch
+          retention-days: 7
+          if-no-files-found: error
+
+  # No model works here. It puts the answer on the issue, and a change in a draft pull request.
+  propose:
+    needs: triage
+    if: ${{ !cancelled() && vars.OPERATION_AGENT == 'on' && needs.triage.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: triage
+          path: target/operation
+      - name: Answer on the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+        run: bin/operation propose "$ISSUE"

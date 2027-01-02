@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026-2027 Polycode Limited
+
+summary = "Each deploy is checked by a journey on the live address, and the last good version serves again by itself when the journey fails."
+suits = [
+  "a system that people use while it changes",
+  "more than one change in a day to a live system",
+  "a change that must be seen live before it is merged",
+]
+proof = "A change that breaks the live address ends its run red, and the run names the earlier version that serves again."
+requires = ["aws", "behaviour"]
+
+once = [
+  "deploy/settings.mjs",
+  "deploy/holding.html",
+  "behaviour/smoke.behaviour.js",
+  "behaviour/steps/smoke.js",
+]
+
+[needs]
+cost = "None for a month on its own: the one SSM parameter of each stage has no charge. Each stack of a branch costs what the same stack of prod costs, for a day at most unless you change the limit."
+tools = ["the tools of the parts aws and behaviour"]
+person = ["run bin/aws-setup again after this part is added, because the deploy role gets a permission", "say what the smoke journey must prove", "before DEPLOY_FILM is on, look at each film that a deploy will publish"]

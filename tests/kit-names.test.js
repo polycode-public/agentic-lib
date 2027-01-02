@@ -11,7 +11,9 @@ import { createHash } from "crypto";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
+import { COMMAND } from "../src/package.mjs";
 import { ROOT, tree } from "./kit-world.js";
+import { MAJOR } from "./major.js";
 
 // The account numbers of the AWS documentation.
 const EXAMPLE_ACCOUNTS = ["000000000000", "111122223333", "123456789012"];
@@ -34,6 +36,7 @@ const SHAPES = [
 
 // Each hash is of a name in small letters.
 const NAMES = new Set([
+  "059d79c6a9597f65",
   "035b6aec29dd802f",
   "115a7bec64b9eaec",
   "214ceea0c3d021a2",
@@ -66,14 +69,14 @@ const SHORT_NAMES = new Set([
   "c247e9808f5e81b8",
 ]);
 
-// The holder of the licence, and the public name of this package.
-const ALLOWED = [/^.*Copyright \(C\).*$/gm, /@?polycode-public\/agentic-lib/g];
+// The holder of the licence, the public name of this package, and the settings of the engine.
+const ALLOWED = [/^.*Copyright \(C\).*$/gm, /@?polycode-public\/agentic-lib/g, /\bMARGINALIA_[A-Z_]+/g];
 
 const hash = (text) => createHash("sha256").update(text.toLowerCase()).digest("hex").slice(0, 16);
 
 // Each word, and each run of up to four words that a hyphen, a full stop or a space joins.
 function* runsOf(line) {
-  const words = [...line.matchAll(/[A-Za-z0-9]+/g)];
+  const words = [...line.matchAll(/[\p{L}\p{N}]+/gu)];
   for (const [index, { 0: first, index: start }] of words.entries()) {
     yield [first, start];
     let run = first;
@@ -91,6 +94,17 @@ function shortNamesOf(line) {
   return places.flatMap((place) => [...line.matchAll(place)].map(([, word]) => word));
 }
 
+// The text of this skill is not ours, and NOTICE names its source.
+const THEIRS = "parts/design/files/.claude/skills/ui-ux-pro-max/";
+
+// The one exception: the address of the published template, which holds the name and the account of its bucket. It counts as
+// that exact address, in that one file. The operator agreed to it on 2027-01-02.
+const PUBLISHED = { path: "parts/aws/files/lib/onboard/published.json", address: "750776ee2e4deaae" };
+const withoutPublished = (path, text) =>
+  path === PUBLISHED.path
+    ? text.replace(/"(https:[^"]+)"/g, (found, address) => (hash(address) === PUBLISHED.address ? '""' : found))
+    : text;
+
 function problemsIn(text, names = NAMES, shortNames = SHORT_NAMES) {
   const own = ALLOWED.reduce((rest, allowed) => rest.replace(allowed, ""), text);
   return own.split("\n").flatMap((line, index) => {
@@ -106,14 +120,27 @@ function problemsIn(text, names = NAMES, shortNames = SHORT_NAMES) {
 }
 
 describe("the names of the estate that the kit comes from", () => {
-  it.each(["kit", "parts"])("are in no file of %s/, and in no path", (folder) => {
-    const problems = Object.keys(tree(join(ROOT, folder))).flatMap((path) =>
-      problemsIn(`${path}\n${readFileSync(join(ROOT, folder, path), "utf8")}`).map(
+  it.each(["kit", "parts", "seeds", "components", "missions"])("are in no file of %s/, and in no path", (folder) => {
+    const ours = Object.keys(tree(join(ROOT, folder))).filter((path) => !`${folder}/${path}`.startsWith(THEIRS));
+    const textOf = (path) => withoutPublished(`${folder}/${path}`, readFileSync(join(ROOT, folder, path), "utf8"));
+    const problems = ours.flatMap((path) =>
+      problemsIn(`${path}\n${textOf(path)}`).map(
         (problem) =>
           `${folder}/${path}, line ${problem.replace(/^\d+/, (line) => (line === "1" ? "0 (its path)" : line - 1))}`,
       ),
     );
     expect(problems).toEqual([]);
+  });
+
+  // `add engine` lays the seeds, and a run reads the components. Both speak to a person who knows agentic-lib alone.
+  it("and the words of its own work are in no seed and in no component", () => {
+    const inside = /\b(?:fleet|supervisor|orchestrator|operator|benchmark)\b/i;
+    const found = ["seeds", "components"].flatMap((folder) =>
+      Object.entries(tree(join(ROOT, folder)))
+        .filter(([, { text }]) => inside.test(text))
+        .map(([path]) => `${folder}/${path}`),
+    );
+    expect(found).toEqual([]);
   });
 
   // Each example is in two halves, so that no scan of this repository takes it for a real one.
@@ -125,6 +152,20 @@ describe("the names of the estate that the kit comes from", () => {
     ["mail someone", "@company", ".co.uk now"],
   ])("a line with %s... is found", (...halves) => {
     expect(problemsIn(halves.join(""))).toHaveLength(1);
+  });
+
+  // A template that changed has no address until it is published, and then there is none to pass.
+  const published = readFileSync(join(ROOT, PUBLISHED.path), "utf8");
+  const title = "the address of the published template passes in its own file alone, and no other address does";
+  it.skipIf(published.includes('"templateUrl": ""'))(title, () => {
+    const text = published;
+    const other = text.replace("/aws-access/", "/other/");
+    expect(other).not.toBe(text);
+    const found = (path, content) => problemsIn(withoutPublished(path, content)).length;
+    expect(found(PUBLISHED.path, text)).toBe(0);
+    expect(found(PUBLISHED.path, other)).toBeGreaterThan(0);
+    expect(found(PUBLISHED.path, text.replace("https:", "http:"))).toBeGreaterThan(0);
+    expect(found("parts/aws/part.toml", text)).toBeGreaterThan(0);
   });
 
   it("a name is found in a longer word with hyphens, in another case, and with a space", () => {
@@ -144,11 +185,64 @@ describe("the names of the estate that the kit comes from", () => {
   it("an example and the holder of the licence pass", () => {
     const right = [
       "Copyright (C) 2026 Polycode Limited",
-      "npx -y github:polycode-public/agentic-lib#v9.0.0 check",
+      `${COMMAND} check`,
       "t@example.com, x@y.example and git@github.com:owner/app.git",
       `arn:aws:iam::${EXAMPLE_ACCOUNTS[2]}:role/x`,
       "session_anvil",
     ];
     expect(problemsIn(right.join("\n"))).toEqual([]);
+  });
+});
+
+// package.json has the version. A file of the kit has {{kit_version}}, src/ has COMMAND, and README.md has the version itself.
+// src/README.md says why the command has --min-release-age=0.
+describe("the command that names the package", () => {
+  const BY_HAND = /agentic-lib(?:@|#v)\d+\.\d+\.\d+/;
+  const NAMED = /npx (?:-\S+ )*(?:github:|@)polycode-public\/agentic-lib[^\s`"]*/g;
+  const FORM = "npx -y --min-release-age=0 @polycode-public/agentic-lib@";
+  // The engine follows a major version, in these two files alone.
+  const ENGINE = ["parts/engine/files/package.json", "seeds/package.json"];
+  const wrongIn = (text, right) =>
+    text.split("\n").flatMap((line, index) => {
+      const commands = [...line.matchAll(NAMED)].map(([command]) => command);
+      const isWrong =
+        commands.some((command) => !right.includes(command)) || (!right.includes(COMMAND) && BY_HAND.test(line));
+      return isWrong ? [index + 1] : [];
+    });
+  const KIT = [`${FORM}{{kit_version}}`];
+
+  it.each([
+    ["kit", KIT],
+    ["parts", KIT],
+    ["seeds", KIT],
+    ["src", [...KIT, `${FORM}\${VERSION}`, `${FORM}<version>`]],
+  ])("has the one form in each file of %s/", (folder, right) => {
+    const found = Object.keys(tree(join(ROOT, folder))).flatMap((path) => {
+      const file = `${folder}/${path}`;
+      return wrongIn(readFileSync(join(ROOT, file), "utf8"), ENGINE.includes(file) ? [`${FORM}${MAJOR}`] : right).map(
+        (line) => `${file}:${line}`,
+      );
+    });
+    expect(found).toEqual([]);
+  });
+
+  it("has the one form and the version of today in README.md", () => {
+    expect(COMMAND.startsWith(FORM)).toBe(true);
+    expect(wrongIn(readFileSync(join(ROOT, "README.md"), "utf8"), [COMMAND])).toEqual([]);
+  });
+
+  it("is found when it has no flag, a version by hand or none, or comes from git", () => {
+    const name = "polycode-public/agentic-lib";
+    expect(wrongIn(`run \`${KIT[0]} index\` or \`${KIT[0]}\``, KIT)).toEqual([]);
+    for (const wrong of [
+      `npx -y @${name}@{{kit_version}} check`,
+      `npx --min-release-age=0 -y @${name}@{{kit_version}} check`,
+      `npx -y --min-release-age=0 @${name}@9.0.0 check`,
+      `npx -y --min-release-age=0 @${name} check`,
+      `npx -y --min-release-age=0 @${name}@${MAJOR} check`,
+      `npx -y github:${name}#v9 check`,
+      `${KIT[0]} check && npx @${name} check`,
+    ])
+      expect({ wrong, lines: wrongIn(wrong, KIT) }).toEqual({ wrong, lines: [1] });
   });
 });

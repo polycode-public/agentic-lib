@@ -2,7 +2,7 @@
 
 A JavaScript library exporting FizzBuzz functions. This is the fixed point this
 repository navigates toward — the system delivers code until the intent below is
-realised, judged by the supervisor and the operator, not by the agent.
+realised, judged by a person, not by the agent.
 
 ## Core Functions
 

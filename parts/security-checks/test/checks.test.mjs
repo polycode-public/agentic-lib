@@ -5,6 +5,8 @@
 // stop on is put together when the test runs, so that this file holds none.
 
 import assert from "node:assert/strict";
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { codeFindings } from "../files/lib/security-checks/code.mjs";
 import { isAllowedLicence } from "../files/lib/security-checks/dependencies.mjs";
@@ -72,6 +74,26 @@ test("code: a module is read also when package.json does not say that it is one"
   world.write("lib/run.js", "export const run = (text) => eval(text);\n");
   world.write("lib/old.js", "module.exports = 1;\n");
   assert.match(world.checks("code").out, /^ +lib\/run\.js:1: security\/detect-eval-with-expression/m);
+});
+
+test("code: the tools that one worktree gets serve the main checkout and each worktree, made before or after", (t) => {
+  const world = newWorld(t);
+  const tools = world.env.SECURITY_CHECKS_TOOLS;
+  delete world.env.SECURITY_CHECKS_TOOLS;
+  world.write("a.js", "module.exports = 1;\n");
+  world.commit("first");
+  const at = (folder, ...args) => world.run(process.execPath, [join(folder, "bin/security-checks"), ...args]);
+  const trees = ["one", "two"].map((name) => {
+    world.git("worktree", "add", "-q", join(world.root, name));
+    return join(world.root, name);
+  });
+  assert.match(at(trees[0], "code").out, /is not installed\. Run `bin\/security-checks tools`/);
+  // An npm that puts the packages where it is told to.
+  const npm = join(world.root, "bin/npm");
+  writeFileSync(npm, `#!/bin/sh\nwhile [ "$1" != --prefix ]; do shift; done\nmkdir -p "$2" && ln -s "${tools}/node_modules" "$2/node_modules"\n`);
+  assert.equal(at(trees[0], "tools").status, 0);
+  for (const folder of [world.repo, ...trees]) assert.deepEqual([at(folder, "code").status, at(folder, "code").out], [0, at(world.repo, "code").out], folder);
+  assert.ok(existsSync(join(world.repo, "target/security-tools")) && !existsSync(join(trees[0], "target")));
 });
 
 test("audit: a fault at the level fails with the package, and one below it passes", (t) => {
