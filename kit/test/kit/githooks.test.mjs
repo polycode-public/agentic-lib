@@ -4,6 +4,7 @@
 // The hooks of git, in a repository of their own. A small program stands in the place of gitleaks: it finds a secret in
 // each change that holds the word SEEDED.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -27,8 +28,7 @@ exit 1
 mkdirSync(join(work, "bin"));
 writeFileSync(join(work, "bin/gitleaks"), GITLEAKS, { mode: 0o755 });
 
-const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
-const env = { ...clean, PATH: `${join(work, "bin")}${delimiter}${process.env.PATH}`, GIT_CONFIG_GLOBAL: "/dev/null", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
+const env = { ...process.env, PATH: `${join(work, "bin")}${delimiter}${process.env.PATH}`, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
 const here = join(work, "here");
 const run = (args, more = {}) => {
   const { status, stdout, stderr } = spawnSync("git", ["-C", here, ...args], { encoding: "utf8", env: { ...env, ...more } });

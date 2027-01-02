@@ -3,6 +3,7 @@
 
 // repositories.toml with products and without, and the programs that find a folder by it. Each case has a workspace of its own.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";

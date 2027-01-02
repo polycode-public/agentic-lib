@@ -4,6 +4,7 @@
 // The two lists that this repository owns: who and what a command of the board page can name, and the names of the
 // wave sets. The programs read their form.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

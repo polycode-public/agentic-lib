@@ -4,7 +4,10 @@
 // The parsers of the state file, over text of the form that each source prints.
 
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
 import { firstSentence, parseBoard, parsePlan, parseWaveSet, questionsOf, scopeOf } from "../../lib/state/board.mjs";
 import { contentOn, parseBranches, parseWorktrees, sameContent } from "../../lib/state/checkout.mjs";
 import { liveOf } from "../../lib/state/deployments.mjs";
@@ -291,8 +294,14 @@ test("a process: its output, its cause, its time limit, and the most at once", a
   assert.equal(await run("cat", [], { input: "in" }), "in");
   await assert.rejects(run("sh", ["-c", "echo out; echo 'error: bad' >&2; exit 3"]), { message: "error: bad", stdout: "out\n" });
   await assert.rejects(run("sleep", ["5"], { seconds: 0.1 }), /no answer in 0.1 seconds/);
-  const started = Date.now();
-  await Promise.all([1, 2, 3, 4].map(() => run("sleep", ["0.1"])));
-  assert.ok(Date.now() - started >= 200);
-  assert.deepEqual(run.counts, { cat: 1, sh: 1, sleep: 5 });
+  // Each process notes its start and its end, because a clock can be set while they run.
+  const work = mkdtempSync(join(tmpdir(), "run-"));
+  after(() => rmSync(work, { recursive: true, force: true }));
+  const notes = join(work, "notes");
+  await Promise.all([1, 2, 3, 4].map(() => run("sh", ["-c", 'echo 1 >> "$0"; sleep 0.1; echo -1 >> "$0"', notes])));
+  let open = 0;
+  const counts = readFileSync(notes, "utf8").trim().split("\n").map((step) => (open += Number(step)));
+  assert.deepEqual([counts.length, open], [8, 0]);
+  assert.ok(Math.max(...counts) <= 2, `${Math.max(...counts)} at once`);
+  assert.deepEqual(run.counts, { cat: 1, sh: 5, sleep: 1 });
 });

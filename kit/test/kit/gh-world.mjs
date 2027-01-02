@@ -4,8 +4,9 @@
 // A stand-in for gh, as a cloud session has it: REST answers from a table, and each call that uses GraphQL (gh pr, gh issue and
 // gh api graphql) ends with HTTP 403. It is a program, so that the tests run bin/merge and bin/watch-ci as a person does.
 
+import "./own-env.mjs";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after } from "node:test";
@@ -16,7 +17,7 @@ after(() => rmSync(work, { recursive: true, force: true }));
 
 // The answers are files of one folder for each table, so that the stand-in needs no process of its own to read one: the first
 // line is empty, or the error that gh prints, and the second one is the body. An answer for one query alone comes before that of
-// its path. Each call goes to the list of reads or to the log of writes, and a write then lays the answers of `after`.
+// its path. Each write goes to a log, and then lays the answers of `after`.
 const GH = `#!/bin/bash
 fail() { printf '%s\\n' "$2"; printf '%s\\n' "$1" >&2; exit 1; }
 no() { fail "gh: $2 (HTTP $1)" "{\\"message\\":\\"$2\\"}"; }
@@ -33,8 +34,6 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-read -r table < "$FAKE_GH/now"
-answers="$FAKE_GH/$table"
 here='{owner}/{repo}'
 path=\${path/"$here"/$GH_REPO}
 path=\${path#repos/org/app/}
@@ -42,9 +41,16 @@ query=
 case "$path" in *\\?*) query=\${path#*\\?}; path=\${path%%\\?*} ;; esac
 query="$query$fields"
 query=\${query#&}
+# Each cycle of bin/watch-ci starts with this read. So the next table comes here, and a cycle has one table from its start to its end.
+if [ "$path?$query" = "pulls?state=open&per_page=100&page=1" ] && [ -s "$FAKE_GH/cycles" ]; then
+  { read -r table; cat > "$FAKE_GH/left"; } < "$FAKE_GH/cycles"
+  mv "$FAKE_GH/left" "$FAKE_GH/cycles"
+  printf '%s\\n' "$table" > "$FAKE_GH/now"
+fi
+read -r table < "$FAKE_GH/now"
+answers="$FAKE_GH/$table"
 if [ "$path" = graphql ]; then query=; method=GET; [ -f "$answers/graphql" ] || no 403 "GitHub GraphQL is not available"; fi
-if [ "$method" = GET ]; then printf '%s\\n' "$path?$query" >> "$FAKE_GH/reads"
-else printf '{"method":"%s","path":"%s","input":%s}\\n' "$method" "$path" "$input" >> "$FAKE_GH/writes"; fi
+if [ "$method" != GET ]; then printf '{"method":"%s","path":"%s","input":%s}\\n' "$method" "$path" "$input" >> "$FAKE_GH/writes"; fi
 key=$path
 case "&$query" in *"&branch="*) branch="&$query"; branch=\${branch#*&branch=}; key="$key?branch=\${branch%%&*}" ;; esac
 [ "$method" = GET ] || key="$method $key"
@@ -100,17 +106,22 @@ export function makeGhWorld({ own = "" } = {}) {
   const env = { ...process.env, PATH: `${join(home, "programs")}${delimiter}${process.env.PATH}`, FAKE_GH: gh, GH_REPO: "org/app" };
   const linesOf = (name) => (existsSync(join(gh, name)) ? readFileSync(join(gh, name), "utf8").trim().split("\n") : []);
   let tables = 0;
+  function table(rest, { after, graphql } = {}) {
+    const name = `table-${++tables}`;
+    lay(join(gh, name), { ...ready(), ...rest, ...(graphql && { graphql: { data: graphql } }) });
+    if (after) lay(join(gh, name, "after"), after);
+    return name;
+  }
   return {
     home,
-    // A program that runs meanwhile reads the old table or the new one, and never a part of one.
-    set(rest, { after, graphql } = {}) {
-      const table = `table-${++tables}`;
-      lay(join(gh, table), { ...ready(), ...rest, ...(graphql && { graphql: { data: graphql } }) });
-      if (after) lay(join(gh, table, "after"), after);
-      writeFileSync(join(gh, "next"), `${table}\n`);
-      renameSync(join(gh, "next"), join(gh, "now"));
+    // Not while a program runs: it would read a part of the old table and a part of the new one.
+    set(rest, more) {
+      writeFileSync(join(gh, "now"), `${table(rest, more)}\n`);
     },
-    reads: () => linesOf("reads"),
+    // The answers of each cycle of bin/watch-ci. Those of the last one stay.
+    setCycles(...cycles) {
+      writeFileSync(join(gh, "cycles"), cycles.map((rest) => `${table(rest)}\n`).join(""));
+    },
     writes: () => linesOf("writes").map((line) => JSON.parse(line)),
     env,
     // The same as run, for cases side by side.

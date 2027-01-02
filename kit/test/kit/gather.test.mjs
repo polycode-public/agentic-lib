@@ -3,6 +3,7 @@
 
 // The live work that the skill compact-ready prints, against a gh that refuses GraphQL as a cloud session does.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync } from "node:fs";

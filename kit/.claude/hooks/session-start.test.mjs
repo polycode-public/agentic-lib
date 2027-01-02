@@ -3,6 +3,7 @@
 
 // Run: node --test .claude/hooks/session-start.test.mjs
 
+import "../../test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

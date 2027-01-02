@@ -4,6 +4,7 @@
 // The buttons of the page. Each command that a button can make goes to the reader of the tick, on a clone of a bare
 // origin, so that the page and the reader cannot differ.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -22,7 +23,7 @@ import { fetchTickAndMain, gitAt, recordResult, takeLock } from "../../lib/state
 const NOW = new Date("2027-01-05T12:00:00Z");
 const work = mkdtempSync(join(tmpdir(), "send-test-"));
 after(() => rmSync(work, { recursive: true, force: true }));
-Object.assign(process.env, { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "W", GIT_AUTHOR_EMAIL: "w@example.com", GIT_COMMITTER_NAME: "W", GIT_COMMITTER_EMAIL: "w@example.com" });
+Object.assign(process.env, { GIT_AUTHOR_NAME: "W", GIT_AUTHOR_EMAIL: "w@example.com", GIT_COMMITTER_NAME: "W", GIT_COMMITTER_EMAIL: "w@example.com" });
 
 const here = join(work, "factory");
 function sh(...args) {

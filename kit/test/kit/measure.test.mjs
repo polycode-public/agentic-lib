@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Polycode Limited
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -320,7 +321,7 @@ test("a set that sub-agents built starts when its status first says approved, an
     const here = join(home, "one");
     const git = (at, ...args) => {
       const day = `2030-01-05T${at}:00Z`;
-      const { status, stderr } = spawnSync("git", ["-C", here, ...args], { encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "A", GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_NAME: "A", GIT_COMMITTER_EMAIL: "a@example.com", GIT_AUTHOR_DATE: day, GIT_COMMITTER_DATE: day } });
+      const { status, stderr } = spawnSync("git", ["-C", here, ...args], { encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "A", GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_NAME: "A", GIT_COMMITTER_EMAIL: "a@example.com", GIT_AUTHOR_DATE: day, GIT_COMMITTER_DATE: day } });
       assert.equal(status, 0, stderr);
     };
     const origin = join(home, "origin.git");

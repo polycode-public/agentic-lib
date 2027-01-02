@@ -3,6 +3,7 @@
 
 // The whole read, with a function in place of git, GitHub and AWS, and the lines of each view, which skills read.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
