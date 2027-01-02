@@ -19,6 +19,8 @@ A published version stays. npm lets nobody publish the same number again, also a
 3. Merge that to main. The workflow must be there before npm trusts it.
 4. Run `bin/npm-release setup`. It prints the steps of a person, with the values of this repository, and writes the placeholder that they publish. Give them one at a time. The person types each command in a terminal window of their own, because npm asks for their second factor.
 
+The workflow file alone is no proof of a review, because a branch can hold another copy of it. So the job `publish` runs in the environment `npm` of GitHub, whose one rule lets in the tags `v*` and no branch, and npm trusts the workflow in that environment alone. `bin/npm-release environment` reads the rule back, for the person and in each release.
+
 npm sets a trusted publisher only on a package that exists. The placeholder is version 0.0.0 and holds no code, so each version with code comes from the workflow. Never make an access token for this, and never ask for one.
 
 ## A release
@@ -34,6 +36,8 @@ npm sets a trusted publisher only on a package that exists. The placeholder is v
 | Job | What it means | What to do |
 |---|---|---|
 | `test` | Nothing is published | Correct it on main, and use the next number. Do not move a tag that other people can have |
+| `test`, at the environment | GitHub has no environment `npm`, or it lets in more than the tags `v*` | Do the steps of the environment in `bin/npm-release setup`, and run the job again |
+| `publish`, "not allowed to deploy" | The run is not of a tag `v*` | Release from a tag |
 | `publish`, with 404 or ENEEDAUTH | npm does not trust this run | Compare the trusted publisher with the output of `bin/npm-release setup`, capital letters too. It ends 2 days after it was made when no release used it. Then run the job again |
 | `publish`, another cause | npm may have the version or not | Run the job again: it looks first, and publishes one time |
 | `prove`, "does not show" | npm is slow | Run the job again |

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { audit, FILES, manifest, RUN, SOURCE, world } from "./world.mjs";
+import { audit, environmentOf, FILES, manifest, RUN, SOURCE, TAG_RULE, world } from "./world.mjs";
 
 const INSTALLED = ["--run", join(FILES, "test/npm/installed.mjs")];
 
@@ -101,13 +101,36 @@ test("prove fails on a provenance of another commit, and when there is none", as
   await within({ audits: [NONE] }, async (here) => fails(await released(here), /does not show the provenance of @owner\/app@1\.2\.3 after 40 tries/))();
 });
 
+test("environment passes when GitHub lets in the tags of a release alone, for a person and in a run", within({}, async ({ run }) => {
+  for (const env of [{}, RUN]) {
+    const read = await run(["environment"], env);
+    passes(read);
+    assert.match(read.out, /environment npm of owner\/app lets only the tags v\* in/);
+  }
+}));
+
+// What GitHub can have in place of the rule, and the line that says so.
+const WRONG = {
+  "no environment": [{}, /shows no environment npm in owner\/app/],
+  "an environment that a job made, with no rule": [environmentOf([], null), /has no rule of its own/],
+  "the rule that lets each protected branch in": [environmentOf([], { protected_branches: true, custom_branch_policies: false }), /has no rule of its own/],
+  "no rule for tags yet": [environmentOf([]), /has no rule that lets the tags v\* in/],
+  "a branch beside the tags": [environmentOf([TAG_RULE, { name: "main", type: "branch" }]), /lets the branch main in.*gh api -X DELETE repos\/owner\/app\/environments\/npm\/deployment-branch-policies\/2/],
+  "branches with the name of the tags": [environmentOf([{ name: "v*", type: "branch" }]), /lets the branch v\* in[\s\S]*no rule that lets the tags v\* in/],
+  "each tag": [environmentOf([TAG_RULE, { name: "*", type: "tag" }]), /lets the tag \* in/],
+  "a list that GitHub cut": [{ ...environmentOf([TAG_RULE]), "repos/owner/app/environments/npm/deployment-branch-policies?per_page=100": { total_count: 2, branch_policies: [TAG_RULE] } }, /were not all read/],
+  "an answer that did not come": [{ "repos/owner/app/environments/npm": 502 }, /GitHub did not answer.*HTTP 502/],
+};
+for (const [name, [github, cause]] of Object.entries(WRONG))
+  test(`environment stops at ${name}`, within({ github }, async ({ run }) => fails(await run(["environment"], RUN), cause)));
+
 test("setup prints numbered steps, and the placeholder that they name is there", within({}, async ({ run, repo }) => {
   const { code, out } = await run(["setup"]);
   assert.equal(code, 0, out);
   const folder = /publish (\S+) --access public/.exec(out)[1];
   assert.ok(existsSync(join(repo, folder, "package.json")));
   assert.match(out, /^1\. Sign in at/);
-  assert.match(out, /--file npm-release\.yml --repo owner\/app/);
+  assert.match(out, /--file npm-release\.yml --repo owner\/app --env npm /);
   assert.match((await run(["setup", "--workflow", "release.yml"])).out, /--file release\.yml/);
 }));
 

@@ -58,7 +58,25 @@ if (args[0] === "audit") {
 process.exit(spawnSync(npm, args, { stdio: "inherit" }).status);
 `;
 
-export async function world({ pkg = manifest(), source = SOURCE, published = [], audits = [audit()], hidden = 0, onMain = true } = {}) {
+// The environment of GitHub that the setup makes, as GitHub answers it, and one answer for each path.
+const AT = `repos/${REPOSITORY}/environments/npm`;
+export const environmentOf = (rules, policy = { protected_branches: false, custom_branch_policies: true }) => ({
+  [AT]: { name: "npm", deployment_branch_policy: policy },
+  [`${AT}/deployment-branch-policies?per_page=100`]: { total_count: rules.length, branch_policies: rules.map((rule, index) => ({ id: index + 1, ...rule })) },
+});
+export const TAG_RULE = { name: "v*", type: "tag" };
+
+const GH = `#!/usr/bin/env node
+import { readFileSync } from "node:fs";
+const answer = JSON.parse(readFileSync(new URL("./github.json", import.meta.url), "utf8"))[process.argv[3]];
+if (typeof answer === "object") console.log(JSON.stringify(answer));
+else {
+  console.error("gh: no (HTTP " + (answer ?? 404) + ")");
+  process.exitCode = 1;
+}
+`;
+
+export async function world({ github = environmentOf([TAG_RULE]), pkg = manifest(), source = SOURCE, published = [], audits = [audit()], hidden = 0, onMain = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), "npm-part-"));
   const repo = join(root, "repo");
   const versions = new Map();
@@ -110,6 +128,8 @@ export async function world({ pkg = manifest(), source = SOURCE, published = [],
   renameSync(join(root, "checkout/.git"), join(repo, ".git"));
   write("bin/package.json", '{ "type": "module" }');
   write("bin/npm", SHIM, 0o755);
+  write("bin/gh", GH, 0o755);
+  write("bin/github.json", JSON.stringify(github));
   const npm = join(dirname(process.execPath), "npm");
   write("bin/world.json", JSON.stringify({ calls: join(root, "calls"), registry, answers: join(root, "answers"), npm }));
   write("answers", JSON.stringify(audits));

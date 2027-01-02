@@ -13,6 +13,6 @@ once = ["test/npm/installed.mjs"]
 
 [needs]
 accounts = ["an npm account with two-factor authentication, and an organisation on npm when the scope of the package is not that account", "a public repository on GitHub, because npm makes no provenance for a private one"]
-tools = ["Node.js 24 and npm"]
+tools = ["Node.js 24 and npm", "gh, signed in as an admin of the repository, for the setup"]
 cost = "None for a month. A public package on npm and GitHub Actions in a public repository are free."
-person = ["for a new package, do the steps that `bin/npm-release setup` prints, one time: a placeholder, the trusted publisher and the end of token access", "push the tag of each release"]
+person = ["for a new package, do the steps that `bin/npm-release setup` prints, one time: the environment `npm` of GitHub, a placeholder, the trusted publisher and the end of token access", "push the tag of each release"]

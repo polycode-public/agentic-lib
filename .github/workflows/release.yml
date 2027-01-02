@@ -4,7 +4,8 @@
 # on npm by GitHub OIDC with provenance and no token, prove the version that npm serves, and move
 # the major tag of the package's own version (v9 for 9.x.y) to this commit, so that a consumer that
 # pins that tag tracks the release. The steps are those of parts/npm/files/.github/workflows/npm-release.yml.
-# npm trusts this file by its name: a new name stops the publication.
+# npm trusts this file by its name, in the environment npm, which lets in the tags v* and no branch.
+# A new name of either one stops the publication.
 name: release
 on:
   push:
@@ -19,6 +20,10 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    # To read the environment.
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -30,7 +35,13 @@ jobs:
           package-manager-cache: false
       - name: The tag names the version, and npm knows the package
         run: parts/npm/files/bin/npm-release check "$GITHUB_REF_NAME"
+      - name: The environment npm lets in the tags of a release, and no branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: parts/npm/files/bin/npm-release environment
       - run: npm ci
+      # Tests of the parts open a page. The workflow of the part npm has no such step: most packages have no Playwright.
+      - run: npx playwright install --with-deps chromium
       - run: npm test
       - run: npm run test:kit
       - name: Pack it, install the packed file in a clean folder and run it
@@ -45,6 +56,8 @@ jobs:
   # This job alone can sign in to npm. It installs no dependency, so no code of another package runs beside that right.
   publish:
     needs: test
+    # npm trusts this environment alone, and its rule lets in the tags v* and no branch.
+    environment: npm
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

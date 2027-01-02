@@ -14,6 +14,8 @@ const ROOT = join(import.meta.dirname, "..");
 const load = (path) => yaml.load(readFileSync(join(ROOT, path), "utf8"));
 const release = load(".github/workflows/release.yml");
 const part = load("parts/npm/files/.github/workflows/npm-release.yml");
+const testing = load(".github/workflows/test.yml");
+const BROWSER = "npx playwright install --with-deps chromium";
 
 // What differs by design: the folder of the program, the script that proves the package, and the Node version by .nvmrc.
 const plain = (job) =>
@@ -69,16 +71,34 @@ describe("release.yml", () => {
     expect(plain(release.jobs[name])).toEqual(plain(part.jobs[name]));
   });
 
-  it("has the job test of the part npm, which also builds, and the tests of the kit", () => {
+  it("starts at a tag vN.N.N alone", () => {
+    expect(release.on).toEqual({ push: { tags: ["v[0-9]+.[0-9]+.[0-9]+"] } });
+  });
+
+  it("has the job test of the part npm, which also builds, and the tests of the kit with their browser", () => {
     const { steps, ...rest } = plain(part.jobs.test);
     const own = steps.filter(({ run }) => run !== "npm run build --if-present");
     const at = own.findIndex(({ run }) => run === "npm test") + 1;
-    expect(plain(release.jobs.test)).toEqual({ ...rest, steps: own.toSpliced(at, 0, { run: "npm run test:kit" }) });
+    own.splice(at, 0, { run: "npm run test:kit" });
+    own.splice(own.findIndex(({ run }) => run === "npm ci") + 1, 0, { run: BROWSER });
+    expect(plain(release.jobs.test)).toEqual({ ...rest, steps: own });
+    // A package with no Playwright has the workflow of the part, so the step is not there.
+    expect(JSON.stringify(part)).not.toContain("playwright");
   });
 
   it("runs each test of test.yml before the publication", () => {
     const commands = ({ steps }) => steps.map(({ run = "" }) => run).filter((run) => /^npm (test|run test)/.test(run));
-    expect(commands(release.jobs.test)).toEqual(commands(load(".github/workflows/test.yml").jobs.test));
+    expect(commands(release.jobs.test)).toEqual(commands(testing.jobs.test));
+  });
+
+  it("is the one that publishes: test.yml has the browser, and no way to npm", () => {
+    const runs = testing.jobs.test.steps.map(({ run }) => run);
+    expect(runs.indexOf(BROWSER)).toBeGreaterThan(runs.indexOf("npm ci"));
+    expect(runs.indexOf("npm run test:kit")).toBeGreaterThan(runs.indexOf(BROWSER));
+    expect(testing.permissions).toEqual({ contents: "read" });
+    const said = JSON.stringify(testing);
+    for (const way of ["id-token", "write-all", "npm publish", "npm-release", "npm stage", "secrets.", "environment"])
+      expect(said).not.toContain(way);
   });
 
   it("moves the major tag after the proof, and only that job writes to the repository", () => {

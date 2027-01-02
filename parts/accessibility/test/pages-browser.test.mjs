@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Polycode Limited
 
 // The checks on real pages: one seeded fault on each, and pages with none. These tests need the Chromium of
-// Playwright. Where it is absent, as in this package's CI, they are skipped. Run them on a machine that has it:
+// Playwright. Where it is absent, they are skipped. Run them on a machine that has it:
 //   node --test parts/accessibility/test/pages-browser.test.mjs
 
 import assert from "node:assert/strict";

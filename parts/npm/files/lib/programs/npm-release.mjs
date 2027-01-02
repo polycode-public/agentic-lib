@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
+import { ENVIRONMENT, environmentFaults, TAGS } from "../npm-release/environment.mjs";
 import { faultsOf, githubOf, npmFault, readPackage, registryOf } from "../npm-release/package.mjs";
 import { provenanceFaults, versionState } from "../npm-release/registry.mjs";
 import { placeholderFiles, setupSteps } from "../npm-release/setup.mjs";
@@ -22,7 +23,7 @@ const WORKFLOW = "npm-release.yml";
 class Fault extends Error {}
 
 function usage() {
-  console.error("usage: bin/npm-release check [<tag>] | pack | publish <dir> | prove | setup   [--run <file>] [--wait <seconds>] [--workflow <file>]");
+  console.error("usage: bin/npm-release check [<tag>] | pack | publish <dir> | prove | environment | setup   [--run <file>] [--wait <seconds>] [--workflow <file>]");
   process.exit(2);
 }
 
@@ -142,6 +143,23 @@ async function prove({ manifest }, _args, { run, wait }) {
   console.log(`${wanted} installs from npm and runs, and its provenance names ${[repository, tag, commit].filter(Boolean).join(", ")}`);
 }
 
+// What GitHub has at a path, and null for a 404. gh has the sign-in of the person, and GH_TOKEN in a run.
+function github(path) {
+  const { status, stdout, stderr, error } = spawnSync("gh", ["api", path], { cwd: HERE, encoding: "utf8" });
+  if (error) throw new Error(`gh does not run, and the environment is read with it: ${error.message}`);
+  if (status === 0) return JSON.parse(stdout);
+  if (/\(HTTP 404\)/.test(stderr)) return null;
+  throw new Error(`GitHub did not answer for ${path}: ${stderr.trim()}`);
+}
+
+async function environment({ manifest }) {
+  const repository = process.env.GITHUB_REPOSITORY ?? githubOf(manifest.repository);
+  if (!repository) throw new Fault("package.json needs repository.url with the address on GitHub");
+  const faults = await environmentFaults(github, repository);
+  if (faults.length > 0) throw new Fault(`${faults.join("\n")}\nA person makes it with the steps of bin/npm-release setup`);
+  console.log(`the environment ${ENVIRONMENT} of ${repository} lets only the tags ${TAGS} in`);
+}
+
 async function setup({ manifest }, _args, { workflow }) {
   const { name, version } = manifest;
   const faults = faultsOf({ manifest });
@@ -152,7 +170,7 @@ async function setup({ manifest }, _args, { workflow }) {
   rmSync(PLACEHOLDER, { recursive: true, force: true });
   mkdirSync(PLACEHOLDER, { recursive: true });
   for (const [file, text] of Object.entries(placeholderFiles(manifest))) writeFileSync(join(PLACEHOLDER, file), text);
-  const steps = setupSteps({ name, version, repository, workflow, folder: `./${relative(HERE, PLACEHOLDER)}` });
+  const steps = setupSteps({ name, version, repository, workflow, folder: `./${relative(HERE, PLACEHOLDER)}`, program: relative(HERE, process.argv[1]) });
   console.log(steps.map((step, index) => `${index + 1}. ${step}`).join("\n"));
 }
 
@@ -164,7 +182,7 @@ function originOf() {
   }
 }
 
-const COMMANDS = { check, pack, publish, prove, setup };
+const COMMANDS = { check, pack, publish, prove, environment, setup };
 
 function read() {
   const options = {

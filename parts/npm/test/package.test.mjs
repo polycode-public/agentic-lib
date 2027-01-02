@@ -70,7 +70,11 @@ test("an absent provenance is not a pass, and a signature that npm refuses is a 
 test("the setup names the package, the repository and the workflow, and keeps no token", () => {
   const steps = setupSteps({ name: "@owner/app", version: "1.2.3", repository: REPOSITORY, workflow: "npm-release.yml", folder: "./target/npm-placeholder" });
   const at = (text) => steps.findIndex((step) => step.includes(text));
-  assert.ok(at("npm@12 trust github @owner/app --file npm-release.yml --repo owner/app --allow-publish") > at("npm@12 publish ./target/npm-placeholder"));
+  assert.ok(at("npm@12 trust github @owner/app --file npm-release.yml --repo owner/app --env npm --allow-publish") > at("npm@12 publish ./target/npm-placeholder"));
+  // The environment, its rule and the look at both come before the trust that names it.
+  const before = ["gh api -X PUT repos/owner/app/environments/npm ", "deployment-branch-policies -f \"name=v*\" -f type=tag", "bin/npm-release environment", "trust github"].map(at);
+  assert.ok(before[0] >= 0 && before.every((step, index) => index === 0 || step > before[index - 1]), before.join());
+  assert.match(steps[at("disallow tokens")], /workflow npm-release\.yml, environment npm, /);
   assert.ok(at("npm@12 logout") > at("trust github"));
   assert.match(steps[at("disallow tokens")], /https:\/\/www\.npmjs\.com\/package\/@owner\/app\/access/);
   assert.match(steps.at(-1), /git fetch origin main && git tag v1\.2\.3 origin\/main && git push origin v1\.2\.3/);

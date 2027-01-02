@@ -3,7 +3,8 @@
 #
 # Publishes the package on npm at a tag vN.N.N, by GitHub OIDC with provenance and no token. The tests, the packed file and
 # an install of it come before the publication, and an install from npm comes after it. A second run on a published version
-# publishes nothing and is green. The name of this file is in the settings of the package on npm: do not change it.
+# publishes nothing and is green. The names of this file and of the environment npm are in the settings of
+# the package on npm: do not change them.
 
 name: npm-release
 
@@ -24,6 +25,10 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # To read the environment.
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -35,6 +40,10 @@ jobs:
           package-manager-cache: false
       - name: The tag names the version, and npm knows the package
         run: bin/npm-release check "$GITHUB_REF_NAME"
+      - name: The environment npm lets in the tags of a release, and no branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bin/npm-release environment
       - run: npm ci
       - run: npm run build --if-present
       - run: npm test
@@ -50,6 +59,8 @@ jobs:
   # This job alone can sign in to npm. It installs no dependency, so no code of another package runs beside that right.
   publish:
     needs: test
+    # npm trusts this environment alone, and its rule lets in the tags v* and no branch.
+    environment: npm
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
