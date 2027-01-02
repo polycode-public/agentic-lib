@@ -38,6 +38,7 @@ export function liveOf(names) {
   // The deploy role reads and deletes stacks by the role of the CDK bootstrap, as the CDK does.
   // A stack can be in another region than the repository, and each region has a role of its own.
   const bootstrap = {};
+  const roles = {};
   const signedInTo = (at) => (bootstrap[at] ??= as(`arn:aws:iam::${account}:role/cdk-hnb659fds-deploy-role-${account}-${at}`));
   const cloudformation = (at, ...words) => aws(["cloudformation", ...words], signedInTo(at), at);
   const regionOf = (id) => id.split(":")[3];
@@ -72,14 +73,25 @@ export function liveOf(names) {
       }
     },
 
-    // How many requests the functions of the account can work on at once in a region, or null when the deploy role may not ask. The role of
-    // the CDK that looks things up may read it.
-    quota(at) {
+    // How many requests the functions of the account can work on at once in a region: { quota, free }, or null when the deploy role may not ask.
+    // `free` is what no function keeps for itself, with what the function `own` keeps now. The lookup role of the CDK may read it. A role is of no
+    // region, so that of the repository's region reads each one.
+    quota(at, own) {
+      const lookup = (...words) => aws(["lambda", ...words], (roles.lookup ??= as(`arn:aws:iam::${account}:role/cdk-hnb659fds-lookup-role-${account}-${region}`)), at);
       try {
-        return aws(["lambda", "get-account-settings"], as(`arn:aws:iam::${account}:role/cdk-hnb659fds-lookup-role-${account}-${at}`), at).AccountLimit.ConcurrentExecutions;
+        const { ConcurrentExecutions: quota, UnreservedConcurrentExecutions: free } = lookup("get-account-settings").AccountLimit;
+        return { quota, free: free + (own ? keptBy(own) : 0) };
       } catch (error) {
         if (/AccessDenied/.test(error.message)) return null;
         throw error;
+      }
+      function keptBy(name) {
+        try {
+          return lookup("get-function-concurrency", "--function-name", name)?.ReservedConcurrentExecutions ?? 0;
+        } catch (error) {
+          if (/ResourceNotFound/.test(error.message)) return 0;
+          throw error;
+        }
       }
     },
 

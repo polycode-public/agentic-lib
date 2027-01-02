@@ -4,13 +4,13 @@
 // Why CloudFormation took a change back, in words for a person who does not know it.
 
 const quotaPage = (region) => `https://${region}.console.aws.amazon.com/servicequotas/home/services/lambda/quotas/L-B99A9384`;
-const reserveStep = (region) => `Set \`concurrency: null\` in site/settings.mjs, or take the reserve out of the function of your own stack. For a larger quota, ask AWS at ${quotaPage(region)}`;
+const reserveStep = (region, value) => `Set \`concurrency: ${value}\` in site/settings.mjs, or take the reserve out of the function of your own stack. For a larger quota, ask AWS at ${quotaPage(region)}`;
 
 // What a person does about a refusal that an account meets when it is new.
 const STEPS = [
-  [({ reason }) => /UnreservedConcurrentExecution/.test(reason), (region) => `The quota of this account is too small to keep a part of it for one function. ${reserveStep(region)}`],
+  [({ reason }) => /UnreservedConcurrentExecution/.test(reason), (region) => `The quota of this account is too small to keep a part of it for one function. ${reserveStep(region, "null")}`],
   [({ reason }) => /account must be verified/i.test(reason), () => "AWS has not verified this account yet. Ask for it in a case under Account and billing, which costs nothing: https://console.aws.amazon.com/support/home"],
-  [({ type }) => type === "AWS::PricingPlanManager::Subscription", () => "The plan of CloudFront was refused. It needs an account on the paid plan of AWS, an account has three plans Free at most, and a plan does not take each rule of the firewall. `plan: null` in site/settings.mjs pays for the firewall by use"],
+  [({ type }) => type === "AWS::PricingPlanManager::Subscription", () => "The plan of CloudFront was refused. It needs an account on the paid plan of AWS, an account has three plans Free at most, and a plan does not take each rule of the firewall, such as a limit for a part of the paths. `plan: null` in site/settings.mjs pays for the firewall by use"],
 ];
 
 const clean = (reason) => reason.replace(/^Resource handler returned message: "?/, "").replace(/ ?\((?:Service|RequestToken)\b.*$/s, "").replace(/[".\s]+$/, "");
@@ -75,9 +75,9 @@ export function checkReserves(live, stacks) {
   const reserved = Map.groupBy(stacks.filter(({ reserves }) => reserves > 0), ({ region }) => region);
   for (const [region, list] of reserved) {
     const wanted = list.reduce((sum, { reserves }) => sum + reserves, 0);
-    const quota = live.quota(region);
-    if (quota !== null && quota - wanted < LEAST_FREE) {
-      throw new Error(`nothing was changed. ${list.map(({ name }) => name).join(" and ")} reserves ${wanted} requests at once for its functions. This account can run ${quota} at once in ${region}, and AWS wants ${LEAST_FREE} of them free, so it would refuse. ${reserveStep(region)}`);
+    const { quota } = live.quota(region) ?? {};
+    if (quota !== undefined && quota - wanted < LEAST_FREE) {
+      throw new Error(`nothing was changed. ${list.map(({ name }) => name).join(" and ")} reserves ${wanted} requests at once for its functions. This account can run ${quota} at once in ${region}, and AWS wants ${LEAST_FREE} of them free, so it would refuse. ${reserveStep(region, '"auto"')}`);
     }
   }
 }

@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkReserves, explainAll, lastRefusal } from "./causes.mjs";
-import { synthesise, treeOf } from "./tree.mjs";
+import { chooseFor, synthesise, treeOf } from "./tree.mjs";
 
 const short = (version) => version.slice(0, 12);
 
@@ -45,13 +45,14 @@ export async function change(tree, live, { force = false } = {}) {
   // GitHub starts the runs that wait in the order in which each one began to wait. A person can still run an old one again.
   if (isOlder(tree, version, good?.version)) throw new Error(`${good.version} is newer than ${version}, and it is the last good version. To serve an older one, revert the commits after it on main`);
   const { folder, stacks } = await synthesise(tree);
+  const parametersFor = await chooseFor(tree.names, live, stacks);
   const changed = stacks.filter(({ name, digest }) => force || good?.stacks[name] !== digest).map(({ id }) => id);
   if (changed.length > 0) checkReserves(live, stacks);
   if (changed.length > 0 || stacks.some(({ publish }) => publish)) live.keep({ version: good?.version ?? null, stacks: {} });
   if (changed.length > 0) {
     await live.settled(stacks);
     try {
-      run(tree.root, { ...live.signedIn, ...tree.environment }, "npx", "--no-install", "cdk", "deploy", ...changed, "--app", folder, "--require-approval", "never");
+      run(tree.root, { ...live.signedIn, ...tree.environment }, "npx", "--no-install", "cdk", "deploy", ...changed, "--app", folder, "--require-approval", "never", ...parametersFor((name) => stacks.some((one) => one.name === name && changed.includes(one.id))));
     } catch (error) {
       const why = explainAll(live, stacks.filter(({ id }) => changed.includes(id)).map((one) => live.stack(one)).filter(Boolean));
       throw why ? new Error(why, { cause: error }) : error;

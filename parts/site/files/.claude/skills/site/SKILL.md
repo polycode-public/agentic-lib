@@ -40,11 +40,21 @@ description: Put a site with an API on the public internet, safe and cheap (Clou
 |---|---|
 | Files | The bucket is closed to the public, and only this distribution reads it |
 | API | AWS refuses a request to the own address of the function that this distribution did not sign. The quota of the account limits how many run at once, or `concurrency` does, and a function address takes ten times that number in a second |
-| Visitors, in prod | `requests` and `apiRequests` in five minutes for each address, and three rule groups of AWS |
+| Visitors, in prod | `requests` in five minutes for each address, for the files and the API together, and three rule groups of AWS. With `plan: null`, `apiRequests` too |
 | Cost, in prod | A budget and an alarm on `monthlyDollars`. They send a message and stop nothing |
 
-- **The load of the API.** A new AWS account works on 10 requests at once in all its functions of a region, and no function can keep a part of that, so `concurrency` is `null`. AWS raises the quota by itself as the account is used: https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html. The person sees it, and asks for more, at https://us-east-1.console.aws.amazon.com/servicequotas/home/services/lambda/quotas/L-B99A9384. When it is 105 or more, set `concurrency: 5`. Then a flood of this API takes nothing from the other functions. A smaller number than the quota allows is refused before the deploy changes anything.
-- **What a flood of the API costs at most**, with the prices of `us-east-1` on 2027-01-02 and answers of a tenth of a second: a quota of 10 runs at most 100 requests in a second, about 5 dollars in a day. A quota of 1000 is a hundred times that, and `concurrency: 5` is about 2 dollars in a day. In prod the firewall refuses each address above its limit first. Another stage has no firewall, so there the quota, `concurrency` and the budget are all that holds it.
+- **The load of the API.** `concurrency: "auto"` keeps 5 requests at once for the API when the account can give them, which is a quota of 105 or more with no other reserve. So a flood of this API stops at 5 and takes nothing from the other functions. A new AWS account works on 10 at once in all its functions of a region, and no function can keep a part of that. There `auto` keeps nothing, and the quota is the limit. AWS raises it by itself as the account is used: https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html. The next deploy sees that and keeps the 5. Each deploy reads the quota and says which it is. When it cannot read it, it keeps 5, because that side costs the least. The person sees the quota at https://us-east-1.console.aws.amazon.com/servicequotas/home/services/lambda/quotas/L-B99A9384. A site that outgrows 5 gets a larger number.
+- **The worst day of the API**, with the prices of `us-east-1` on 2027-01-02, answers of a tenth of a second and 256 MB. In prod the firewall lets one address send `requests` in five minutes, so 2000 are about 7 in a second. The budget sends a message and stops nothing. The rule group for the reputation of an address stops only those that AWS knows. The plan charges nothing for a flood.
+
+  | The account | Dollars in a day at most | Addresses at their limit that fill it |
+  |---|---|---|
+  | One address alone, any account | 0.3 | 1 |
+  | `auto`, quota 105 or more: 5 at once | 2.3 | 8 |
+  | `auto`, quota 10: 10 at once | 4.6 | 15 |
+  | `concurrency: null`, quota 1000 | 461 | 1500 |
+
+  When it is full, the API answers a visitor with 429 and the files go on. 300 requests in five minutes from each of many addresses pass the firewall: 50 such addresses fill the 5, and 100 fill the 10.
+- **Another stage** has no firewall, so there one address can fill it. The same numbers hold.
 - On its own name, CloudFront sets the least TLS to 1.0, and nobody can change that. A browser of today uses 1.3. With a domain, the least is 1.2.
 - No page of AWS says whether the limit for an address counts one IPv6 address or a whole /64. So a person with many IPv6 addresses may pass it. The plan charges nothing for more requests, and the quota or `concurrency` holds the cost of the API. To turn IPv6 off, put the line `ipv6: false,` in `site/settings.mjs`. Visitors who have IPv6 alone then cannot open the site.
 - The rule group `AWSManagedRulesCommonRuleSet` refuses a body above 8 KB. A file that a person sends needs another way.
@@ -58,7 +68,7 @@ bin/site direct <ApiUrl>api/health
 bin/site rate <Url>
 ```
 
-The names in angle brackets are outputs of the stack. Each deploy does the first three by itself. `rate` sends thousands of requests and blocks this machine for some minutes. So ask before you run it, run it against this site alone, and run it once after a change to the firewall.
+The names in angle brackets are outputs of the stack. Each deploy does the first three by itself. `rate` sends the number of `requests` and a tenth more, and each one counts for the plan. Then it asks slowly for up to two minutes, because AWS WAF counts with a delay. It says how long the refusal took, and the firewall then refuses this machine for about five minutes. So ask before you run it, run it against this site alone, and run it once after a change to the firewall.
 
 ## The cost
 
@@ -75,7 +85,7 @@ For a site with little traffic, in US dollars for a month. Read on 2027-01-01:
 - No plan charges for more traffic. Above its limit for some months, AWS can serve the site more slowly.
 - An account has three plans Free. CloudFormation makes a paid plan and does not approve it: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-pricingplanmanager-subscription.html. It also does not change the plan of a site that has one, so the person does that in CloudFront, and then the settings follow.
 - The plans Free and Pro take no header policy and no cache policy of one's own. So `site-edge.mjs` in `infra/lib/` gives the headers.
-- For a firewall by use, set `plan: null`.
+- For a firewall by use, set `plan: null`. It takes the second limit `apiRequests`. AWS refused that limit with the plan Free on 2027-01-02. No page says that Pro or Business takes it, and nobody has tried, so no plan gets it here.
 - The plan has no access log. The log of the API stays for `logDays`.
 
 ## A domain

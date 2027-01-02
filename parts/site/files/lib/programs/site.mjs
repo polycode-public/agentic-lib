@@ -55,8 +55,8 @@ const commands = {
   },
   headers: async ({ address }) => verdict([...(await checkHeaders(address)), ...(await isAbsent(address))], `${address} has each header, and its error page shows nothing`),
   async rate({ address, requests, seconds }) {
-    const { served, refused, wrong } = await checkRate(address, { requests: Number(requests ?? 6000), seconds: Number(seconds ?? 240) });
-    verdict(wrong, `refused with ${refused} after ${served} requests`);
+    const { served, refused, waited, wrong } = await checkRate(address, { limit: Number(requests ?? settings.requests), seconds: Number(seconds ?? 120) });
+    verdict(wrong, `refused with ${refused} after ${served} requests, ${waited} seconds after the first one. The firewall refuses this address for about five minutes more`);
   },
   direct: async ({ address }) => verdict(await checkRefused(address, address), `${address} refuses a direct request`),
   drift: async ({ stage }) => verdict(await driftOf(namesOf(readRepositories().supervisor, { DEPLOY_STAGE: stage }), signedIn()), "no resource was changed by hand"),

@@ -145,8 +145,12 @@ function answer(program, words, world) {
       return world.closed.includes(option("--region")) ? absent("An error occurred (AccessDenied)") : json({ Stacks: inRegion() });
     },
     "aws cloudformation describe-stack-events": () => json({ StackEvents: inRegion().find(({ StackId }) => StackId === option("--stack-name")).events ?? [] }),
-    // `quota` is how many requests the functions can work on at once.
-    "aws lambda get-account-settings": () => json({ AccountLimit: { ConcurrentExecutions: world.quota ?? 1000 } }),
+    // `quota` is how many requests the functions can work on at once, and `kept` what each function keeps of it: { <function>: 5 }.
+    "aws lambda get-account-settings": () => {
+      const quota = world.quota ?? 1000;
+      return json({ AccountLimit: { ConcurrentExecutions: quota, UnreservedConcurrentExecutions: quota - Object.values(world.kept ?? {}).reduce((sum, count) => sum + count, 0) } });
+    },
+    "aws lambda get-function-concurrency": () => (world.kept?.[option("--function-name")] === undefined ? absent("An error occurred (ResourceNotFoundException)") : json({ ReservedConcurrentExecutions: world.kept[option("--function-name")] })),
     "aws cloudformation delete-stack": () => save(() => {}),
     // A stack that another one takes a value from stays until the other is gone.
     "aws cloudformation wait": () => {
@@ -175,6 +179,7 @@ function answer(program, words, world) {
       const { artifacts } = JSON.parse(readFileSync(join(folder, "manifest.json"), "utf8"));
       const named = words.slice(1, words.findIndex((word, index) => index > 0 && word.startsWith("--") && word !== "--all")).filter((word) => word !== "--all");
       const stacks = Object.entries(artifacts).filter(([name, { type }]) => type === "aws:cloudformation:stack" && (named.length === 0 || named.includes(name)));
+      world.parameters_given = words.filter((_word, index) => words[index - 1] === "--parameters");
       for (const [id, artifact] of stacks) {
         const name = artifact.properties.stackName ?? id;
         if (world.failing === name) {

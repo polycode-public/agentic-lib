@@ -17,8 +17,15 @@ const MANAGED = ["AWSManagedRulesAmazonIpReputationList", "AWSManagedRulesKnownB
 
 const seen = (metricName) => ({ cloudWatchMetricsEnabled: true, sampledRequestsEnabled: true, metricName });
 
-// The plan Free takes five rules, and these are five.
-export function firewall(stack, id, { requests, apiRequests }) {
+// A plan takes one limit for each address, and none that counts a part of the paths. On 2027-01-02 AWS refused the plan FREE for a firewall with a
+// second limit on /api/ ("not eligible for this subscription tier"), and took it without that one. The table of the plans names no such case:
+// https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html. It does not say either that PRO or BUSINESS takes one,
+// and nobody has tried. So only a firewall that is paid by use has the limit of the API.
+export const limitsApi = ({ plan, apiRequests }) => plan === null && (apiRequests ?? null) !== null;
+
+// The plan Free takes five rules, and these are four, or five when the firewall is paid by use.
+export function firewall(stack, id, set) {
+  const { requests, apiRequests } = set;
   const limit = (name, count, priority, scopeDownStatement) => {
     // AWS WAF takes no smaller limit than 10.
     if (!Number.isInteger(count) || count < 10) throw new Error(`site/settings.mjs: ${name} must be a whole number from 10`);
@@ -33,7 +40,7 @@ export function firewall(stack, id, { requests, apiRequests }) {
     scope: "CLOUDFRONT",
     defaultAction: { allow: {} },
     visibilityConfig: seen(id),
-    rules: [limit("requests", requests, 0), limit("apiRequests", apiRequests, 1, toApi), ...managed],
+    rules: [limit("requests", requests, 0), ...(limitsApi(set) ? [limit("apiRequests", apiRequests, 1, toApi)] : []), ...managed],
   });
 }
 

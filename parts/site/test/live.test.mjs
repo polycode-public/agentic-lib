@@ -171,17 +171,30 @@ test("the rate test sees the refusal, and fails on an address that serves all", 
   let limit = 50;
   let status = 403;
   const address = await listen(t, (_request, response) => response.writeHead(served++ < limit ? 200 : status).end());
-  const limited = await checkRate(address, { requests: 500 });
-  assert.deepEqual([limited.refused, limited.wrong], [403, []]);
-  assert.ok(limited.served <= 50);
+  const quick = { seconds: 0.3, pause: 5 };
+  const limited = await checkRate(address, { limit: 50, ...quick });
+  assert.deepEqual([limited.served, limited.refused, limited.wrong], [50, 403, []]);
   for (status of [429, 503]) {
     served = 0;
-    assert.match((await checkRate(address, { requests: 500 })).wrong.join(), new RegExp(`answers ${status} .* no refusal of the firewall`));
+    assert.match((await checkRate(address, { limit: 50, ...quick })).wrong.join(), new RegExp(`answers ${status} .* no refusal of the firewall`));
   }
   limit = Infinity;
-  assert.deepEqual((await checkRate(address, { requests: 100 })).wrong, ["100 requests were served and none was refused"]);
+  assert.match((await checkRate(address, { limit: 50, ...quick })).wrong.join(), /requests were served in \d+ seconds and none was refused\. The limit is 50/);
   limit = 0;
-  assert.match((await checkRate(address, { requests: 100 })).wrong.join(), /never answered 200/);
+  assert.match((await checkRate(address, { limit: 50, ...quick })).wrong.join(), /never answered 200 .* wait five minutes/);
+});
+
+test("a firewall that counts late is right, and the check sends the limit and a tenth more", async (t) => {
+  let asked = 0;
+  let over = Infinity;
+  // The whole flood is served, and the refusal comes a time after the limit, as on the live site.
+  const address = await listen(t, (_request, response) => {
+    if (++asked === 200) over = Date.now() + 150;
+    response.writeHead(Date.now() > over ? 404 : 200).end();
+  });
+  const { served, refused, wrong } = await checkRate(address, { limit: 200, seconds: 10, pause: 50 });
+  assert.deepEqual([refused, wrong], [404, []]);
+  assert.ok(served >= 220 && served < 235, `${served} were served`);
 });
 
 test("the direct request must be refused", async (t) => {

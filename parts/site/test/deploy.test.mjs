@@ -59,6 +59,22 @@ describe("the site", { concurrency: 3 }, () => {
     const one = await push(world);
     assert.equal(one.failed, null, one.text);
     assert.equal(world.calls().length, 6);
+    const settings = readFileSync(join(world.root, "site/settings.mjs"), "utf8");
+    world.write("site/settings.mjs", settings.replace("apiRequests: null", "apiRequests: 300"));
+    const told = await world.deploy(["change"]);
+    world.write("site/settings.mjs", settings);
+    assert.ok(!told.writes.includes("cdk deploy"), "the choice is as it was, so no template changed");
+    // The quota of the account: 1000, then a new account with 10, and back. A value that is as it was is no change.
+    const given = async (quota) => {
+      world.set({ quota, kept: quota === 1000 ? { "app-site-api": 5 } : {}, parameters_given: [] });
+      const { status, text, writes } = await world.deploy(["change"]);
+      assert.equal(status, 0, text);
+      assert.match(text, quota === 10 ? /app-site: the API keeps no part of the 10 / : /app-site: the API keeps 5 of the 1000 /);
+      return [writes.includes("cdk deploy"), ...world.read().parameters_given];
+    };
+    assert.deepEqual(await given(10), [true, "app-site:ApiReserve=0"]);
+    assert.deepEqual(await given(1000), [true, "app-site:ApiReserve=5"]);
+    assert.equal(told.text.split("\n").filter((line) => line.includes("apiRequests")).length, 1, told.text);
     assert.ok(world.calls().at(-2).endsWith(".html"), "the pages come after the other files");
     assert.equal(world.calls().at(-1), "put version.txt");
     const versionServed = async () => (await fetch(`${world.address}/version.txt`)).text();
@@ -163,7 +179,9 @@ describe("the site", { concurrency: 3 }, () => {
     const stage = (await world.deploy(["stage-of", "form"])).text.trim();
     world.set({ outputs: { ...world.read().outputs, PublishRole: `arn:aws:iam::111122223333:role/app-${stage}-site-publish` } });
     assert.equal((await world.deploy(["synth", "--stage", stage])).status, 0);
+    world.set({ quota: 10 });
     const done = await world.deploy(["branch", "target/cdk.out", "--stage", stage]);
+    assert.deepEqual(world.read().parameters_given, [`app-${stage}-site:ApiReserve=0`], "the quota of a new account holds for a branch too");
     assert.equal(done.status, 0, done.text);
     assert.match(done.text, /5 of 5 files copied/);
     world.set({ branches: ["main"] });

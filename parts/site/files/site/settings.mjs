@@ -21,13 +21,16 @@ export default {
   // The flat-rate plan of CloudFront for prod: "FREE", "PRO", "BUSINESS", or null to pay for AWS WAF by use.
   plan: "FREE",
 
-  // The requests that one address can send in five minutes in prod, to the site and to /api/.
+  // The requests that one address can send in five minutes in prod, to the files and to /api/ together. A visit of ten pages with ten files each is
+  // about 100, so an office of fifteen people who all do that at once behind one address stays below it.
   requests: 2000,
-  apiRequests: 300,
 
-  // The requests that the API works on at the same time. null sets no limit of its own, and the quota of the account is the limit: 10 in a new
-  // AWS account, which AWS lets nobody divide. With a larger quota, 5 is enough for a small site. The skill site says how to read the quota.
-  concurrency: null,
+  // With `plan: null`, a second limit for /api/ alone, such as 300. A plan of CloudFront takes no second limit, so with a plan this has no effect.
+  apiRequests: null,
+
+  // The requests that the API works on at the same time. "auto" keeps 5 when the quota of the account can give them, and else the quota is the
+  // limit: a new AWS account has 10 in all, which AWS lets nobody divide. A number keeps that many, and null keeps none.
+  concurrency: "auto",
 
   // Days that prod keeps the log of the API: 30, 60, 90, 180 or 365.
   logDays: 90,
