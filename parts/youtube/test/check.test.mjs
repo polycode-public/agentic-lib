@@ -4,8 +4,8 @@
 // The weekly check, the sign-in and the place of the secret.
 
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { CHANNEL, newWorld } from "./world.mjs";
 
@@ -41,6 +41,44 @@ test("a film that is gone opens one issue, and the issue closes when the film is
   world.youtube.before = () => undefined;
   assert.equal((await world.run("check", "--issue")).status, 0);
   assert.equal(open().length, 0);
+  assert.equal(world.issues.length, 1);
+});
+
+test("the issue stays open while a film that it names waits for its new upload, and until each of them is there", async () => {
+  const world = await newWorld({ films: ["contact", "orders"] });
+  await world.run("apply");
+  await world.run("apply");
+  const { youtube } = world;
+  const [contact, orders] = ["contact", "orders"].map((name) => world.upload(name).id);
+  youtube.videos.delete(contact);
+  await world.run("check", "--issue");
+  const [issue] = world.issues;
+  // The skill says so for a film that was removed by mistake: delete upload.json, then run apply.
+  world.write("youtube/films/contact/upload.json", "null");
+  await world.run("check", "--issue");
+  assert.equal(issue.isOpen, true);
+  assert.match(issue.body, /`contact`: it is not on YouTube yet/);
+
+  // Another film goes and comes back. The first one stays in the issue.
+  const film = youtube.videos.get(orders);
+  youtube.videos.delete(orders);
+  await world.run("check", "--issue");
+  assert.match(issue.body, /`contact`[^]*`orders`/);
+  youtube.videos.set(orders, film);
+  await world.run("check", "--issue");
+  assert.equal(issue.isOpen, true);
+  assert.doesNotMatch(issue.body, /orders/);
+
+  await world.run("apply");
+  await world.run("check", "--issue");
+  assert.equal(issue.isOpen, false);
+  assert.equal(world.issues.length, 1);
+
+  // A film that waits for its first upload opens nothing.
+  world.record("search");
+  await world.take("search");
+  world.change("youtube/films/search/film.json", { madeForKids: false });
+  await world.run("check", "--issue");
   assert.equal(world.issues.length, 1);
 });
 
@@ -91,6 +129,34 @@ test("the sign-in keeps the token in its place, and prints no value", async () =
   world.change("youtube/channel.json", { channel: CHANNEL });
   assert.equal((await world.run("sign-in")).status, 0);
   assert.equal((await world.run("plan")).status, 0);
+});
+
+test("the two commands that the part lays keep the token and read it, with the value in no argument", async () => {
+  const { world } = await signing();
+  const { secret } = JSON.parse(readFileSync(new URL("../files/youtube/channel.json", import.meta.url), "utf8"));
+  world.change("youtube/channel.json", { secret });
+  // As the AWS CLI: it opens the file that --secret-string names. Linux opens no /dev/stdin that is a socket, which Node gives.
+  const programs = join(world.root, "programs");
+  mkdirSync(programs);
+  const kept = join(world.root, "kept.txt");
+  writeFileSync(join(programs, "aws"), `#!${process.execPath}
+const { readFileSync, writeFileSync } = require("node:fs");
+const [, command, ...words] = process.argv.slice(2);
+if (process.argv.join(" ").includes("hidden")) process.exit(9);
+if (command === "put-secret-value") writeFileSync(${JSON.stringify(kept)}, readFileSync(words[words.indexOf("--secret-string") + 1].replace("file://", "")));
+else process.stdout.write(readFileSync(${JSON.stringify(kept)}));
+`);
+  chmodSync(join(programs, "aws"), 0o755);
+  const before = process.env.PATH;
+  process.env.PATH = `${programs}${delimiter}${before}`;
+  try {
+    const { status, out } = await world.run("sign-in", "--client", join(world.root, "client.json"));
+    assert.equal(status, 0, out);
+    assert.equal(JSON.parse(readFileSync(kept, "utf8")).refresh_token, "refresh-new");
+    assert.equal((await world.run("plan")).status, 0);
+  } finally {
+    process.env.PATH = before;
+  }
 });
 
 test("the consent for another channel is not kept", async () => {

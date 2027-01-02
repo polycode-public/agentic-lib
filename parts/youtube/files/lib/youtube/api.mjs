@@ -119,9 +119,9 @@ export class Youtube {
   }
 
   async ownChannel() {
-    const { items = [] } = await this.#json("GET", "channels", { part: "snippet", mine: true });
+    const { items = [] } = await this.#json("GET", "channels", { part: "snippet,contentDetails", mine: true });
     if (items.length === 0) throw new Error("The account that gave the consent has no channel on YouTube.");
-    return { id: items[0].id, title: items[0].snippet.title };
+    return { id: items[0].id, title: items[0].snippet.title, uploads: items[0].contentDetails?.relatedPlaylists?.uploads };
   }
 
   /** Throws when the consent is for another channel, because each write would go there. */
@@ -137,6 +137,19 @@ export class Youtube {
       found.push(...items);
     }
     return found;
+  }
+
+  /** Each film of the channel, { id, title, privacyStatus }, also one that no file names. */
+  async allFilms() {
+    const { uploads } = await this.ownChannel();
+    try {
+      const items = await this.#all("playlistItems", { part: "snippet,status", playlistId: uploads });
+      return items.map(({ snippet, status }) => ({ id: snippet.resourceId.videoId, title: snippet.title, privacyStatus: status.privacyStatus }));
+    } catch (error) {
+      // A channel with no film has no such list.
+      if (error.status === 404) return [];
+      throw error;
+    }
   }
 
   playlists = () => this.#all("playlists", { part: "snippet,status", mine: true });
@@ -161,15 +174,21 @@ export class Youtube {
     for (let tries = 1; tries <= TRIES; tries += 1) {
       const range = from > 0 ? { "content-range": `bytes ${from}-${film.size - 1}/${film.size}` } : {};
       const sent = from < film.size ? await this.#send(session, film.slice(from), range) : undefined;
-      if (sent?.ok) return (await sent.json()).id;
+      if (sent?.ok) return this.#idIn(sent);
       if (sent && sent.status < 500 && sent.status !== 308) throw await refusal("take the film", sent);
       failure = sent?.status ?? "no connection";
       await this.#sleep(1000 * 2 ** tries);
       const asked = await this.#send(session, undefined, { "content-range": `bytes */${film.size}` });
-      if (asked?.ok) return (await asked.json()).id;
+      if (asked?.ok) return this.#idIn(asked);
       if (asked?.status === 308) from = Number(/-(\d+)$/.exec(asked.headers.get("range") ?? "")?.[1] ?? -1) + 1;
     }
     throw new Error(`The upload did not arrive after ${TRIES} tries (${failure}). Look in YouTube Studio for a part of it before you run the command again.`);
+  }
+
+  async #idIn(response) {
+    const { id } = await response.json().catch(() => ({}));
+    if (!id) throw new Error("YouTube took the film and gave no address. Run bin/youtube plan, which finds the film by its title.");
+    return id;
   }
 
   // The session's address is the permission for this one upload, so it has no token.

@@ -59,7 +59,8 @@ Give the person one step at a time, and wait for the answer. Steps 1 to 10 are t
    refresh token ends after 7 days.
 8. Make a client of the type `Desktop app`, and download its JSON: https://console.cloud.google.com/auth/clients
 9. Make the place of the secret, which is empty: `aws secretsmanager create-secret --name app/prod/youtube`. For another place, change the two
-   commands of `secret` in `youtube/channel.json`: one prints the value, and one reads it from its input.
+   commands of `secret` in `youtube/channel.json`: one prints the value, and one reads it from its input. Keep `cat |` before a command that
+   opens `/dev/stdin`, because Linux opens only a pipe there.
 10. Give the consent: `bin/youtube sign-in --client ~/Downloads/<the file>.json`. Choose the channel of step 1. Google says that it did not
     verify the app: choose `Advanced`, then go on. Delete the downloaded file after that.
 11. The session writes the channel that the command printed in `youtube/channel.json`, and adds the secret to `secrets.toml`:
@@ -103,6 +104,11 @@ holds the film, do this:
 A day has 10,000 units and 100 uploads, and starts at midnight Pacific time. Captions cost 400 units, or 450 to replace, and each other
 write costs 50. `apply` counts the plan before it writes, and writes nothing when the plan does not fit. It knows only what this
 machine used. Google's own count: https://console.cloud.google.com/apis/api/youtube.googleapis.com/quotas
+
+## A film that is on the channel and in no file
+
+A run that stops after an upload, or an `upload.json` that nobody committed, leaves a film on the channel that the files do not name. The
+plan finds it by its title, uploads nothing in its place, and gives the command `adopt` for it.
 
 ## A film is gone
 

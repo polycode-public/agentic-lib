@@ -19,11 +19,14 @@ const bodyOf = (gone) =>
 
 /** What to do with the issue, from the states of the films. */
 export function issueSteps(films, gh) {
-  const gone = films.filter(({ state }) => state === "gone");
   const open = JSON.parse(gh(["issue", "list", "--label", LABEL, "--state", "open", "--limit", "100", "--json", "number,title,body"]))
     .filter(({ title }) => title === TITLE)
     .sort((one, two) => one.number - two.number);
   const [first, ...more] = open;
+  // A film of the issue stays in it until people see it again. One whose upload.json was deleted waits for its new upload, and one that
+  // Google holds is private. A film that nobody wants any more has no folder, so it is not in the list.
+  const isNamed = ({ name }) => first?.body.includes(`\n- \`${name}\`: `);
+  const gone = films.filter((film) => film.state === "gone" || (["waits", "held"].includes(film.state) && isNamed(film)));
   const steps = more.map(({ number }) => ({ do: "close", number, text: "An older issue has these films." }));
   // With no answer for a film, nobody knows that it is back.
   const isSure = films.every(({ state }) => state !== "unknown");

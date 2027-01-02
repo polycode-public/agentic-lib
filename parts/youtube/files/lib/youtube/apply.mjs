@@ -16,6 +16,11 @@ async function readBack(youtube, id, sleep) {
   for (let looks = 1; ; looks += 1) {
     const [video] = await youtube.videos([id]);
     const state = video?.status.uploadStatus;
+    // The body of the upload says "unlisted". This is for the day on which YouTube does something else with it.
+    if (video?.status.privacyStatus === "public") {
+      await youtube.status(id, video.status, "unlisted");
+      throw new Error(`YouTube made ${addressOf(id)} public, and nobody said yes. It is unlisted again, and the run stopped. Look at the channel in YouTube Studio before you run a command again.`);
+    }
     if (["failed", "rejected", "deleted"].includes(state)) throw new Error(`YouTube did not keep ${addressOf(id)}: ${state}, ${video.status.failureReason ?? video.status.rejectionReason ?? "with no reason"}`);
     if (video && (state === "processed" || isHeld(video))) return video;
     if (looks === LOOKS) throw new Error(`YouTube still reads ${addressOf(id)}. Run bin/youtube plan later.`);

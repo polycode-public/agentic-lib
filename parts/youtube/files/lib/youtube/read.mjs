@@ -29,7 +29,10 @@ export async function readLive({ youtube, films, channel, fetch }) {
     const live = own.find((one) => one.id === id) ?? own.find((one) => one.snippet.title === title);
     if (live) playlists.set(title, { ...live, items: await youtube.playlistItems(live.id) });
   }
+  // A film can be on the channel and in no file: a run was stopped after the upload, or nobody committed upload.json.
+  const isNew = films.some(({ upload, recording }) => !upload || upload.recording !== recording);
+  const unnamed = isNew ? (await youtube.allFilms()).filter(({ id }) => !ids.includes(id)) : [];
   const pages = new Map();
   for (const film of films) if (film.upload?.old?.length > 0) pages.set(film.name, await readPages(film, fetch));
-  return { videos, playlists, pages };
+  return { videos, playlists, pages, unnamed };
 }

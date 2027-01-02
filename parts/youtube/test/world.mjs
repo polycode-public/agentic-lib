@@ -20,6 +20,7 @@ export const load = (path) => import(join(laid, path));
 const { main } = await load("lib/youtube/program.mjs");
 
 export const CHANNEL = `UC${"a".repeat(22)}`;
+const UPLOADS = `UU${"a".repeat(22)}`;
 const answer = (status, body, headers) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers });
 const refuse = (status, reason) => answer(status, { error: { errors: [{ reason }], message: "secret detail" } });
 const hash = (text) => createHash("sha256").update(text).digest("hex");
@@ -81,7 +82,12 @@ export class Standin {
   #api(method, resource, { searchParams }, body) {
     const sent = method !== "GET" && body?.startsWith("{") ? JSON.parse(body) : undefined;
     const ids = (searchParams.get("id") ?? "").split(",");
-    if (resource === "channels") return answer(200, { items: [{ id: CHANNEL, snippet: { title: "The channel" } }] });
+    if (resource === "channels") return answer(200, { items: [{ id: CHANNEL, snippet: { title: "The channel" }, contentDetails: { relatedPlaylists: { uploads: UPLOADS } } }] });
+    // The list of all films of the channel. A channel with no film has none.
+    if (resource === "playlistItems" && method === "GET" && searchParams.get("playlistId") === UPLOADS) {
+      const own = [...this.videos.values()].map(({ id, snippet, status }) => ({ snippet: { title: snippet.title, resourceId: { videoId: id } }, status: { privacyStatus: status.privacyStatus } }));
+      return own.length > 0 ? answer(200, { items: own }) : refuse(404, "playlistNotFound");
+    }
     if (resource === "videos" && method === "GET") return answer(200, { items: ids.flatMap((id) => this.videos.get(id) ?? []) });
     if (resource === "videos" && method === "POST") {
       const path = `/session/${this.#sessions.size + 1}`;

@@ -218,7 +218,8 @@ test("the films go to one pre-release, and a second run changes the one comment"
     assert.equal(isRed, false, publish.output);
   }
   const { release, assets, comments, calls } = world.github();
-  assert.deepEqual([release.tag_name, release.prerelease, release.make_latest, release.target_commitish], ["films", true, "false", second]);
+  assert.deepEqual([release.tag_name, release.prerelease, release.make_latest], ["films", true, "false"]);
+  assert.ok(!("target_commitish" in release), "GitHub can refuse a commit whose workflows differ from main");
   assert.equal(calls.filter((call) => call === "api --method POST repos/owner/app/releases").length, 1);
   const name = `contact-${second.slice(0, 12)}`;
   assert.deepEqual(assets.map((asset) => asset.name).sort(), [`${name}.film.json`, `${name}.mp4`, `${name}.vtt`]);

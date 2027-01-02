@@ -37,6 +37,23 @@ test("no command but publish sends anything that opens a film", async () => {
   assert.deepEqual(world.youtube.writes.filter(opens), []);
 });
 
+test("an upload that YouTube shows as public is closed at once, also while YouTube still reads it", async () => {
+  for (const uploadStatus of ["uploaded", "processed"]) {
+    const world = await newWorld({ films: ["contact", "orders"] });
+    const { youtube } = world;
+    youtube.before = ({ resource, method, url }) => {
+      const video = resource === "videos" && method === "GET" && youtube.videos.get(url.searchParams.get("id"));
+      if (video && !youtube.writes.some((one) => one.resource === "videos" && one.method === "PUT")) Object.assign(video.status, { privacyStatus: "public", uploadStatus });
+      return undefined;
+    };
+    const { status, out } = await world.run("apply");
+    assert.equal(status, 1, out);
+    assert.match(out, /YouTube made \S+ public, and nobody said yes\. It is unlisted again/);
+    assert.equal(youtube.videos.get(world.upload("contact").id).status.privacyStatus, "unlisted");
+    assert.equal(youtube.captions.size, 0, "the run stopped");
+  }
+});
+
 test("publish makes the one film public after the person types its name, and keeps the rest of its status", async () => {
   const world = await newWorld({ films: ["contact", "orders"] });
   await world.run("apply");

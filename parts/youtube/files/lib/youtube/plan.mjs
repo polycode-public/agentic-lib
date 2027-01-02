@@ -33,8 +33,11 @@ function textSteps(film, upload) {
   return steps;
 }
 
-function uploadSteps(film, notes) {
-  if (!film.recording) notes.push(`${film.name}: film.json names no recording. Run bin/youtube take`);
+function uploadSteps(film, live, notes) {
+  // A private one is an old recording that the program took back.
+  const twin = live.unnamed.find(({ title, privacyStatus }) => textOf(title) === film.title && privacyStatus !== "private");
+  if (twin) notes.push(`${film.name}: no upload, because ${addressOf(twin.id)} is on the channel with its title, and no file names it. When it is this film, run bin/youtube adopt ${film.name} ${addressOf(twin.id)}. When it is another one, change one of the titles`);
+  else if (!film.recording) notes.push(`${film.name}: film.json names no recording. Run bin/youtube take`);
   else if (!existsSync(film.video) || digest(readFileSync(film.video)) !== film.recording) notes.push(`${film.name}: its recording is not at ${film.video}, so there is no upload. Get it, or make it and run bin/youtube take`);
   else {
     const text = `${film.name}: upload the ${film.upload ? `new recording, unlisted. ${addressOf(film.upload.id)} stays until each page has the new address` : "film, unlisted"}`;
@@ -42,6 +45,9 @@ function uploadSteps(film, notes) {
   }
   return [];
 }
+
+// How many people can see a film, from nobody to everybody.
+const OPEN = ["private", "unlisted", "public"];
 
 // An old recording goes when nobody can meet it any more: each page has the new address, and the new film is as open.
 function oldSteps(film, live, notes) {
@@ -55,7 +61,9 @@ function oldSteps(film, live, notes) {
     if (!film.pages) return stays("film.json does not say with pages which pages show the film");
     const late = live.pages.get(film.name).filter(({ good }) => !good);
     if (late.length > 0) return stays(`these pages do not have the new address alone: ${late.map(({ address }) => address).join(", ")}`);
-    if (video.status.privacyStatus !== "unlisted" && live.videos.get(film.upload.id)?.status.privacyStatus === "unlisted") return stays(`the new one is unlisted. A person runs bin/youtube publish ${film.name}`);
+    const { privacyStatus, uploadStatus } = live.videos.get(film.upload.id).status;
+    if (uploadStatus !== "processed") return stays(`YouTube has the new one as ${uploadStatus}`);
+    if (OPEN.indexOf(privacyStatus) < OPEN.indexOf(video.status.privacyStatus)) return stays(`the new one is ${privacyStatus}. ${privacyStatus === "private" ? "A person looks at it in YouTube Studio" : `A person runs bin/youtube publish ${film.name}`}`);
     return [{ do: "old", film, id, status: video.status, units: UNITS.write, text: `${film.name}: make the old ${addressOf(id)} private` }];
   });
 }
@@ -125,7 +133,7 @@ export function planOf({ films, channel, live, audited = false }) {
       continue;
     }
     if (!upload || upload.recording !== film.recording || (upload.held && audited)) {
-      const own = uploadSteps(film, notes);
+      const own = uploadSteps(film, live, notes);
       if (own.length > 0 && isBlocked) notes.push(`${film.name}: no upload, because Google holds the uploads of this project as private. The skill youtube says what to do`);
       else if (own.length > 0 && !tested) {
         steps.push(...own);

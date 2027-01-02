@@ -75,8 +75,12 @@ export class GitHub {
     return from?.full_name === this.#repository && branch === "main" && commit === version && !event.startsWith("pull_request");
   }
 
-  /** The release of the films. It is a pre-release, so the newest version of the repository stays "Latest". */
-  release(version) {
+  /**
+   * The release of the films. It is a pre-release, so the newest version of the repository stays "Latest". Its tag goes to the newest
+   * commit of the default branch, because GitHub refuses another commit whose workflows differ, when the token has no right on workflows:
+   * https://docs.github.com/en/rest/releases/releases#create-a-release
+   */
+  release() {
     let found;
     try {
       found = this.#api(`releases/tags/${RELEASE}`);
@@ -86,7 +90,7 @@ export class GitHub {
     if (found && found.author?.login !== BOT) throw new Error(`The release "${RELEASE}" is not one of this workflow. Give it another tag, and start deploy-film again.`);
     if (found) return found;
     const body = "The films that prove the deploys, one for each journey whose pages a deploy changed. The name of a file has the commit that the live address served. This is no version of the software.";
-    return this.#api("releases", { method: "POST", body: { tag_name: RELEASE, target_commitish: version, name: "Films of the deploys", body, prerelease: true, make_latest: "false" } });
+    return this.#api("releases", { method: "POST", body: { tag_name: RELEASE, name: "Films of the deploys", body, prerelease: true, make_latest: "false" } });
   }
   assets = (release) => this.#all(`releases/${release.id}/assets`);
   remove = (asset) => this.#api(`releases/assets/${asset.id}`, { method: "DELETE" });

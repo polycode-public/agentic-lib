@@ -134,6 +134,24 @@ test("an old recording goes only when each page has the new address and the new 
   assert.deepEqual(world.upload("contact").old, []);
 });
 
+test("an old recording stays while the new one is private, or while YouTube did not keep the new one", async () => {
+  for (const [state, why] of [[{ privacyStatus: "private" }, /the new one is private/], [{ privacyStatus: "public", uploadStatus: "rejected" }, /YouTube has the new one as rejected/], [{ privacyStatus: "public", uploadStatus: "uploaded" }, /YouTube has the new one as uploaded/]]) {
+    const world = await newWorld();
+    const { youtube } = world;
+    world.change("youtube/films/contact/film.json", { pages: [] });
+    await world.run("apply");
+    const { id: old } = world.upload("contact");
+    youtube.videos.get(old).status.privacyStatus = "public";
+    world.record("contact", "two");
+    await world.take("contact");
+    await world.run("apply");
+    Object.assign(youtube.videos.get(world.upload("contact").id).status, state);
+    const { out } = await world.run("apply");
+    assert.match(out, why);
+    assert.equal(youtube.videos.get(old).status.privacyStatus, "public", JSON.stringify(state));
+  }
+});
+
 test("a film that is gone is named, and nothing is uploaded in its place", async () => {
   const world = await newWorld();
   await world.run("apply");
@@ -205,6 +223,36 @@ test("a run that stops after the upload does not upload the film again", async (
   assert.equal((await world.run("apply")).status, 0);
   assert.equal(world.youtube.videos.size, 1);
   assert.equal(world.youtube.captions.size, 1);
+});
+
+test("a film that is on the channel and in no file is not uploaded again", async () => {
+  // The program was stopped after the upload, or another clone of the repository made it and nobody committed the files.
+  const world = await newWorld({ films: ["contact", "orders"] });
+  await world.run("apply");
+  const { id } = world.upload("contact");
+  world.write("youtube/films/contact/upload.json", "null");
+  const { status, out } = await world.run("apply");
+  assert.equal(status, 0, out);
+  assert.match(out, new RegExp(`note: contact: no upload, because https://youtu\\.be/${id} is on the channel with its title, and no file names it`));
+  assert.deepEqual([...world.youtube.videos.values()].map(({ snippet }) => snippet.title), ["How to contact", "How to orders"]);
+  assert.equal((await world.run("adopt", "contact", `https://youtu.be/${id}`)).status, 0);
+  await world.run("apply");
+  assert.match((await world.run("plan")).out, /The channel is as the files say/);
+
+  // An old recording that the program made private is no such film.
+  world.youtube.videos.get(id).status.privacyStatus = "private";
+  world.write("youtube/films/contact/upload.json", "null");
+  await world.run("apply");
+  assert.equal(world.youtube.videos.size, 3);
+});
+
+test("an upload whose answer has no address stops, and is not written as an upload", async () => {
+  const world = await newWorld();
+  world.youtube.before = ({ url, body }) => (url.pathname.startsWith("/session/") && body ? new Response("{}") : undefined);
+  const { status, out } = await world.run("apply");
+  assert.equal(status, 1);
+  assert.match(out, /YouTube took the film and gave no address/);
+  assert.equal(world.upload("contact"), null);
 });
 
 test("an upload whose connection breaks goes on, and captions wait until YouTube knows the film", async () => {

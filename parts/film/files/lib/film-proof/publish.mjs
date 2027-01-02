@@ -64,7 +64,7 @@ export function publish({ films, folder, commits, version, runUrl, github, say }
 
   let links = [];
   if (made.length > 0) {
-    const release = github.release(version);
+    const release = github.release();
     for (const asset of tooOld(github.assets(release), files.length)) {
       say(`The film file ${asset.name} goes, because a release holds 1000 files.`);
       github.remove(asset);
