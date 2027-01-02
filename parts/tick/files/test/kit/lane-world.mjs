@@ -4,6 +4,7 @@
 // A world for the tests of a wave set in the cloud: two repositories as clones of bare origins, and a `gh` that is a
 // program and answers from a file. With `alone` there is one repository, which is the factory and the product. Its tests are in files of their own, because node runs files side by side.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

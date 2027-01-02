@@ -4,6 +4,7 @@
 // `update --here`, with a stand-in for gh that answers from a file, in a copy of a template and in a repository that got
 // another name.
 
+import "../kit/test/kit/own-env.mjs";
 import { spawnSync } from "child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
@@ -43,7 +44,7 @@ beforeEach(() => {
   repo = newRepository();
   writeFileSync(
     join(programs, "gh"),
-    `#!/bin/sh\necho "$*" >> ${programs}/calls\n[ -f ${programs}/answer ] && cat ${programs}/answer\n`,
+    `#!/bin/sh\ncd "${programs}"\necho "$*" >> calls\n[ -f answer ] && cat answer\n`,
     { mode: 0o755 },
   );
 });

@@ -5,6 +5,7 @@
 // AWS is the stand-in of the part aws with a folder as S3. The address serves that folder through the edge functions that the
 // last deploy put live.
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

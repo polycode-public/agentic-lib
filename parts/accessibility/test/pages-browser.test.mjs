@@ -5,6 +5,7 @@
 // Playwright. Where it is absent, they are skipped. Run them on a machine that has it:
 //   node --test parts/accessibility/test/pages-browser.test.mjs
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { join } from "node:path";

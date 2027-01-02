@@ -3,6 +3,7 @@
 
 // bin/orient makes a skill from the table and the checkout of a repository, in an estate of its own.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

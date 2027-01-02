@@ -3,6 +3,7 @@
 
 // The map from INTENT.md to the plans, and the forms that the skill build-intent gives.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

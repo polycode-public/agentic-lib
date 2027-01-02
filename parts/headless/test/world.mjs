@@ -19,6 +19,7 @@ export const CAPS = { HEADLESS: "on", HEADLESS_USD_RUN: "1", HEADLESS_USD_DAY: "
 export function layFiles(parts = ["github-settings", "headless"]) {
   const folder = mkdtempSync(join(tmpdir(), "headless-"));
   for (const name of ["lib", ".claude/skills"]) cpSync(at(`../../../kit/${name}`), join(folder, name), { recursive: true });
+  cpSync(at("../../../kit/test/kit/own-env.mjs"), join(folder, "test/kit/own-env.mjs"));
   for (const part of parts) cpSync(at(`../../${part}/files`), folder, { recursive: true });
   writeFileSync(join(folder, "repositories.toml"), '[supervisor]\nfolder = "app"\ngithub = "owner/app"\n');
   writeFileSync(join(folder, "NEXT.md"), "# NEXT\n\n## Human-driven\n");

@@ -6,6 +6,7 @@
 // Discipline heading, which ends the board rows, comes after Blocked. Each row has a label of its own and names a
 // repository. With no NEXT.md there is nothing to check. The skills run this file alone after a change of the board.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";

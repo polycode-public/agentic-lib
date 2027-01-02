@@ -4,6 +4,7 @@
 // The film as the proof of a deploy, from the record of the deploy to the comment: a repository with its history, a live address on
 // this machine and a stand-in for gh. The films themselves are files of a stand-in for bin/film, but in the last test.
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

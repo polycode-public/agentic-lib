@@ -4,6 +4,7 @@
 // A small package for the tests of the kit commands: this repository's bin/, src/ and seeds/, with a fixture kit and a
 // fixture part. Each test runs the real command line of that package on a temporary repository.
 
+import "../kit/test/kit/own-env.mjs";
 import { spawnSync } from "child_process";
 import {
   chmodSync,

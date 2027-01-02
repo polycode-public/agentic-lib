@@ -3,6 +3,7 @@
 
 // Run: node --test .claude/hooks/compact-ready-at-limit.test.mjs
 
+import "../../test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

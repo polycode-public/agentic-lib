@@ -4,6 +4,7 @@
 // The commands relay-* through new-cloud-session.sh of the part cloud-workers, with a real key and programs in the place of
 // `aws` and `curl`. The signatures are read by the same code that the relay runs.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

@@ -3,6 +3,7 @@
 
 // Runs the script of the workflow keepalive against the fake `gh`.
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";

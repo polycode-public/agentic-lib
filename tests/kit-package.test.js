@@ -3,6 +3,7 @@
 
 // The kit as npm delivers it: `npm pack`, unpack, and run the command from there.
 
+import "../kit/test/kit/own-env.mjs";
 import { execFileSync, spawnSync } from "child_process";
 import { cpSync, mkdirSync } from "fs";
 import { join } from "path";

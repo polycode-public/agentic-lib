@@ -3,6 +3,7 @@
 
 // The parts: their manifests, their catalogue, and `list`, `add` and `remove`.
 
+import "../kit/test/kit/own-env.mjs";
 import { spawnSync } from "child_process";
 import { existsSync, readFileSync, rmSync, symlinkSync } from "fs";
 import { join } from "path";
@@ -270,6 +271,57 @@ describe("a program that asks whether it was started", () => {
       "if (import.meta.url === pathToFileURL(process.argv[1]).href) {",
     ])
       expect(wrongIn(wrong)).toEqual([1]);
+  });
+});
+
+// What a person set for their own git and shell does not reach a test that imports own-env.mjs. A kit repository runs its tests
+// before each push, so without it that person's push is refused.
+describe("a test that starts a program", () => {
+  const OWN = "test/kit/own-env.mjs";
+  const LAID = ["kit", ...partNames().map((name) => `parts/${name}/files`)];
+  const IMPORTS = /(?:^(?:import|export)\b(?:[^"';]*?\bfrom)?\s*"([^"]+)")|(?:\bimport\("([^"]+)"\))/gm;
+
+  // The file that an import names, in this repository or, for a file that is laid, at its path there.
+  function resolved(from, name) {
+    const path = join(from, "..", name);
+    if (existsSync(join(ROOT, path))) return path;
+    const own = LAID.find((folder) => path.startsWith(`${folder}/`));
+    const place = own && LAID.find((folder) => existsSync(join(ROOT, folder, path.slice(own.length + 1))));
+    return place && join(place, path.slice(own.length + 1));
+  }
+  // Each file and each module of Node that a file reaches by its imports. `text` is for a file that is not there.
+  function reached(path, text = read(ROOT, path), seen = new Set([path])) {
+    for (const [, name, later] of text.matchAll(IMPORTS)) {
+      const spec = name ?? later;
+      const next = spec.startsWith(".") ? resolved(path, spec) : spec.replace(/^node:/, "");
+      if (!next || seen.has(next)) continue;
+      seen.add(next);
+      if (/\.m?js$/.test(next) && spec.startsWith(".")) reached(next, read(ROOT, next), seen);
+    }
+    return seen;
+  }
+  const isOpen = (found) => found.has("child_process") && !found.has(`kit/${OWN}`);
+  const TESTS = ["kit", "parts", "tests"].flatMap((folder) =>
+    Object.keys(tree(join(ROOT, folder)))
+      .map((path) => `${folder}/${path}`)
+      .filter((path) => /\.test\.m?js$/.test(path) || ["tests/laid.mjs", "tests/installed.mjs"].includes(path)),
+  );
+
+  it("does not get the settings of the person: it imports own-env.mjs, or a file that does", () => {
+    expect(TESTS.length).toBeGreaterThan(100);
+    expect(TESTS.filter((path) => isOpen(reached(path)))).toEqual([]);
+  });
+
+  it("is found when it starts git by itself, by a file beside it or by a file of the kit", () => {
+    const open = (path, ...names) =>
+      isOpen(reached(path, names.map((name) => `import { x } from "${name}";\n`).join("")));
+    expect(open("parts/film/test/new.test.mjs", "node:child_process")).toBe(true);
+    expect(open("parts/film/test/new.test.mjs", "node:child_process", `../../../kit/${OWN}`)).toBe(false);
+    expect(open("parts/film/test/new.test.mjs", "node:child_process", "./world.mjs")).toBe(false);
+    expect(open("parts/tick/files/test/kit/new.test.mjs", "../../lib/state/run.mjs")).toBe(true);
+    expect(open("parts/tick/files/test/kit/new.test.mjs", "../../lib/state/run.mjs", "./own-env.mjs")).toBe(false);
+    expect(open("tests/new.test.js", "child_process")).toBe(true);
+    expect(open("tests/new.test.js", "node:fs")).toBe(false);
   });
 });
 

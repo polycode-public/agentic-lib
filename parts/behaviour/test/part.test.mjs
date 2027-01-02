@@ -3,6 +3,7 @@
 
 // The configuration, the example server and the split by time, with no browser.
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, symlinkSync } from "node:fs";

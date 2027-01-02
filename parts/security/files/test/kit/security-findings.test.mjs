@@ -3,6 +3,7 @@
 
 // The folder that the security skills write their findings to is one that git ignores.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";

@@ -3,6 +3,7 @@
 
 // Nothing becomes public without the command publish and the yes of a person.
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";

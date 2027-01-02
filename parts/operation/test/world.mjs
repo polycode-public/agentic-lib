@@ -4,6 +4,7 @@
 // The files of this part and of the parts that it needs, laid together, with the stand-ins of programs.mjs and a live address on this
 // machine that a test can stop and start.
 
+import "../../../kit/test/kit/own-env.mjs";
 import { spawn } from "node:child_process";
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -18,6 +19,7 @@ export const alarm = (what, StateValue, more = {}) => ({ region: "eu-west-2", Al
 export function layFiles(parts = ["behaviour", "aws", "github-settings", "deploy", "operation"]) {
   const folder = mkdtempSync(join(tmpdir(), "operation-"));
   cpSync(at("../../../kit/lib"), join(folder, "lib"), { recursive: true });
+  cpSync(at("../../../kit/test/kit/own-env.mjs"), join(folder, "test/kit/own-env.mjs"));
   for (const part of parts) cpSync(at(`../../${part}/files`), folder, { recursive: true });
   // package.json has fragments of two parts. The tests need its type alone.
   cpSync(at("../../behaviour/files/package.json"), join(folder, "package.json"));

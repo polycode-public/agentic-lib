@@ -4,6 +4,7 @@
 // Runs the jobs of transform.yml, step by step, as runners do: each job in folders of its own, against a local bare
 // repository, with a stand-in for `gh` that answers from files, and one for `claude` that changes files.
 
+import "../kit/test/kit/own-env.mjs";
 import { spawnSync } from "child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";

@@ -4,6 +4,7 @@
 // A code name says what it names: a wave set, or a cloud worker. So no word is in two lists. The list of the wave sets is
 // the kit's .claude/skills/do-next/code-names.txt, and the lists of the workers are in the skill new-cloud-session.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

@@ -3,6 +3,7 @@
 
 // The lines of bin/watch-ci, which the skill watch reads, against a gh that refuses GraphQL.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";

@@ -4,6 +4,7 @@
 // The plans of this repository have the form that the skill write-plan gives. The skills run this file alone after a change
 // of a plan.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

@@ -4,6 +4,7 @@
 // Each stack of infra/stacks/ is synthesised and held to infra/lib/rules.mjs. It calls no AWS and needs no account: with no
 // aws_account in repositories.toml it takes the example number of AWS's own documents.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

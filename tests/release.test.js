@@ -3,6 +3,7 @@
 
 // release.yml is the first user of the part npm: its jobs are those of the part's workflow, and the move of the major tag.
 
+import "../kit/test/kit/own-env.mjs";
 import { execFileSync, spawnSync } from "child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";

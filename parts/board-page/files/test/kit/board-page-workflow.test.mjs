@@ -4,6 +4,7 @@
 // The workflow board-page.yml: its fetch, run as it stands in the file against a small repository, its deploy, the files that renew the
 // page, and the two checks that the page stays private.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";

@@ -5,6 +5,7 @@
 // the stand-ins of the part aws. The address of the world is a server on this machine that runs the function which the last
 // deploy put live, so a journey in a real browser sees what a person would see.
 
+import "../../../kit/test/kit/own-env.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";

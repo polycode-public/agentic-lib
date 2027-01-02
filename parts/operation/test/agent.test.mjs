@@ -3,6 +3,7 @@
 
 // The agent: its switch, its budget, what it gets to read, and what of its answer reaches GitHub. No model runs here.
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";

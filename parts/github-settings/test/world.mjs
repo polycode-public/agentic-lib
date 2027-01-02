@@ -3,6 +3,7 @@
 
 // A repository in a temporary folder with the files of the part, and a GitHub that is one file.
 
+import "../../../kit/test/kit/own-env.mjs";
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

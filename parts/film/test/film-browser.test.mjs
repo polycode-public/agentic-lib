@@ -5,6 +5,7 @@
 // one is absent, as in this package's CI, they are skipped:
 //   node --test "parts/film/test/*-browser.test.mjs"
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

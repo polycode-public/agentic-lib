@@ -3,6 +3,7 @@
 
 // The holding page on the stack hello and on an API that has a sign-in.
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";

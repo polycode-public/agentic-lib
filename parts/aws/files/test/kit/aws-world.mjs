@@ -6,6 +6,7 @@
 // call that they do not know fails, so a new call of a program shows in the tests. `cdk deploy --app <folder>` puts the
 // templates of the folder in the world with a copy of each function beside the file, so that a test can serve what is live.
 
+import "./own-env.mjs";
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

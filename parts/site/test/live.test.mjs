@@ -3,6 +3,7 @@
 
 // The edge functions, the copy of the files, and each live proof against a stand-in on this machine: a right one and one with a fault.
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";

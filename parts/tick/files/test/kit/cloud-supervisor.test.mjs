@@ -4,6 +4,7 @@
 // The set-up of the supervisor in the cloud: the calls for a product beside the supervisor and for a repository that is its
 // own supervisor, the calls of a second set-up, and the address of the form that starts a set.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -77,7 +78,7 @@ test("a repository that is its own supervisor is the one source, and its prompts
 
 test("the guard refuses a push to main after a cd, which is why the prompt of one repository has none", () => {
   const ask = (command) => spawnSync(process.execPath, [join(HERE, ".claude/hooks/guard-push.mjs")], { encoding: "utf8", input: JSON.stringify({ cwd: HERE, tool_input: { command } }) }).stdout;
-  assert.match(ask(`cd ${HERE} && git push origin main`), /a command of its own/);
+  assert.match(ask(`cd "${HERE}" && git push origin main`), /a command of its own/);
   assert.doesNotMatch(ask("git push origin main"), /a command of its own/);
 });
 

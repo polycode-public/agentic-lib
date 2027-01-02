@@ -5,6 +5,7 @@
 // Playwright. Where that is absent, the tests are skipped:
 //   node --test parts/design/test/pages-browser.test.mjs
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";

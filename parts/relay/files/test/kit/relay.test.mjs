@@ -4,6 +4,7 @@
 // The relay process and its listener, with a WebSocket server on this machine and no call to GitHub, AWS or the
 // live relay.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

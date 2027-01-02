@@ -3,6 +3,7 @@
 
 // The scans with the real gitleaks. The false key is made when the test runs, so that no scan stops on this file.
 
+import "../../../kit/test/kit/own-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, readFileSync, symlinkSync } from "node:fs";

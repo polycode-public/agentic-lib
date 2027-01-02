@@ -4,6 +4,7 @@
 // The commands of new-cloud-session.sh in an estate of its own: a repository `app` with workers beside a supervisor. A folder
 // of bare repositories stands in the place of GitHub, and a program answers for `gh`.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";

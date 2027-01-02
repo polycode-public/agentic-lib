@@ -3,6 +3,7 @@
 
 // The parsers of the state file, over text of the form that each source prints.
 
+import "./own-env.mjs";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
