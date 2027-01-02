@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2025-2026 Polycode Limited
 import { describe, it, expect } from "vitest";
-import { existsSync, readFileSync, readdirSync } from "fs";
+import { spawnSync } from "child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
 import { join } from "path";
 import yaml from "js-yaml";
 import { workflowFindings } from "../parts/security-checks/files/lib/security-checks/workflows.mjs";
@@ -54,10 +56,33 @@ const ALL = [
   .flatMap((folder) => readdirSync(join(ROOT, folder)).map((name) => `${folder}/${name}`))
   .filter((path) => path.endsWith(".yml"));
 
+// The lines, but for comments, with a host of ours or with an address that is a default: `default: https://...`, `|| 'https://...'`.
+function hostsIn(text) {
+  const lines = text.split("\n").filter((line) => !line.trimStart().startsWith("#"));
+  return lines.filter(
+    (line) => /polycode\.co\.uk|intent[iï]on\.com/.test(line) || /(?:default:|\|\|) ?["']?https?:/.test(line),
+  );
+}
+
+it("a host of ours and an address that is a default are found, and a comment passes", () => {
+  for (const wrong of [
+    'default: "https://graph.example.com"',
+    "URL: ${{ vars.URL || 'https://graph.example.com' }}",
+    "run: curl https://graph.polycode.co.uk/x",
+  ])
+    expect(hostsIn(wrong), wrong).toHaveLength(1);
+  expect(hostsIn("# see https://graph.polycode.co.uk\nURL: ${{ vars.URL }}\n")).toEqual([]);
+});
+
 describe.each(ALL)("%s", (path) => {
   const text = readFileSync(join(ROOT, path), "utf8");
   const workflow = yaml.load(text);
   const steps = Object.values(workflow.jobs).flatMap((job) => job.steps ?? []);
+
+  // A key goes to the address that a run uses. So the person gives each address, and a run with none sends nothing.
+  it("has no host of ours, and no address as the default of an input or a variable", () => {
+    expect(hostsIn(text)).toEqual([]);
+  });
 
   it("has no expression in a script, so a value of an event or an input is no code", () => {
     const scripts = steps.flatMap((step) => [step.run, step.with?.script]).filter(Boolean);
@@ -138,6 +163,39 @@ describe("the secrets of the reusable workflows", () => {
       );
     },
   );
+});
+
+describe("summary-export.yml", () => {
+  const { steps, env } = yaml.load(readFileSync(join(WF, "summary-export.yml"), "utf8")).jobs.export;
+  // The first step, as a runner starts it: { code, out, skips }.
+  function guard(given) {
+    const folder = mkdtempSync(join(tmpdir(), "summary-"));
+    const output = join(folder, "output");
+    writeFileSync(output, "");
+    const { status, stdout } = spawnSync("bash", ["-e", "-c", steps[0].run], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, KEY: "", GID: "", MARGINALIA_URL: "", ...given },
+    });
+    const skips = readFileSync(output, "utf8").includes("skip=true");
+    rmSync(folder, { recursive: true });
+    return { code: status, out: stdout, skips };
+  }
+
+  it("stops before it sends the key when no address is set, and names the variable", () => {
+    const { code, out } = guard({ KEY: "k", GID: "g" });
+    expect(code).toBe(1);
+    expect(out).toMatch(/Set the repository variable MARGINALIA_BASE_URL.*Nothing was sent/);
+    expect(steps[0].run).not.toContain("curl");
+  });
+
+  it("goes on with an address, from the input or the variable, and leaves a repository with no graph alone", () => {
+    expect(env.MARGINALIA_URL).toBe("${{ inputs.marginalia_url || vars.MARGINALIA_BASE_URL }}");
+    expect(guard({ KEY: "k", GID: "g", MARGINALIA_URL: "https://graph.example.com" })).toMatchObject({
+      code: 0,
+      skips: false,
+    });
+    expect(guard({})).toMatchObject({ code: 0, skips: true });
+  });
 });
 
 describe("init.yml — the reusable seed refresh", () => {

@@ -13,10 +13,11 @@ name: summary-export
 on:
   workflow_call:
     inputs:
+      # The address of your graph server. Without it, the repository variable MARGINALIA_BASE_URL gives it. There is no default,
+      # because the run sends the key there.
       marginalia_url:
         type: string
         required: false
-        default: "https://marginalia.polycode.co.uk"
     # Each one is optional. A caller of another organisation passes them by name, because `secrets: inherit` goes to a workflow
     # of its own organisation or enterprise alone.
     secrets:
@@ -34,7 +35,7 @@ jobs:
     env:
       GID: ${{ secrets.MARGINALIA_GRAPH_ID }}
       KEY: ${{ secrets.MARGINALIA_API_KEY }}
-      MARGINALIA_URL: ${{ inputs.marginalia_url }}
+      MARGINALIA_URL: ${{ inputs.marginalia_url || vars.MARGINALIA_BASE_URL }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Guard — skip if not bound to a graph
@@ -43,6 +44,9 @@ jobs:
           if [ -z "${KEY}" ] || [ -z "${GID}" ]; then
             echo "Not bound to a marginalia graph (MARGINALIA_GRAPH_ID/API_KEY unset) — skipping."
             echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif [ -z "${MARGINALIA_URL}" ]; then
+            echo "::error::MARGINALIA_API_KEY is set, and no address of a graph server is. Set the repository variable MARGINALIA_BASE_URL, or give the input marginalia_url. Nothing was sent."
+            exit 1
           fi
 
       - name: Checkout
