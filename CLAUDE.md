@@ -49,7 +49,7 @@ This repository holds no plan. A new requirement of the user goes in a plan of t
 4. Run `npm run catalogue` after a change to a part.
 5. Try it: `node bin/agentic-lib.js init --target <empty folder>`, then `check`.
 
-**No name of one estate goes in `kit/` or `parts/`**: no name of a product or a repository, no account number, address, session id or path of a machine. `tests/kit-names.test.js` checks them. A file that comes from another repository gets a line in `NOTICE`.
+**No name of one estate goes in `kit/` or `parts/`**: no name of a product or a repository, no account number, address, session id or path of a machine. `tests/kit-names.test.js` checks them. The one exception is the address of the published template in `parts/aws/files/lib/onboard/published.json`, by the operator on 2027-01-02. A file that comes from another repository gets a line in `NOTICE`.
 
 A part claims few keys of a merged file. The kit leaves the script `test` to the part `engine`.
 

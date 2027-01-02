@@ -96,6 +96,14 @@ function shortNamesOf(line) {
 // The text of this skill is not ours, and NOTICE names its source.
 const THEIRS = "parts/design/files/.claude/skills/ui-ux-pro-max/";
 
+// The one exception: the address of the published template, which holds the name and the account of its bucket. It counts as
+// that exact address, in that one file. The operator agreed to it on 2027-01-02.
+const PUBLISHED = { path: "parts/aws/files/lib/onboard/published.json", address: "966528b153afa0da" };
+const withoutPublished = (path, text) =>
+  path === PUBLISHED.path
+    ? text.replace(/"(https:[^"]+)"/g, (found, address) => (hash(address) === PUBLISHED.address ? '""' : found))
+    : text;
+
 function problemsIn(text, names = NAMES, shortNames = SHORT_NAMES) {
   const own = ALLOWED.reduce((rest, allowed) => rest.replace(allowed, ""), text);
   return own.split("\n").flatMap((line, index) => {
@@ -114,7 +122,9 @@ describe("the names of the estate that the kit comes from", () => {
   it.each(["kit", "parts"])("are in no file of %s/, and in no path", (folder) => {
     const ours = Object.keys(tree(join(ROOT, folder))).filter((path) => !`${folder}/${path}`.startsWith(THEIRS));
     const problems = ours.flatMap((path) =>
-      problemsIn(`${path}\n${readFileSync(join(ROOT, folder, path), "utf8")}`).map(
+      problemsIn(
+        `${path}\n${withoutPublished(`${folder}/${path}`, readFileSync(join(ROOT, folder, path), "utf8"))}`,
+      ).map(
         (problem) =>
           `${folder}/${path}, line ${problem.replace(/^\d+/, (line) => (line === "1" ? "0 (its path)" : line - 1))}`,
       ),
@@ -131,6 +141,17 @@ describe("the names of the estate that the kit comes from", () => {
     ["mail someone", "@company", ".co.uk now"],
   ])("a line with %s... is found", (...halves) => {
     expect(problemsIn(halves.join(""))).toHaveLength(1);
+  });
+
+  it("the address of the published template passes in its own file alone, and no other address does", () => {
+    const text = readFileSync(join(ROOT, PUBLISHED.path), "utf8");
+    const other = text.replace("/aws-access/", "/other/");
+    expect(other).not.toBe(text);
+    const found = (path, content) => problemsIn(withoutPublished(path, content)).length;
+    expect(found(PUBLISHED.path, text)).toBe(0);
+    expect(found(PUBLISHED.path, other)).toBeGreaterThan(0);
+    expect(found(PUBLISHED.path, text.replace("https:", "http:"))).toBeGreaterThan(0);
+    expect(found("parts/aws/part.toml", text)).toBeGreaterThan(0);
   });
 
   it("a name is found in a longer word with hyphens, in another case, and with a space", () => {
