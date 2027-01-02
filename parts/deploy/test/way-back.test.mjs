@@ -276,4 +276,55 @@ test("the holding page serves with a deploy, and is never the last good version"
   const off = await world.deploy(["change"]);
   assert.ok(off.writes.includes("cdk deploy"), off.text);
 });
+
+test("a refusal of AWS is said in plain words by the deploy and by the way back, with what comes next", async (t) => {
+  const world = await makeRepository(t);
+  world.write(FUNCTION, GOOD("first"));
+  world.commit("first");
+  const reason = `Resource handler returned message: "Specified ReservedConcurrentExecutions for function decreases account's UnreservedConcurrentExecution below its minimum value of [10]. (Service: Lambda, Status Code: 400, Request ID: 1)" (RequestToken: 2, HandlerErrorCode: InvalidRequest)`;
+  world.set({ refusal: { stack: "app-hello", id: "Function76856677", type: "AWS::Lambda::Function", reason } });
+  const one = await push(world);
+  assert.equal(one.failed, "change");
+  for (const { text } of [one.results.at(-1), one.back]) {
+    const last = text.trim().split("\n").at(-1);
+    assert.match(last, /AWS refused Function76856677 \(AWS::Lambda::Function\) of the stack app-hello: Specified ReservedConcurrentExecutions .* of \[10\]\. It is a new stack, and AWS took away what it had made\. The next deploy makes it again/);
+    assert.match(last, /The quota of this account is too small .* `concurrency: null` in site\/settings\.mjs.*https:\/\/eu-west-2\.console\.aws\.amazon\.com\/servicequotas/);
+    assert.doesNotMatch(last, /older fault|cancelled|RequestToken/);
+  }
+  assert.match(one.back.text, /There is nothing to go back to, .*Correct that and push to main: the next deploy starts again by itself\.\n$/);
+
+  world.set({ refusal: null });
+  world.commit("repair");
+  assert.equal((await push(world)).red, false, "the empty stack is no obstacle");
+
+  world.write(FUNCTION, GOOD("second"));
+  world.commit("second");
+  world.set({ refusal: { stack: "app-hello", id: "Site", type: "AWS::CloudFront::Distribution", reason: "Access denied for operation: Your account must be verified before you can add new CloudFront resources." } });
+  const change = await world.deploy(["change"]);
+  assert.match(change.text, /AWS put the stack back to what it was before\. AWS has not verified this account yet\..*support\/home\n$/);
+  world.set({ refusal: null });
+  const back = await world.deploy(["back"]);
+  assert.equal(back.status, 0, back.text);
+  assert.match(back.text, /the last good version, serves again\. AWS refused Site /);
+});
+
+test("a reserve that the quota of the account cannot give is said before anything changes", async (t) => {
+  const world = await makeRepository(t);
+  const hello = readFileSync(`${world.root}/infra/stacks/hello.mjs`, "utf8");
+  world.write("infra/stacks/hello.mjs", hello.replace("memorySize: 128,", "memorySize: 128,\n    reservedConcurrentExecutions: 5,"));
+  world.write(FUNCTION, GOOD("first"));
+  world.commit("first");
+  for (const quota of [10, 14]) {
+    world.set({ quota });
+    const { status, text, writes } = await world.deploy(["change"]);
+    assert.equal(status, 1);
+    assert.match(text, new RegExp(`nothing was changed\\. app-hello reserves 5 .* can run ${quota} at once in eu-west-2`));
+    assert.deepEqual(writes, []);
+  }
+  for (const more of [{ quota: 15 }, { quota: 10, refused: ["lookup-role-111122223333-eu-west-2"] }]) {
+    world.set(more);
+    const { status, text } = await world.deploy(["change", "--force"]);
+    assert.equal(status, 0, text);
+  }
+});
 });

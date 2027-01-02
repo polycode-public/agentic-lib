@@ -58,6 +58,7 @@ export function liveOf(names) {
     aws,
     parameter: Name,
     stacks: (regions) => [...new Set(regions)].flatMap((at) => cloudformation(at, "describe-stacks").Stacks),
+    events: ({ StackId }) => cloudformation(regionOf(StackId), "describe-stack-events", "--stack-name", StackId, "--max-items", "300").StackEvents,
     remove: (id) => cloudformation(regionOf(id), "delete-stack", "--stack-name", id),
     removed: (id) => cloudformation(regionOf(id), "wait", "stack-delete-complete", "--stack-name", id),
 
@@ -71,6 +72,18 @@ export function liveOf(names) {
       }
     },
 
+    // How many requests the functions of the account can work on at once in a region, or null when the deploy role may not ask. The role of
+    // the CDK that looks things up may read it.
+    quota(at) {
+      try {
+        return aws(["lambda", "get-account-settings"], as(`arn:aws:iam::${account}:role/cdk-hnb659fds-lookup-role-${account}-${at}`), at).AccountLimit.ConcurrentExecutions;
+      } catch (error) {
+        if (/AccessDenied/.test(error.message)) return null;
+        throw error;
+      }
+    },
+
+    stack: stackOf,
     outputs(one) {
       const stack = stackOf(one);
       return stack && outputsOf(stack);

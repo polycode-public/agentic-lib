@@ -56,12 +56,12 @@ const RULES = {
     );
   },
   "an error shows the page of the site": (template) => say([configOf(template).CustomErrorResponses?.some(({ ErrorCode, ResponseCode, ResponsePagePath }) => ErrorCode === 403 && ResponseCode === 404 && ResponsePagePath === "/404.html"), "the answer of the bucket is shown"]),
-  "the API refuses a direct request and has a limit": (template) => {
+  "the API refuses a direct request and reserves nothing, as a new account can give nothing": (template) => {
     const urls = of(template, "AWS::Lambda::Url");
     return say(
       [urls.length === 1 && urls[0].AuthType === "AWS_IAM", "its own address is open"],
       [of(template, "AWS::Lambda::Permission").every(({ Principal, SourceArn }) => Principal === "cloudfront.amazonaws.com" && SourceArn), "another one may call it"],
-      [one(template, "AWS::Lambda::Function").ReservedConcurrentExecutions > 0, "no limit on concurrency"],
+      [one(template, "AWS::Lambda::Function").ReservedConcurrentExecutions === undefined, "an account with the quota 10 refuses it"],
       [configOf(template).CacheBehaviors[0].CachePolicyId === "4135ea2d-6df8-44a3-9df3-4b5a84be39ad", "an answer of the API is cached"],
     );
   },
@@ -122,7 +122,7 @@ const FAULTS = [
   [1, "inline scripts are allowed", on("AWS::CloudFront::Function", (p) => (p.FunctionCode = p.FunctionCode.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")))],
   [2, "no error page", config((c) => delete c.CustomErrorResponses)],
   [3, "the address of the function is open", on("AWS::Lambda::Url", (p) => (p.AuthType = "NONE"))],
-  [3, "no limit on concurrency", on("AWS::Lambda::Function", (p) => delete p.ReservedConcurrentExecutions)],
+  [3, "a reserve", on("AWS::Lambda::Function", (p) => (p.ReservedConcurrentExecutions = 1))],
   [3, "the public may call the function", on("AWS::Lambda::Permission", (p) => (p.Principal = "*"))],
   [4, "the limit only counts", acl((p) => (p.Rules[0].Action = { Count: {} }))],
   [4, "a managed rule group only counts", acl((p) => (p.Rules[3].OverrideAction = { Count: {} }))],
@@ -197,6 +197,10 @@ test("a domain comes later: it asks for TLS 1.2, and no value of the address bef
   const elsewhere = templateOf({ values: { domain: { name: "www.example.com", certificate: "arn:aws:acm:us-east-1:111122223333:certificate/x" } } });
   assert.deepEqual(of(elsewhere, "AWS::Route53::RecordSet"), []);
   assert.throws(() => templateOf({ values: { domain: { name: "www.example.com" } } }), /domain needs zone/);
+});
+
+test("one setting keeps a part of the quota for the API", () => {
+  assert.equal(one(templateOf({ values: { concurrency: 5 } }), "AWS::Lambda::Function").ReservedConcurrentExecutions, 5);
 });
 
 test("the firewall by use has no plan, and a value that AWS refuses stops here", () => {

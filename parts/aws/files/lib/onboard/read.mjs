@@ -192,6 +192,7 @@ export function readAccess({ gh, get, own: fileHere, facts, project, catalogue, 
     if (isLive) add(MET, "site", ready);
     else add(UNREAD, "site", `${ready}. The link of the access makes both. When the access is older than the part site, run \`bin/onboard --add-site\``);
     add(UNREAD, "site", "the paid plan of AWS. The person sees the plan at https://console.aws.amazon.com/costmanagement/, and changes it at https://console.aws.amazon.com/billing/home?#/freetier/upgrade: **Upgrade account**");
+    if (!isLive) add(UNREAD, "site", "that AWS lets this account use CloudFront. It refuses some new accounts with \"Your account must be verified\". The deploy says so, and the person then opens a case under Account and billing at https://console.aws.amazon.com/support/home, which costs nothing");
     add(UNREAD, "site", "the mail about the cost. BudgetMail of the access stack sends one for the whole account, after the person confirms the address by the link that AWS mails. The link works for 12 hours, and for a person who is signed in to the account");
     const topic = hasFacts(facts) ? `arn:aws:sns:${SITE_REGION}:${facts.aws_account}:${project}-site-cost` : `the one that ends with ${project}-site-cost`;
     add(UNREAD, "site", `the mail of the alarm of the site, after its first deploy. At https://console.aws.amazon.com/sns/home?region=${SITE_REGION}: **Subscriptions**, **Create subscription**, topic ${topic}, protocol Email. Then confirm the mail`);

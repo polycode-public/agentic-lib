@@ -39,13 +39,14 @@ description: Put a site with an API on the public internet, safe and cheap (Clou
 | Part | Protection |
 |---|---|
 | Files | The bucket is closed to the public, and only this distribution reads it |
-| API | AWS refuses a request to the own address of the function that this distribution did not sign. `concurrency` limits how many run at once, and a function address takes ten times that number in a second |
+| API | AWS refuses a request to the own address of the function that this distribution did not sign. The quota of the account limits how many run at once, or `concurrency` does, and a function address takes ten times that number in a second |
 | Visitors, in prod | `requests` and `apiRequests` in five minutes for each address, and three rule groups of AWS |
 | Cost, in prod | A budget and an alarm on `monthlyDollars`. They send a message and stop nothing |
 
-- A new AWS account can have a small quota of concurrency, and then the deploy fails on `ReservedConcurrentExecutions`. Ask for more in Service Quotas, or set `concurrency: null` until it comes.
+- **The load of the API.** A new AWS account works on 10 requests at once in all its functions of a region, and no function can keep a part of that, so `concurrency` is `null`. AWS raises the quota by itself as the account is used: https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html. The person sees it, and asks for more, at https://us-east-1.console.aws.amazon.com/servicequotas/home/services/lambda/quotas/L-B99A9384. When it is 105 or more, set `concurrency: 5`. Then a flood of this API takes nothing from the other functions. A smaller number than the quota allows is refused before the deploy changes anything.
+- **What a flood of the API costs at most**, with the prices of `us-east-1` on 2027-01-02 and answers of a tenth of a second: a quota of 10 runs at most 100 requests in a second, about 5 dollars in a day. A quota of 1000 is a hundred times that, and `concurrency: 5` is about 2 dollars in a day. In prod the firewall refuses each address above its limit first. Another stage has no firewall, so there the quota, `concurrency` and the budget are all that holds it.
 - On its own name, CloudFront sets the least TLS to 1.0, and nobody can change that. A browser of today uses 1.3. With a domain, the least is 1.2.
-- No page of AWS says whether the limit for an address counts one IPv6 address or a whole /64. So a person with many IPv6 addresses may pass it. The plan charges nothing for more requests, and `concurrency` holds the cost of the API. To turn IPv6 off, put the line `ipv6: false,` in `site/settings.mjs`. Visitors who have IPv6 alone then cannot open the site.
+- No page of AWS says whether the limit for an address counts one IPv6 address or a whole /64. So a person with many IPv6 addresses may pass it. The plan charges nothing for more requests, and the quota or `concurrency` holds the cost of the API. To turn IPv6 off, put the line `ipv6: false,` in `site/settings.mjs`. Visitors who have IPv6 alone then cannot open the site.
 - The rule group `AWSManagedRulesCommonRuleSet` refuses a body above 8 KB. A file that a person sends needs another way.
 
 ## Prove that the live one is safe

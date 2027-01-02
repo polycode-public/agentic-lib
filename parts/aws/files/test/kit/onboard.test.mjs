@@ -261,11 +261,12 @@ test("what a site asks of a person has an address each, and is never said to be 
   const before = siteRows(live);
   assert.ok(before.every(([state]) => state === "not read"), JSON.stringify(before));
   assert.match(before[0][1], /us-east-1.*--add-site/);
-  for (const [index, address] of [[1, "billing/home?#/freetier/upgrade"], [3, "arn:aws:sns:us-east-1:111122223333:app-site-cost"], [4, "Receive CloudWatch Billing Alerts"]]) assert.ok(before[index][1].includes(address), before[index][1]);
-  assert.match(before[2][1], /12 hours/);
-  assert.deepEqual(before.slice(5).map(([, text]) => text.split(".")[0]), ["buy the domain"]);
+  for (const [index, address] of [[1, "billing/home?#/freetier/upgrade"], [2, "https://console.aws.amazon.com/support/home"], [4, "arn:aws:sns:us-east-1:111122223333:app-site-cost"], [5, "Receive CloudWatch Billing Alerts"]]) assert.ok(before[index][1].includes(address), before[index][1]);
+  assert.match(before[3][1], /12 hours/);
+  assert.deepEqual(before.slice(6).map(([, text]) => text.split(".")[0]), ["buy the domain"]);
   const after = siteRows({ ...live, "/contents/infra/stacks/site.mjs?ref=abc": { value: {} } });
   assert.deepEqual(after.map(([state]) => state).slice(0, 2), ["met", "not read"]);
+  assert.equal(after.length, before.length - 1, "a site that is live shows that AWS lets the account use CloudFront");
 });
 
 test("an access that is older than the site gets its step, and a failed deploy names it", () => {

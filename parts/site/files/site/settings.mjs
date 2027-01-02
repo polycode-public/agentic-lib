@@ -25,9 +25,9 @@ export default {
   requests: 2000,
   apiRequests: 300,
 
-  // The requests that the API works on at the same time. It takes at most ten times as many in a second. null sets no limit: a new
-  // AWS account can have a quota that is too small to give a part of it to one function.
-  concurrency: 5,
+  // The requests that the API works on at the same time. null sets no limit of its own, and the quota of the account is the limit: 10 in a new
+  // AWS account, which AWS lets nobody divide. With a larger quota, 5 is enough for a small site. The skill site says how to read the quota.
+  concurrency: null,
 
   // Days that prod keeps the log of the API: 30, 60, 90, 180 or 365.
   logDays: 90,

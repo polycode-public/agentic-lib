@@ -80,6 +80,20 @@ function deployOne(world, folder, { properties, environment }, name) {
   world.stacks = [...world.stacks.filter((other) => other !== before), stack];
 }
 
+// `refusal` is what AWS refuses in one stack: { stack, id, type, reason }. A new stack stays as an empty one, and another keeps what it had.
+function takeBack(world, { properties, environment }, name) {
+  const { id, type, reason } = world.refusal;
+  const before = world.stacks.find(({ StackName, StackStatus }) => StackName === name && StackStatus !== "ROLLBACK_COMPLETE");
+  const at = new Date().toISOString();
+  const stack = { ...(before ?? stackOf(name, properties.tags ?? {}, { region: environment.split("/").at(-1), CreationTime: at })), StackStatus: before ? "UPDATE_ROLLBACK_COMPLETE" : "ROLLBACK_COMPLETE", LastUpdatedTime: at };
+  const word = before ? "UPDATE" : "CREATE";
+  const event = (LogicalResourceId, ResourceType, ResourceStatus, ResourceStatusReason, PhysicalResourceId = "") => ({ LogicalResourceId, ResourceType, ResourceStatus, ResourceStatusReason, PhysicalResourceId });
+  const own = (status) => event(name, "AWS::CloudFormation::Stack", status, undefined, stack.StackId);
+  const older = [own("UPDATE_ROLLBACK_COMPLETE"), event("Older", "AWS::S3::Bucket", "UPDATE_FAILED", "an older fault"), own("UPDATE_IN_PROGRESS")];
+  stack.events = [own(stack.StackStatus), event("Files", "AWS::S3::Bucket", `${word}_FAILED`, `Resource ${word === "CREATE" ? "creation" : "update"} cancelled`), event(id, type, `${word}_FAILED`, reason), own(`${word}_IN_PROGRESS`), ...older];
+  world.stacks = [...world.stacks.filter(({ StackName }) => StackName !== name), stack];
+}
+
 function answer(program, words, world) {
   const option = (name) => words[words.indexOf(name) + 1];
   const role = () => world.roles[option("--role-name")];
@@ -130,6 +144,9 @@ function answer(program, words, world) {
       }
       return world.closed.includes(option("--region")) ? absent("An error occurred (AccessDenied)") : json({ Stacks: inRegion() });
     },
+    "aws cloudformation describe-stack-events": () => json({ StackEvents: inRegion().find(({ StackId }) => StackId === option("--stack-name")).events ?? [] }),
+    // `quota` is how many requests the functions can work on at once.
+    "aws lambda get-account-settings": () => json({ AccountLimit: { ConcurrentExecutions: world.quota ?? 1000 } }),
     "aws cloudformation delete-stack": () => save(() => {}),
     // A stack that another one takes a value from stays until the other is gone.
     "aws cloudformation wait": () => {
@@ -163,6 +180,10 @@ function answer(program, words, world) {
         if (world.failing === name) {
           delete world.failing;
           return { ...absent(`${name}: UPDATE_ROLLBACK_COMPLETE`), write: true };
+        }
+        if (world.refusal?.stack === name) {
+          takeBack(world, artifact, name);
+          return { ...absent(`${name} failed`), write: true };
         }
         deployOne(world, folder, artifact, name);
       }

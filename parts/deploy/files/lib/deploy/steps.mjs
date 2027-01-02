@@ -6,6 +6,7 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { checkReserves, explainAll, lastRefusal } from "./causes.mjs";
 import { synthesise, treeOf } from "./tree.mjs";
 
 const short = (version) => version.slice(0, 12);
@@ -45,10 +46,16 @@ export async function change(tree, live, { force = false } = {}) {
   if (isOlder(tree, version, good?.version)) throw new Error(`${good.version} is newer than ${version}, and it is the last good version. To serve an older one, revert the commits after it on main`);
   const { folder, stacks } = await synthesise(tree);
   const changed = stacks.filter(({ name, digest }) => force || good?.stacks[name] !== digest).map(({ id }) => id);
+  if (changed.length > 0) checkReserves(live, stacks);
   if (changed.length > 0 || stacks.some(({ publish }) => publish)) live.keep({ version: good?.version ?? null, stacks: {} });
   if (changed.length > 0) {
     await live.settled(stacks);
-    run(tree.root, { ...live.signedIn, ...tree.environment }, "npx", "--no-install", "cdk", "deploy", ...changed, "--app", folder, "--require-approval", "never");
+    try {
+      run(tree.root, { ...live.signedIn, ...tree.environment }, "npx", "--no-install", "cdk", "deploy", ...changed, "--app", folder, "--require-approval", "never");
+    } catch (error) {
+      const why = explainAll(live, stacks.filter(({ id }) => changed.includes(id)).map((one) => live.stack(one)).filter(Boolean));
+      throw why ? new Error(why, { cause: error }) : error;
+    }
   } else console.log("no template changed, so the CDK does not run");
 
   const outputs = {};
@@ -114,8 +121,10 @@ export function good(tree, live, { version, stacks, address }) {
 export async function back(tree, live, { load = treeOf } = {}) {
   const now = tree.version();
   const last = live.lastGood();
+  // Before the way back, because it changes the stacks.
+  const why = lastRefusal(live, tree.names) || "The last line of the job deploy names the fault";
   if (!last?.version) {
-    say(`${now} did not become good, and no version before it passed the smoke journey. There is nothing to go back to.`, { bad: true });
+    say(`${now} did not become good. There is nothing to go back to, because no version before it passed the smoke journey. ${why}. Correct that and push to main: the next deploy starts again by itself.`, { bad: true });
     return false;
   }
   const { version } = last;
@@ -124,7 +133,7 @@ export async function back(tree, live, { load = treeOf } = {}) {
     return true;
   }
   if (Object.keys(last.stacks).length > 0) {
-    say(`${now} did not become good. Its run changed nothing that is live, so ${last.held ? "the holding page" : version} still serves.`, { bad: true });
+    say(`${now} did not become good. Its run changed nothing that is live, so ${last.held ? "the holding page" : version} still serves. ${why}.`, { bad: true });
     return true;
   }
   const git = (...words) => run(tree.root, process.env, "git", ...words);
@@ -146,6 +155,6 @@ export async function back(tree, live, { load = treeOf } = {}) {
     return false;
   }
   const again = tree.names.holding ? `The holding page serves, in front of ${version}, the last good version.` : `${version}, the last good version, serves again.`;
-  say(`${now} did not become good. ${again}`, { bad: true });
+  say(`${now} did not become good. ${again} ${why}.`, { bad: true });
   return true;
 }

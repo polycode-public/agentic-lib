@@ -26,7 +26,10 @@ export async function treeOf(root, { stage = "prod", holding = process.env.DEPLO
 
 const sha = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
 
-// Writes the templates to a folder of the tree, and answers { folder, stacks: [{ name, id, region, digest, prove, publish, publishes, empty }] }.
+// The requests at once that the functions of a template keep for themselves.
+const reservesOf = ({ Resources = {} }) => Object.values(Resources).reduce((sum, { Type, Properties }) => sum + ((Type === "AWS::Lambda::Function" && Properties.ReservedConcurrentExecutions) || 0), 0);
+
+// Writes the templates to a folder of the tree, and answers { folder, stacks: [{ name, id, region, digest, prove, publish, publishes, empty, reserves }] }.
 // CloudFormation knows a stack by its name, and the command line of the CDK by its id. The digest is of the template, which names
 // each uploaded file by its hash, so a changed function changes it.
 export async function synthesise({ root, load, names }, out = "target/cdk.out") {
@@ -41,7 +44,7 @@ export async function synthesise({ root, load, names }, out = "target/cdk.out") 
     folder,
     stacks: stacks.map(({ stack: { stackName: name }, prove, publish, publishes, empty }) => {
       const { template, tags, environment, hierarchicalId: id } = assembly.getStackByName(name);
-      return { name, id, region: environment.region, prove, publish, publishes, empty, digest: sha([template, tags, environment]) };
+      return { name, id, region: environment.region, prove, publish, publishes, empty, reserves: reservesOf(template), digest: sha([template, tags, environment]) };
     }),
   };
 }

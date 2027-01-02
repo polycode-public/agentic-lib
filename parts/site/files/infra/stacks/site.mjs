@@ -71,7 +71,7 @@ export function create(app, { id, env, names, values = {} }) {
     handler: "index.handler",
     role,
     logGroup,
-    // The throttle too: an address of a function takes ten times this number of requests in a second.
+    // The throttle too: an address of a function takes ten times this number of requests in a second. AWS refuses it in an account whose quota is 10.
     reservedConcurrentExecutions: set.concurrency ?? undefined,
   });
   // AWS refuses each request to this address that is not signed, and only this distribution may sign.
