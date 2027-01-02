@@ -12,6 +12,9 @@ The licence, from the operator, on 2026-12-29, confirmed on behalf of DIY Accoun
 
 > DIY Accounting Limited licenses the files listed under FAC17 to Polycode Limited and the public under MIT.
 
+On 2027-01-02 the operator confirmed the same, on behalf of DIY Accounting Limited, for the files that this list gained for
+version 9.1.0.
+
 FAC17 is the task that keeps this list. A commit is the one that the file was taken from. Some files here
 have new words on the same subject. A program in `bin/` keeps its code in `lib/programs/`, so both files are listed.
 
