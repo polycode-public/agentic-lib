@@ -244,8 +244,9 @@ test("a work repository keeps few files after many fetches", async () => {
   for (let round = 0; round < 3; round++) {
     commit(clone, "11:00", `Round ${round}`, Object.fromEntries(Object.entries(many).map(([path, text]) => [path, `${round} ${text}`])));
     gitAt(clone, "11:00", "push", "-q", "origin", branch);
-    // A machine of a person keeps git's own limit of some thousand objects.
-    await open((command, args, options) => real(command, args, { ...options, env: { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "gc.auto", GIT_CONFIG_VALUE_0: "20" } }));
+    // A machine of a person keeps git's own limit of some thousand objects. The new git packs by the second setting, and -1 is "each time".
+    const env = { GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "gc.auto", GIT_CONFIG_VALUE_0: "20", GIT_CONFIG_KEY_1: "maintenance.geometric-repack.auto", GIT_CONFIG_VALUE_1: "-1" };
+    await open((command, args, options) => real(command, args, { ...options, env }));
   }
   const loose = readdirSync(join(folder, "objects")).filter((name) => /^[0-9a-f]{2}$/.test(name));
   assert.ok(loose.length < 20, `${loose.length} folders of loose objects`);
