@@ -5,7 +5,7 @@
 
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { HERE, readRepositories } from "../repositories.mjs";
+import { HERE, otherOrigin, readRepositories, saysOther } from "../repositories.mjs";
 import { ageText, unknownsOf } from "../state/reading.mjs";
 import { makeRun } from "../state/run.mjs";
 import { joinState, readFile, readState, writeFile } from "../state/state.mjs";
@@ -64,6 +64,9 @@ if (values.cached) {
   printView(state);
   process.exit(0);
 }
+
+const other = otherOrigin(repositories.supervisor);
+if (other) console.error(`bin/state: ${saysOther(repositories.supervisor.github, other)}`);
 
 const run = makeRun();
 const fresh = await readState({

@@ -5,6 +5,7 @@
 
 import { scopeOf } from "./board.mjs";
 import { ageText } from "./reading.mjs";
+import { taskNow } from "./workers.mjs";
 
 // The lines of one reading. After a read that failed they are "UNKNOWN", and then the last good lines with their age.
 function linesOf({ at, value, unknown }, missing, print, now) {
@@ -74,8 +75,10 @@ export function issuesView({ repositories }, now) {
 
 const columns = (worker, setup, task, branch, status, landed) => [worker.padEnd(8), setup.padEnd(14), task.padEnd(22), branch.padEnd(18), status.padEnd(9), landed].join(" ");
 
-// A worker's line shows the first task of its file.
-export function workerLine(name, { setup, tasks: [task] }) {
+// A worker's line shows the task that it does now or next, and the last one when each is answered.
+export function workerLine(name, value) {
+  const { setup } = value;
+  const task = taskNow(value);
   if (!task) return columns(name, setup.state, "-", "-", "idle", "-");
   const status = task.tip ? task.status : `${task.status}(${task.ageMinutes}m)`;
   return columns(name, setup.state, task.task, task.tip ?? "-", status, task.landed?.answer ?? "-");
@@ -87,6 +90,10 @@ export function workersView({ workers }, pool, now) {
     const { at, value, unknown } = workers[name] ?? { at: null, unknown: { cause: "the state file does not have it" } };
     if (!unknown) {
       if (value.setup.cause) notes.push(`UNKNOWN: the setup of ${name} (${value.setup.cause})`);
+      // `landed` is there when the command named a base.
+      for (const { task, tip, status, landed } of value.isOld ? [] : value.tasks) {
+        if (status === "done" && ["no", "?"].includes(landed?.answer)) notes.push(`to land: ${name} ${task} at ${tip}${landed.answer === "?" ? ` (not compared: ${landed.cause})` : ""}`);
+      }
       return workerLine(name, value);
     }
     notes.push(`UNKNOWN: ${name} was not read (${unknown.cause}). ${at ? `The last good read is ${ageText(at, now)}: ${workerLine(name, value)}` : "There is no earlier read."}`);

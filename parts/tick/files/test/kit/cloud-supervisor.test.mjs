@@ -43,7 +43,7 @@ test("the first set-up makes both tasks and their events, asks for the access to
   const calls = setUp("shop", two);
   assert.deepEqual(calls.map(shapeOf), [
     ["create", "tick", false],
-    ["create_webhook_trigger", "tick branches:shop", undefined],
+    ["create_webhook_trigger", "tick branches:shop=org/shop", undefined],
     ["create", "worker", true],
     ["create_webhook_trigger", "worker tasks", undefined],
     ["create_webhook_trigger", "tick commands", undefined],
@@ -63,7 +63,7 @@ test("the first set-up makes both tasks and their events, asks for the access to
 
 test("a repository that is its own supervisor is the one source, and its prompts fit the hooks that run there", () => {
   const calls = setUp("supervisor", alone);
-  assert.deepEqual(calls.map(shapeOf).map(([, what]) => what), ["tick", "tick branches:supervisor", "worker", "worker tasks", "tick commands", TICK]);
+  assert.deepEqual(calls.map(shapeOf).map(([, what]) => what), ["tick", "tick branches:supervisor=org/factory", "worker", "worker tasks", "tick commands", TICK]);
   const jobs = calls.filter(({ body }) => body.job_config);
   assert.equal(jobs.length, 3);
   for (const call of jobs) {
@@ -89,7 +89,7 @@ test("a second set-up makes no task and no event again, and another product gets
   }
   const made = recorded(setUp("shop", two));
   const calls = setUp("barn", two, made);
-  assert.deepEqual(calls.map(shapeOf), [["create_webhook_trigger", "tick branches:barn", undefined], ["update", "trig_worker", true], ["update", "trig_tick", true]]);
+  assert.deepEqual(calls.map(shapeOf), [["create_webhook_trigger", "tick branches:barn=org/barn", undefined], ["update", "trig_worker", true], ["update", "trig_tick", true]]);
   assert.equal(calls[0].body.routine_trigger_id, "trig_tick");
 });
 
@@ -130,6 +130,18 @@ test("before the first call a person gives the app this repository and the produ
   const own = steps({ supervisor: { ...SUPERVISOR, claude_app: "https://example.com/app" }, shop: { ...two.shop, github: "other/shop" } });
   assert.match(own, /Open https:\/\/example\.com\/app and choose org\.[^]*Open https:\/\/github\.com\/apps\/claude\/\S+ and choose other\./);
   assert.match(steps(two, made), /has each repository/);
+});
+
+test("an event counts for the repository that it was made for, and an old record for the one that the table has", () => {
+  const made = recorded(setUp("shop", two));
+  const moved = { ...two, shop: { ...two.shop, github: "other/shop" } };
+  assert.deepEqual(withoutProof("shop", { made, repositories: moved }).map(({ github }) => github), ["other/shop"]);
+  const [event] = setUp("shop", moved, made).filter(({ records }) => records);
+  assert.deepEqual([event.records, event.body.scope_id], [["tick", "branches:shop=other/shop"], "github.com/other/shop"]);
+  assert.deepEqual(withoutProof("shop", { made, repositories: { ...two, shop: { ...two.shop, github: "Org/shop" } } }), [], "GitHub reads both as one name");
+  const old = { ...made, tick: { id: "trig_tick", events: ["branches:shop", "commands"] } };
+  assert.deepEqual(withoutProof("shop", { made: old, repositories: two }), []);
+  assert.deepEqual(setUp("shop", two, old).filter(({ records }) => records), []);
 });
 
 test("the skill asks for the visit in step 1, before the first call", () => {

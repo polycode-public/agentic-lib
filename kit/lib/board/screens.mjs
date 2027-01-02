@@ -434,9 +434,12 @@ function rowsOf(slug, worker, titles, rows) {
 function workerOf(name, reading, { state, titles, rows, now }) {
   const { value, unknown } = known(reading);
   if (!value) return { name, group: "look", chip: chip("Unknown", "bad"), task: unknown.cause, at: null, unknown, ...workerLinks(state, name) };
-  const finished = value.tasks.filter(({ status }) => status === "done");
-  const waiting = value.tasks.filter((task) => !finished.includes(task));
-  const task = waiting[0] ?? value.tasks.at(-1) ?? null;
+  // A state file of an earlier version has no `now`, and then the first task that is not done stands for it.
+  const at = value.now === undefined ? value.tasks.findIndex(({ status }) => status !== "done") : value.tasks.findIndex(({ task }) => task === value.now);
+  const task = value.tasks[at] ?? (value.now === undefined ? value.tasks.at(-1) : null) ?? null;
+  const later = task ? value.tasks.slice(value.tasks.indexOf(task) + 1).filter(({ status }) => !["done", "not-done"].includes(status)) : [];
+  // A worker goes on after a task that it could not do, and the question of that task stays open.
+  const stopped = value.tasks.filter((one) => one !== task && one.status === "not-done");
   const { state: setup, changed = [], cause } = value.setup;
   const product = named(state, value.repository);
   const own = {
@@ -454,8 +457,8 @@ function workerOf(name, reading, { state, titles, rows, now }) {
     product,
     github: githubOf(state, value.repository),
     link: task?.tip ? branchLink(value.github, task.branch) : null,
-    queue: waiting.slice(1).map(({ task: next }) => next),
-    questions: task?.questions ?? [],
+    queue: later.map(({ task: next }) => next),
+    questions: [...stopped, ...(task ? [task] : [])].flatMap(({ questions = [] }) => questions),
     setup: { needed: "Needs its setup again", current: "Current" }[setup] ?? `Unknown: ${cause}`,
     changed: changed.map((file) => ({ text: file, link: fileLink(githubOf(state, value.repository), file) })),
     needsSetup: setup === "needed",

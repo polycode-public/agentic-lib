@@ -127,11 +127,11 @@ export async function openWork(run, { here, repository, github }) {
     commits: async (branch, count) => parse(await git("log", `-${count}`, `--format=${FIELDS}`, tips[branch].oid, "--")),
     // A file of the branch collab, or null.
     file: async (path) => (tips.collab && (await isIn(path, tips.collab.oid)) ? git("cat-file", "blob", `${tips.collab.oid}:${path}`) : null),
-    // The commits of collab that changed a file, each { at, text }, the newest first. A commit that deleted it has the empty text.
+    // The commits of collab that changed a file, each { oid, at, text }, the newest first. A commit that deleted it has the empty text.
     async versions(path, limits) {
       if (!tips.collab) return [];
       const list = parse(await git("log", ...limits, `--format=${FIELDS}`, tips.collab.oid, "--", path));
-      return Promise.all(list.map(async ({ oid, committedDate }) => ({ at: Date.parse(committedDate), committedDate, text: (await isIn(path, oid)) ? await git("cat-file", "blob", `${oid}:${path}`) : "" })));
+      return Promise.all(list.map(async ({ oid, committedDate }) => ({ oid, at: Date.parse(committedDate), committedDate, text: (await isIn(path, oid)) ? await git("cat-file", "blob", `${oid}:${path}`) : "" })));
     },
   };
 }

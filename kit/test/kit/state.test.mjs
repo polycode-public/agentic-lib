@@ -43,7 +43,7 @@ const names = pools.garden;
 
 const issues = [{ number: 9, title: "[ALARM] prod-env-x", url: "u", createdAt: "2027-01-02T10:00:00Z", updatedAt: "2027-01-03T10:00:00Z", labels: [{ name: "alarm" }, { name: "ops" }] }, { number: 4, title: "t", pull_request: {}, labels: [] }].map(({ url, createdAt, updatedAt, ...one }) => ({ ...one, html_url: url, created_at: createdAt, updated_at: updatedAt }));
 const pull = { number: 4, title: "t", html_url: "u", draft: false, head: { ref: "claude/a", sha: "f00" }, created_at: "c" };
-const worker = (task, { setups = [] } = {}) => ({ pushedAt: "p", branches: { totalCount: 3 }, setups: { nodes: setups.map((name) => ({ name, target: { committedDate: "2027-01-04T10:00:00Z", message: `x\n\nClaude-Session: https://claude.ai/code/session_${name.split("-")[0]}` } })) }, tasks: { text: task }, lease: null, collab: { target: { history: { nodes: [{ committedDate: "2027-01-05T11:30:00Z" }] } } } });
+const worker = (task, { setups = [] } = {}) => ({ pushedAt: "p", branches: { totalCount: 3 }, setups: { nodes: setups.map((name) => ({ name, target: { committedDate: "2027-01-04T10:00:00Z", message: `x\n\nClaude-Session: https://claude.ai/code/session_${name.split("-")[0]}` } })) }, tasks: { text: task }, lease: { text: "leased: 2027-01-05T11:00:00Z\n" }, collab: { target: { history: { nodes: [{ oid: "q", committedDate: "2027-01-05T11:30:00Z" }] }, leases: { nodes: [{ oid: "l", committedDate: "2027-01-05T11:00:00Z" }] }, newest: { nodes: [{ oid: "q" }, { oid: "l" }] } } } });
 
 function graphqlAnswer(query) {
   if (query.includes("collab:.collab")) return { anvil: worker("task: ab1\nbase: main\n", { setups: ["anvil-setup-aaaaaaa"] }), bugle: worker("task: ab2\n", { setups: ["bugle-setup-bbbbbbb"] }), cyclone: worker("") };

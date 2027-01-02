@@ -35,7 +35,7 @@ The words:
 
 | | Start 1, from the laptop | Start 2, by a push |
 | --- | --- | --- |
-| What starts the worker | A person, in a terminal or by a link | The push of `tasks/<set>-<task>.md` to `main`, after about 6 seconds (the live runs until 2027-01-02) |
+| What starts the worker | A person, in a terminal or by a link | The push of `tasks/<set>-<task>.md` to `main`, after 6 seconds on 2027-01-02 (pushed at 10:00:53Z, started at 10:00:59Z) |
 | What a person does once | Makes the cloud environment, and gives the Claude GitHub App each new work repository | `/cloud-supervisor` of the part `tick`: gives the app this repository and the product in one visit, and says one yes |
 | What a person does each time | Starts the session | Nothing for a task. Approves each wave set |
 | What the worker builds | A queue of tasks, one after the other, in one session | One task, then it ends |

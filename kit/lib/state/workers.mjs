@@ -101,13 +101,31 @@ async function readSetups(git, catFile, setupsOf, paths) {
   return Object.fromEntries(Object.entries(newest).map(([worker, sha]) => [worker, { sha, changed: sha ? changedSince[sha] : [] }]));
 }
 
+const NEWEST = 100;
 const workerFields = (name) => `
   pushedAt
   branches: refs(refPrefix: "refs/heads/claude/") { totalCount }
   setups: refs(refPrefix: "refs/heads/claude/", query: "${setupPrefix(name)}", first: 100) { nodes { name target { ... on Commit { committedDate message } } } }
   tasks: object(expression: "collab:.collab/${name}.md") { ... on Blob { text } }
   lease: object(expression: "collab:.collab/lease") { ... on Blob { text } }
-  collab: ref(qualifiedName: "refs/heads/collab") { target { ... on Commit { history(first: 1, path: ".collab/${name}.md") { nodes { committedDate } } } } }`;
+  collab: ref(qualifiedName: "refs/heads/collab") { target { ... on Commit { history(first: 1, path: ".collab/${name}.md") { nodes { oid committedDate } } leases: history(first: 1, path: ".collab/lease") { nodes { oid committedDate } } newest: history(first: ${NEWEST}) { nodes { oid } } } } }`;
+
+// Whether a worker still has to do a task: nothing of it is on GitHub, or its last commit says wip or nothing. WORKER.md has the same rule.
+const isOpen = ({ tip, status }) => !tip || ["wip", "none"].includes(status);
+
+// The task that a worker does now or next. When each one is answered it is the last one, and null when the worker has no queue.
+export const taskNow = ({ tasks, isOld }) => (isOld ? null : (tasks.find(isOpen) ?? tasks.at(-1) ?? null));
+
+// Whether a queue is of an earlier worker: there is no lease now, or the lease came after the queue. `newest` is the newest commits of collab,
+// and their order decides, because two coordinators have two clocks. A commit that is not among them is older than those that are.
+export function isOldQueue(lease, collab) {
+  if (!lease) return true;
+  const [[queued], [leased]] = [collab?.target.history.nodes ?? [], collab?.target.leases?.nodes ?? []];
+  if (!queued || !leased) return false;
+  const [at, from] = [queued, leased].map(({ oid }) => collab.target.newest.nodes.findIndex((one) => one.oid === oid));
+  if (at === -1 && from === -1) return queued.committedDate < leased.committedDate;
+  return from !== -1 && (at === -1 || at > from);
+}
 
 const branchOf = (name, { task }) => `claude/${name}-${task}`;
 
@@ -138,13 +156,14 @@ async function landedOn(run, repository, github, sha, base) {
 // What both questions of GraphQL answer for one worker, where GitHub refuses GraphQL, as it does in a cloud session: one fetch by
 // git, and one call of REST for the time of the last push.
 async function readByGit(run, { here, repository, github, name }) {
-  const [{ tips, file, versions }, { pushed_at: pushedAt }] = await Promise.all([openWork(run, { here, repository, github }), run("gh", ["api", `repos/${github}`], { seconds: 40 }).then(JSON.parse)]);
+  const [{ tips, file, versions, commits }, { pushed_at: pushedAt }] = await Promise.all([openWork(run, { here, repository, github }), run("gh", ["api", `repos/${github}`], { seconds: 40 }).then(JSON.parse)]);
   const own = Object.keys(tips).filter((branch) => branch.startsWith("claude/"));
   const path = `.collab/${name}.md`;
-  const [tasks, lease, [posted]] = await Promise.all([file(path), file(".collab/lease"), versions(path, ["-1"])]);
+  const [tasks, lease, [posted], [leased], newest] = await Promise.all([file(path), file(".collab/lease"), versions(path, ["-1"]), versions(".collab/lease", ["-1"]), tips.collab ? commits("collab", NEWEST) : []]);
+  const nodesOf = (one) => ({ nodes: one ? [{ oid: one.oid, committedDate: one.committedDate }] : [] });
   const setups = own.map((branch) => branch.slice("claude/".length)).filter((branch) => branch.startsWith(setupPrefix(name)));
   return {
-    worker: { pushedAt, branches: { totalCount: own.length }, setups: { nodes: setups.map((branch) => ({ name: branch, target: tips[`claude/${branch}`] })) }, tasks: tasks === null ? null : { text: tasks }, lease: lease === null ? null : { text: lease }, collab: posted ? { target: { history: { nodes: [posted] } } } : null },
+    worker: { pushedAt, branches: { totalCount: own.length }, setups: { nodes: setups.map((branch) => ({ name: branch, target: tips[`claude/${branch}`] })) }, tasks: tasks === null ? null : { text: tasks }, lease: lease === null ? null : { text: lease }, collab: posted ? { target: { history: nodesOf(posted), leases: nodesOf(leased), newest: { nodes: newest } } } : null },
     tips: Object.fromEntries(parseTasks(tasks).map((task, index) => [`t${index}`, tips[branchOf(name, task)] ? { target: tips[branchOf(name, task)] } : null])),
   };
 }
@@ -221,10 +240,13 @@ export async function readWorkers(run, { here, repository, pool, fetched, base, 
       }
       const postedAt = answer.collab?.target.history.nodes[0]?.committedDate ?? null;
       const tasks = tasksOf[name].map((task, index) => taskState({ ...task, branch: branchOf(name, task), tip: second.data[name][`t${index}`]?.target, postedAt }, now, staleMinutes));
-      if (base && tasks[0]?.tip) tasks[0].landed = await landedOn(run, repository, githubOf(name), second.data[name].t0.target.oid, base);
+      // A worker goes on with its queue while an earlier task waits for its landing.
+      if (base) await Promise.all(tasks.map(async (task, index) => task.tip && (task.landed = await landedOn(run, repository, githubOf(name), second.data[name][`t${index}`].target.oid, base))));
       const lease = parseLease(answer.lease?.text);
       const session = sessionOf([...tasksOf[name].map((_, index) => second.data[name][`t${index}`]?.target), ...answer.setups.nodes.filter((node) => node.name.startsWith(setupPrefix(name))).map(({ target }) => target)]);
-      workers[name] = good({ repository: repository.name, github: githubOf(name), session, setup: setupOf(name), lease, postedAt, pushedAt: answer.pushedAt, branches: answer.branches.totalCount, tasks }, now);
+      const isOld = isOldQueue(answer.lease, answer.collab);
+      // `now` is for the board page, which imports nothing.
+      workers[name] = good({ repository: repository.name, github: githubOf(name), session, setup: setupOf(name), lease, postedAt, pushedAt: answer.pushedAt, branches: answer.branches.totalCount, tasks, isOld, now: taskNow({ tasks, isOld })?.task ?? null }, now);
     }),
   );
   return Object.fromEntries(pool.map((name) => [name, workers[name]]));

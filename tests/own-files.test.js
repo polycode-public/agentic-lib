@@ -381,9 +381,14 @@ describe("what the machine or the folder lacks", () => {
       join(lib, "bin/agentic-lib.js"),
       "init",
     ];
-    const { status, stdout, stderr } = spawnSync(process.execPath, [...all, "--target", repo], { encoding: "utf8" });
-    expect([status, stdout]).toEqual([1, ""]);
     const version = readJson(ROOT, "package.json").engines.node.replace(">=", "");
+    // A machine of claude.ai has the later one beside it. This is the command that the later one got already.
+    const env = { ...process.env, AGENTIC_LIB_NODE: `/opt/node${Number.parseInt(version, 10)}/bin` };
+    const { status, stdout, stderr } = spawnSync(process.execPath, [...all, "--target", repo], {
+      encoding: "utf8",
+      env,
+    });
+    expect([status, stdout]).toEqual([1, ""]);
     expect(stderr).toBe(
       `agentic-lib needs Node.js ${version} or later, and this is 22.24.0. Install it, then run the command again.\n`,
     );

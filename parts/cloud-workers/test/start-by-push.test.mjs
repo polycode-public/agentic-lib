@@ -16,7 +16,8 @@ import { LAID } from "./laid.mjs";
 const { START, brief, documentOf, makeWorld, sh } = await import(pathToFileURL(join(LAID, "test/kit/lane-world.mjs")).href);
 const SKILLS = ".claude/skills";
 const MODEL = ["--model", "claude-haiku-5-5"];
-const madeFor = (name) => ({ tick: { id: "trig_tick", events: [`branches:${name}`, "commands"] }, worker: { id: "trig_worker", events: ["tasks"] } });
+const ADDRESS = { supervisor: "org/factory", shop: "org/shop" };
+const madeFor = (name) => ({ tick: { id: "trig_tick", events: [`branches:${name}=${ADDRESS[name] ?? `org/${name}`}`, "commands"] }, worker: { id: "trig_worker", events: ["tasks"] } });
 
 // A world of the lanes with this part's program in it. `place` is laptop, terminal, cloud, or tick: the session that world.run() has.
 function startWorld(name, { approve = true, made = madeFor(name) } = {}) {

@@ -444,3 +444,13 @@ test("each reading that failed is listed with the age of its last good value", (
     { what: "measures, daily", at: null, cause: "no file" },
   ]);
 });
+
+test("the card of a worker has the task that the state says it does now, what comes after it, and the question of one that it could not do", () => {
+  const one = (task, status, more = {}) => ({ task, base: "main", branch: `claude/anvil-${task}`, tip: status === "busy" ? null : "0123456", status, questions: [], pushedAt: status === "busy" ? null : NOW.toISOString(), ageMinutes: 0, ...more });
+  const tasks = [one("ab1", "done"), one("ab2", "not-done", { questions: ["a or b?"] }), one("ab3", "wip"), one("ab4", "busy")];
+  const cardOf = (more) => workers(linked(undefined, { workers: { anvil: worker(tasks, more) } }), NOW).list.find(({ name }) => name === "anvil");
+  const card = cardOf({ now: "ab3" });
+  assert.deepEqual([card.slug, card.queue, card.questions, card.chip.word], ["ab3", ["ab4"], ["a or b?"], "Building"]);
+  const free = cardOf({ now: null });
+  assert.deepEqual([free.slug, free.queue, free.chip.word], [null, [], "Free"]);
+});

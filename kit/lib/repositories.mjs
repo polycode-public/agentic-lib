@@ -47,6 +47,15 @@ export function originOf(folder) {
   return /(?:^|\/)(?!\.{1,2}\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(path)?.[1];
 }
 
+// "owner/name" of `origin` when repositories.toml names another repository, and null when they agree or there is no origin. GitHub copies a
+// template whole, so a copy has the facts of the template until somebody corrects them.
+export function otherOrigin({ path, github }) {
+  const here = originOf(path);
+  return here && here.toLowerCase() !== github.toLowerCase() ? here : null;
+}
+export const saysOther = (github, here) =>
+  `repositories.toml here names ${github}, and origin is ${here}. In a copy of a template, run this in the worktree with the corrected facts until its branch is merged. When GitHub gave this repository a new name, correct the address of origin`;
+
 export const isAlone = (repositories) => Object.keys(repositories).every((name) => name === "supervisor");
 
 // The repositories that the measures and the documents read: every one but the supervisor and those that GitHub holds

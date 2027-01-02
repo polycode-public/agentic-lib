@@ -50,7 +50,7 @@ Nothing the loop needs lives only in this conversation. Every tick reads it back
 | A worker's current task | `.collab/<codename>.md` on the work repository's `collab` branch, written by `new-cloud-session.sh post` |
 | Its result | the branch `claude/<codename>-<row>` and the `Collab-Status` trailer of its tip |
 | The worker's setup | the newest `claude/<codename>-setup-<sha7>` branch: `<sha7>` is the `main` it set up from |
-| Landed or not | the content proof against the batch branch (`bin/state workers --repo <repository> --base <batch>`, column `landed`) |
+| Landed or not | the content proof against the batch branch (`bin/state workers --repo <repository> --base <batch>`, its lines `to land`) |
 | Rows, waves, gates | `NEXT.md`, `WAVE_SET_<NAME>.md` (state lines `building`, `landed`, `gated <sha>`) |
 | CI and deploys | `gh run list -R <owner/name>`, `bin/watch-ci` |
 
@@ -111,7 +111,7 @@ calls `ScheduleWakeup` (1200 to 1800 s) as the fallback. Without it the loop sta
    a read answers.
 2. **Setup.** A worker with `setup needed` gets the setup task at the head of its next queue, in
    front of a real task ("Bring a worker up to date"). A worker with no real task gets nothing.
-3. **Land.** For each worker whose status is `done` and `landed` is `no`: `collab-loop.sh --repo
+3. **Land.** For each line `to land: <codename> <row>` under the table, which a worker can have while it does a later task: `collab-loop.sh --repo
    <repository> fetch <codename> <row>` and read the diff and the report in the tip's body. Then hand the row to the
    integrator ("The integrator", below) and sign what it returns. With no integrator session, or
    for one row that touches no shared file, squash it here onto the batch worktree without

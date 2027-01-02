@@ -16,7 +16,8 @@ import { alarmsOf, graphql, readIssues, readPulls, readRuns } from "../../lib/st
 import { labelsOfPatch, parseHandover, placeBranches } from "../../lib/state/handover.mjs";
 import { ageText, keepLast, unknownsOf } from "../../lib/state/reading.mjs";
 import { causeOf, makeRun } from "../../lib/state/run.mjs";
-import { parseCommitTimes, parseLease, parsePool, parseReport, parseTasks, sessionOf, taskState } from "../../lib/state/workers.mjs";
+import { workersView } from "../../lib/state/views.mjs";
+import { isOldQueue, parseCommitTimes, parseLease, parsePool, parseReport, parseTasks, sessionOf, taskNow, taskState } from "../../lib/state/workers.mjs";
 
 const NOW = new Date("2027-01-05T12:00:00Z");
 
@@ -133,6 +134,43 @@ test("a task with no branch is busy, then stale, and a branch gives the worker's
   assert.equal(taskState({ ...task, postedAt: "2027-01-05T11:00:00Z" }, NOW, 60).status, "stale");
   const done = taskState({ ...task, tip: { oid: "0123456789abcdef", committedDate: "2027-01-05T10:00:00Z", message: "x\n\nCollab-Status: done" } }, NOW, 60);
   assert.deepEqual([done.tip, done.status, done.ageMinutes], ["012345678", "done", 120]);
+});
+
+const QUEUED = (...statuses) => statuses.map((status, index) => ({ task: `ab${index + 1}`, branch: `claude/anvil-ab${index + 1}`, tip: status === "new" ? null : `tip${index + 1}`, status: status === "new" ? "busy" : status, ageMinutes: 5 }));
+
+test("the line of a worker shows the task that it does now or next, by the rule that the worker has", () => {
+  for (const [statuses, expected] of [
+    [["new", "new"], "ab1"],
+    [["done", "new", "new"], "ab2"],
+    [["done", "wip", "new"], "ab2"],
+    [["done", "none"], "ab2"],
+    [["done", "not-done", "new"], "ab3"],
+    [["done", "done"], "ab2"],
+    [["done", "not-done"], "ab2"],
+    [[], undefined],
+  ]) assert.equal(taskNow({ tasks: QUEUED(...statuses), isOld: false })?.task, expected, statuses.join());
+  assert.equal(taskNow({ tasks: QUEUED("new"), isOld: true }), null, "the queue of an earlier worker");
+
+  const value = { setup: { state: "current" }, isOld: false, tasks: QUEUED("done", "done", "done", "new") };
+  for (const [index, answer] of ["yes", "no", "?"].entries()) value.tasks[index].landed = { answer, cause: "no answer" };
+  assert.deepEqual(workersView({ workers: { anvil: { at: "x", value } } }, ["anvil"], NOW).slice(1), [
+    "anvil    current        ab4                    -                  busy(5m)  -",
+    "to land: anvil ab2 at tip2",
+    "to land: anvil ab3 at tip3 (not compared: no answer)",
+  ]);
+});
+
+test("a queue from before the lease is of an earlier worker, by the order of the commits and not by the clocks", () => {
+  const collab = (queued, leased, newest) => ({ target: { history: { nodes: [queued] }, leases: { nodes: [leased] }, newest: { nodes: newest.map((oid) => ({ oid })) } } });
+  const [queue, lease] = [{ oid: "q", committedDate: "2030-01-01T10:00:00Z" }, { oid: "l", committedDate: "2030-01-01T11:00:00Z" }];
+  assert.equal(isOldQueue({ text: "x" }, collab(queue, lease, ["q", "l"])), false, "the clock of the second coordinator is behind");
+  assert.equal(isOldQueue({ text: "x" }, collab(queue, lease, ["l", "q"])), true);
+  assert.equal(isOldQueue({ text: "x" }, collab(queue, queue, ["q"])), false);
+  assert.equal(isOldQueue({ text: "x" }, collab(queue, lease, ["q", "a"])), false);
+  assert.equal(isOldQueue({ text: "x" }, collab(queue, lease, ["l", "a"])), true);
+  assert.equal(isOldQueue({ text: "x" }, collab(queue, lease, ["a"])), true, "with neither in sight the times decide");
+  assert.equal(isOldQueue(null, collab(queue, lease, ["q", "l"])), true, "the worker is released");
+  assert.equal(isOldQueue({ text: "x" }, null), false);
 });
 
 test("the session of a worker is in the trailer of its newest commit that has one", () => {

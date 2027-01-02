@@ -391,7 +391,8 @@ cmd_task() {
   done
   [ -n "$task" ] && [ -n "$model" ] || usage
   [ -x "$SUPERVISOR_ROOT/bin/lane" ] && [ -f "$made" ] || die "a start by a push needs the part tick of the kit"
-  jq -e --arg event "branches:$TASK_REPO" '.worker.id != null and (.worker.events | index("tasks")) != null and (.tick.events | index($event)) != null' "$made" >/dev/null ||
+  # The record has the address of the repository, and one of an earlier version has the short name alone.
+  jq -e --arg old "branches:$TASK_REPO" --arg event "branches:$TASK_REPO=$(repository_value "$TASK_REPO" github | tr '[:upper:]' '[:lower:]')" '.worker.id != null and (.worker.events | index("tasks")) != null and (.tick.events | index($event) != null or index($old) != null)' "$made" >/dev/null ||
     die "no cloud task is set up for $TASK_REPO, so a push starts no worker. A person sets it up one time on the laptop: /cloud-supervisor"
   cd "$SUPERVISOR_ROOT"
   state=$(bin/lane state) || die "the state of the sets was not read"
