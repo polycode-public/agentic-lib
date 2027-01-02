@@ -9,20 +9,22 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 const HOW = "Install it: `brew install ffmpeg` on a Mac, `sudo apt-get install ffmpeg` on Debian and Ubuntu. Or give its path in FFMPEG and FFPROBE.";
-const program = (name) => process.env[name.toUpperCase()] || name;
+export const program = (name) => process.env[name.toUpperCase()] || name;
 
-function run(name, args) {
-  const { error, status, stdout, stderr } = spawnSync(program(name), args, { encoding: "utf8", maxBuffer: 2 ** 26 });
+/** Runs a tool to its end, and gives both of its outputs. With `mayFail` the exit code is no fault. */
+export function said(name, args, { mayFail = false, ...options } = {}) {
+  const { error, status, stdout, stderr } = spawnSync(program(name), args, { encoding: "utf8", maxBuffer: 2 ** 28, ...options });
   if (error) throw new Error(`The film needs ${name}, and "${program(name)}" does not start (${error.code}). ${HOW}`);
-  if (status !== 0) throw new Error(`${name} ended with ${status}: ${stderr.trim().split("\n").slice(-3).join("\n")}`);
-  return stdout;
+  if (status !== 0 && !mayFail) throw new Error(`${name} ended with ${status}: ${String(stderr).trim().split("\n").slice(-3).join("\n")}`);
+  return { stdout, stderr };
 }
+const run = (name, args) => said(name, args).stdout;
 
-/** Throws, with what to do, when a tool is absent or cannot write H.264. */
-export function checkTools() {
+/** Throws, with what to do, when a tool is absent or cannot write H.264. A recording needs no ffprobe. */
+export function checkTools({ ffprobe = true } = {}) {
   const [version] = run("ffmpeg", ["-hide_banner", "-version"]).split("\n");
   if (!/\blibx264\b/.test(run("ffmpeg", ["-hide_banner", "-encoders"]))) throw new Error(`This ffmpeg cannot write H.264: it has no libx264 (${version}). ${HOW}`);
-  run("ffprobe", ["-version"]);
+  if (ffprobe) run("ffprobe", ["-version"]);
   return version;
 }
 
@@ -69,18 +71,50 @@ export async function encode({ pictures, start, durationMs, fps, width, height, 
     ...soundOf(clips),
     // A picture is JPEG, with its own range and matrix of colours. A player expects those of bt709.
     ...["-vf", `scale=${width}:${height}:flags=lanczos:in_range=full:out_range=tv:out_color_matrix=bt709,setsar=1,format=yuv420p`],
-    ...["-c:v", "libx264", "-profile:v", "high", "-preset", "medium", "-tune", "animation", "-crf", "20", "-g", String(fps * 2)],
-    ...["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"],
+    ...H264(fps),
     ...["-metadata", `title=${title}`, "-t", (chosen.length / fps).toFixed(3), "-movflags", "+faststart", file],
   ];
+  await write(args, read(pictures, chosen));
+}
+
+const H264 = (fps) => [
+  ...["-c:v", "libx264", "-profile:v", "high", "-preset", "medium", "-tune", "animation", "-crf", "20", "-g", String(fps * 2)],
+  ...["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"],
+];
+
+async function write(args, source) {
   const ffmpeg = spawn(program("ffmpeg"), args, { stdio: ["pipe", "ignore", "pipe"] });
   let said = "";
   ffmpeg.stderr.on("data", (data) => (said += data));
   const ended = new Promise((done, failed) => ffmpeg.on("error", failed).on("close", done));
   // When ffmpeg stops early the pipe breaks. What ffmpeg says is the cause, and not the pipe.
-  const sent = pipeline(Readable.from(read(pictures, chosen)), ffmpeg.stdin).catch((error) => error);
+  const sent = pipeline(Readable.from(source, { objectMode: true, highWaterMark: 2 }), ffmpeg.stdin).catch((error) => error);
   const [status, broken] = await Promise.all([ended, sent]);
   if (status !== 0 || broken) throw new Error(`ffmpeg did not write the film (${status}): ${said.trim() || broken?.message}`);
+}
+
+/**
+ * Writes a film of frames that are ready: yuv420p of the size `from`, in the colours of bt709. It stops when there are not `count`.
+ * @param {{frames: AsyncIterable<Buffer>, count: number, from: {width: number, height: number}, width: number, height: number, fps: number, title: string, file: string}} film
+ */
+export async function encodeFrames({ frames, count, from, width, height, fps, title, file }) {
+  let sent = 0;
+  async function* counted() {
+    for await (const frame of frames) {
+      sent += 1;
+      yield frame;
+    }
+  }
+  await write(
+    [
+      ...["-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", `${from.width}x${from.height}`, "-framerate", String(fps), "-i", "pipe:0"],
+      ...["-vf", `scale=${width}:${height}:flags=lanczos:in_range=tv:out_range=tv:in_color_matrix=bt709:out_color_matrix=bt709,setsar=1,format=yuv420p`],
+      ...H264(fps),
+      ...["-metadata", `title=${title}`, "-movflags", "+faststart", file],
+    ],
+    counted(),
+  );
+  if (sent !== count) throw new Error(`The film got ${sent} frames, and its spans need ${count}`);
 }
 
 /** What a film or a sound holds. */

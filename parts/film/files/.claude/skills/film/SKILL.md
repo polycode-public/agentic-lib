@@ -1,6 +1,6 @@
 ---
 name: film
-description: Make a film of a journey through the pages, with a pointer, headlines, captions, chapters, a transcript and stills, from the steps of the behaviour tests. Invoke to make, change or check a film or a demo of the product, and after a change of a page that a film shows.
+description: Make a film of a journey through the pages, with a pointer, headlines, captions, chapters, a transcript and stills, from the steps of the behaviour tests. Invoke to make, change or check a film or a demo of the product, and after a change of a page that a film shows. Also to record a person in a real browser on a Mac, and to cut that recording with masks, captions and a clock.
 ---
 
 <!-- SPDX-License-Identifier: MIT -->
@@ -71,6 +71,11 @@ A secret of fewer than 4 characters shows dots, and the page's text is not searc
 
 `voice` in `films/settings.js` is a command that writes an mp3 of `{text}` in `{file}`. The default is Amazon Polly with the
 AWS CLI, which costs money for each letter. Another program can take its place. The words go to that service.
+
+## A recording of a real browser
+
+When a person must do it in their own browser, as with a sign-in or a page of another company, a Mac records the window and
+an edit list says what the film shows. Read `recording.md` beside this file.
 
 ## Limits
 

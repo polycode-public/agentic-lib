@@ -112,14 +112,14 @@ Keep the checkouts of several repositories current, and make a skill that says h
 
 ## film
 
-A film of a journey of the behaviour tests, with a pointer, headlines, captions, chapters, a transcript and stills, from one command.
+A film of a journey of the behaviour tests, with a pointer, headlines, captions, chapters, a transcript and stills, from one command. Or a film of a screen that a Mac records, cut by an edit list, with a clock of the real time.
 
 - **Suits an intent with:** a page that a person must learn to use; a product that a film explains or sells; a site whose films must stay true after each deploy.
 - **Adds the parts:** `behaviour`.
 - **Skills:** `/film`.
-- **Tools:** ffmpeg with libx264, and its ffprobe: brew install ffmpeg, or sudo apt-get install ffmpeg; the Chromium of Playwright, which the part behaviour also needs.
+- **Tools:** ffmpeg with libx264, and its ffprobe: brew install ffmpeg, or sudo apt-get install ffmpeg; the Chromium of Playwright, which the part behaviour also needs; to record a screen: a Mac with macOS 14 or later, and the command line tools of Xcode: xcode-select --install.
 - **Cost:** None for a month in a public repository. A private repository uses its GitHub Actions minutes, about three for each film. A voice has the price of its service.
-- **Steps of a person:** look at the stills and the film before you publish it.
+- **Steps of a person:** look at the stills and the film before you publish it; to record a screen: let the terminal record it, in System Settings > Privacy & Security.
 - **Proof:** `bin/film make contact` writes a film of the example page, and `bin/film check` finds no fault in it.
 
 ## github-settings
