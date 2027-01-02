@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026-2027 Polycode Limited
+
+# The agent of the watch reads one issue that the watch wrote. operation-watch.yml calls this file when the repository variable
+# OPERATION_AGENT is "on" and the budget of the day has the money of one run. Nothing else starts it.
+
+name: operation-agent
+
+on:
+  workflow_call:
+    inputs:
+      issue:
+        description: "The number of the issue"
+        type: string
+        required: true
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: operation-agent
+  cancel-in-progress: false
+
+jobs:
+  # The model works here. This job can write nothing to GitHub and has no sign-in to AWS.
+  triage:
+    if: vars.OPERATION_AGENT == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code@2.1.358
+      - name: Write the prompt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+        run: bin/operation prompt "$ISSUE"
+      - name: Read the issue and the code
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_MAX_OUTPUT_TOKENS: "8000"
+        run: |
+          set -euo pipefail
+          setting() { node --input-type=module -e 'import settings from "./operation/settings.mjs"; console.log(settings.agent[process.argv[1]])' "$1"; }
+          model=$(setting model) run=$(setting run) turns=$(setting turns)
+          # --restricted takes away each tool that runs a command or asks the network, and keeps the file tools in this folder.
+          claude -p --restricted --strict-mcp-config --tools "Read,Grep,Glob,Edit,Write" --permission-mode acceptEdits \
+            --model "$model" --max-budget-usd "$run" --max-turns "$turns" --no-session-persistence --output-format json \
+            <target/operation/prompt.md >target/operation/result.json || echo "the agent ended early"
+      - name: Collect the answer
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ISSUE: ${{ inputs.issue }}
+        run: bin/operation collect "$ISSUE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: triage
+          path: |
+            target/operation/answer.md
+            target/operation/change.patch
+          retention-days: 7
+          if-no-files-found: error
+
+  # No model works here. It puts the answer on the issue, and a change in a draft pull request.
+  propose:
+    needs: triage
+    if: ${{ !cancelled() && vars.OPERATION_AGENT == 'on' && needs.triage.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: triage
+          path: target/operation
+      - name: Answer on the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+        run: bin/operation propose "$ISSUE"

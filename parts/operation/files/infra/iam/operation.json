@@ -1,0 +1,17 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadTheAlarmsOfThisRepository",
+      "Effect": "Allow",
+      "Action": "cloudwatch:DescribeAlarms",
+      "Resource": ["arn:aws:cloudwatch:__REGION__:__ACCOUNT__:alarm:*", "arn:aws:cloudwatch:us-east-1:__ACCOUNT__:alarm:*"]
+    },
+    {
+      "Sid": "ReadTheAddress",
+      "Effect": "Allow",
+      "Action": "cloudformation:DescribeStacks",
+      "Resource": ["arn:aws:cloudformation:__REGION__:__ACCOUNT__:stack/__PROJECT__-*/*", "arn:aws:cloudformation:us-east-1:__ACCOUNT__:stack/__PROJECT__-*/*"]
+    }
+  ]
+}

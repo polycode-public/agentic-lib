@@ -43,7 +43,7 @@ export function subscribe(stack, { plan, distribution, acl }) {
   if (plan) new CfnSubscription(stack, "Plan", { planFamily: "CloudFront", planTier: plan, usageLevel: "DEFAULT", resourceArns: [distribution.distributionArn, acl.attrArn] });
 }
 
-export function watchCost(stack, id, dollars) {
+export function watchCost(stack, id, dollars, repository) {
   const topic = new sns.Topic(stack, "CostTopic", { topicName: `${id}-cost` });
   topic.addToResourcePolicy(
     new iam.PolicyStatement({
@@ -62,7 +62,8 @@ export function watchCost(stack, id, dollars) {
   budget.node.addDependency(topic);
   const alarm = new cloudwatch.Alarm(stack, "CostAlarm", {
     alarmName: `${id}-cost`,
-    alarmDescription: "The charges of the account in this month are above monthlyDollars of site/settings.mjs",
+    // The part operation reads the end: a high bill is a cause of its own, and not a fault of the site.
+    alarmDescription: `The charges of the account in this month are above monthlyDollars of site/settings.mjs. [cause ${id}-cost of ${repository}]`,
     metric: new cloudwatch.Metric({ namespace: "AWS/Billing", metricName: "EstimatedCharges", dimensionsMap: { Currency: "USD" }, statistic: "Maximum", period: Duration.hours(6) }),
     threshold: dollars,
     evaluationPeriods: 1,

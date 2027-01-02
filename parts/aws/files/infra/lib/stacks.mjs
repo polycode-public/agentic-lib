@@ -13,7 +13,7 @@
 //   empty(outputs, live)              optional, for the part deploy: deletes what stops CloudFormation from removing the stack
 //   allow                             optional: { "<a problem of infra/lib/rules.mjs>": "<why it is right here>" }
 
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { App, Tags } from "aws-cdk-lib";
@@ -41,6 +41,9 @@ export async function buildApp(names, { folder = STACKS, ...options } = {}) {
       app.node.tryRemoveChild(stack.node.id);
       continue;
     }
+    // The part operation lays this file, and it gives each stack of prod its alarms.
+    const alarms = new URL("./alarms.mjs", import.meta.url);
+    if (names.stage === "prod" && existsSync(alarms)) (await import(alarms)).watch(stack, names);
     if (names.holding) (await import("./holding.mjs")).hold(stack);
     stacks.push({ file, stack, prove, publish, publishes, empty, allow });
   }

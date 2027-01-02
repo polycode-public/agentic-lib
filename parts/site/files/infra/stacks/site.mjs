@@ -129,7 +129,7 @@ export function create(app, { id, env, names, values = {} }) {
 
   if (prod) {
     subscribe(stack, { plan: set.plan, distribution, acl });
-    watchCost(stack, id, set.monthlyDollars);
+    watchCost(stack, id, set.monthlyDollars, names.repository);
   }
 
   for (const [name, value] of Object.entries({

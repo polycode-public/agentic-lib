@@ -132,6 +132,18 @@ test("the removal takes this repository's variables, stacks and roles, and nothi
   assert.deepEqual(again.writes, []);
 });
 
+test("the removal asks for the role of the part operation to go first", (t) => {
+  const { run, read } = world(t, { ...full(), roles: { ...full().roles, "app-operation": role(OWN) } });
+  const dry = run("aws-remove", "--dry-run");
+  assert.equal(dry.status, 0, dry.text);
+  assert.match(dry.text, /the role app-operation of the part operation is there\. Run bin\/operation-setup --remove first/);
+  const { status, text, writes } = run("aws-remove", "--confirm", "owner/app");
+  assert.equal(status, 1);
+  assert.match(text, /Run bin\/operation-setup --remove first/);
+  assert.deepEqual(writes, []);
+  assert.ok("app-deploy" in read().roles);
+});
+
 test("with no deploy role, the removal keeps the last good versions and names them", (t) => {
   const { run, read } = world(t, { ...full(), roles: {} });
   const { status, text } = run("aws-remove", "--confirm", "owner/app");

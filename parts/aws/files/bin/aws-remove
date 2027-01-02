@@ -41,6 +41,13 @@ if present gh api "repos/$REPOSITORY/actions/workflows/deploy.yml/runs?per_page=
 fi
 
 # Every read comes before the first write.
+# The part operation made this role, and its own program takes it away with its variable. So it is not in the removal here.
+if own_role "$PROJECT-operation" "$SUBJECT"; then
+  first="the role $PROJECT-operation of the part operation is there. Run bin/operation-setup --remove first"
+  [ -x bin/operation-setup ] || first="$first. This repository does not have that program: add the part operation again"
+  [ "$DRY" = 1 ] || die "$first"
+  echo "$first"
+fi
 ROLES=
 for name in deploy cloud-worker; do
   if own_role "$PROJECT-$name" "$SUBJECT"; then ROLES="$ROLES $PROJECT-$name"; fi

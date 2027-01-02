@@ -146,6 +146,18 @@ A package on npm from a tag, by GitHub OIDC with provenance and no token, proved
 - **Steps of a person:** for a new package, do the steps that `bin/npm-release setup` prints, one time: a placeholder, the trusted publisher and the end of token access; push the tag of each release.
 - **Proof:** The run of the tag vN.N.N installs that version from npm, runs it, and prints the repository, the tag and the commit of its provenance.
 
+## operation
+
+What watches a system after its launch: an alarm or a failed visit opens one issue, which closes when the fault ends, and one command gives the measures of the delivery.
+
+- **Suits an intent with:** a live system that somebody must look after; a fault that the owner must hear of before the users tell; a wish to know how fast and how safely changes go live.
+- **Adds the parts:** `aws`, `deploy`, `github-settings`.
+- **Skills:** `/operation`.
+- **Secrets:** `ANTHROPIC_API_KEY`: an option, for the agent that reads an issue. The watch needs no secret.
+- **Cost:** None for a month in a public repository. A private one uses about 8,600 minutes of GitHub Actions at one watch each five minutes, about 40 USD above the free minutes. AWS gives ten alarms free, and takes 0.10 USD for each one more.
+- **Steps of a person:** run bin/operation-setup; choose the budget of a day and make the key, before the agent is switched on.
+- **Proof:** A function that is stopped opens one issue within minutes, and its start closes that issue.
+
 ## relay
 
 A signed, encrypted channel that wakes the coordinator at the moment a cloud worker reports.
