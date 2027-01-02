@@ -33,9 +33,10 @@ jobs:
       type: ${{ inputs.type || 'tend' }}
       work_item: ${{ inputs.work_item || '0' }}
       max_turns: 20
-      model: haiku # system-under-test; Bedrock lane runs ANTHROPIC_MODEL (Haiku 4.5)
+      model: haiku # the Bedrock lane runs ANTHROPIC_MODEL
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       AWS_OIDC_ROLE: ${{ secrets.AWS_OIDC_ROLE }}
+      # For a graph server of your own, which MODELS.md of agentic-lib describes. Without one, leave them unset.
       MARGINALIA_API_KEY: ${{ secrets.MARGINALIA_API_KEY }}
       MARGINALIA_GRAPH_ID: ${{ secrets.MARGINALIA_GRAPH_ID }}

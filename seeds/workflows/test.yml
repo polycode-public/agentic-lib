@@ -1,6 +1,5 @@
 # test.yml — mechanical green/red gate. Runs the unit suite on every PR and on main
-# so a delivery's PR carries a status check the orchestrator (a human, the Claude
-# benchmark harness, or marginalia) can read WITHOUT a local checkout. Browser/
+# so a delivery's PR carries a status check that a person can read WITHOUT a local checkout. Browser/
 # behaviour tests stay out of this gate — they run in screenshot-publish.yml.
 name: test
 on:

@@ -62,8 +62,8 @@ jobs:
           fi
           python3 -c "import json,sys; json.load(open('/tmp/summary.json'))" \
             || { echo "::warning::summary is not valid JSON — skipping"; exit 0; }
-          git config user.name "intention-agentic-lib[bot]"
-          git config user.email "intention-agentic-lib[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git ls-remote --exit-code --heads origin agentic-lib-logs >/dev/null 2>&1; then
             git fetch --depth 1 origin agentic-lib-logs && git checkout agentic-lib-logs
           else

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: (AGPL-3.0-only OR MIT)
 // Copyright (C) 2025-2026 Polycode Limited
 // bin/agentic-lib.js — CLI for @polycode-public/agentic-lib.
 //

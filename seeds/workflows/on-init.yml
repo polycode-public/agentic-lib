@@ -35,7 +35,7 @@ permissions:
   pull-requests: write
   issues: write
   actions: write
-  id-token: write # init.yml uses OIDC->AWS to read the M5 App key (workflow-file push)
+  id-token: write # an option: init.yml reads the key of a GitHub App of yours from AWS, which may push workflow files
 
 jobs:
   init:

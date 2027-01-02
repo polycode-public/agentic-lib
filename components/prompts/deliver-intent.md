@@ -32,5 +32,5 @@ repository checkout. Deliver the work item in **one transformation** and stop.
    declare the intent complete.
 
 Scope: exactly this work item. If it is too large to deliver in one session, do the
-most coherent self-contained slice and say so in your answer; the supervisor will
-create follow-up work items. Never hold a multi-step plan — the graph holds plans.
+most coherent self-contained slice and say so in your answer. A person opens
+issues for the rest. Never hold a multi-step plan.

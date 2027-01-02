@@ -4,9 +4,11 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, existsSync, readdirSync } from "fs";
 import { join } from "path";
 import { parse as parseToml } from "smol-toml";
+import { tree } from "./kit-world.js";
 import { MAJOR } from "./major.js";
 
 const SEEDS = join(import.meta.dirname, "../seeds");
+const TRANSFORM = readFileSync(join(SEEDS, "../.github/workflows/transform.yml"), "utf8");
 
 describe("seeds (what init lays into a consumer repo)", () => {
   it("has INTENT.md and the assembled AGENTS.md", () => {
@@ -23,6 +25,12 @@ describe("seeds (what init lays into a consumer repo)", () => {
     expect(doc.engine.hosted).toBeTruthy();
     expect(doc.caps.max_turns).toBeGreaterThan(0);
     expect(doc.paths.intent).toBe("INTENT.md");
+  });
+
+  it("has no MCP server, and no address of a host of ours", () => {
+    expect(existsSync(join(SEEDS, ".mcp.json"))).toBe(false);
+    const sent = [...Object.entries(tree(SEEDS)), [".github/workflows/transform.yml", { text: TRANSFORM }]];
+    expect(sent.filter(([, { text }]) => /mcpServers|polycode\.co\.uk/.test(text)).map(([path]) => path)).toEqual([]);
   });
 
   it("ships the thin consumer workflows pinning agentic-lib reusables at the major version of this package", () => {

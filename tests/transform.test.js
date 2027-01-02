@@ -463,6 +463,16 @@ describe("a delivery", () => {
     expect(readFileSync(at("gh-calls"), "utf8")).toContain("pr create --draft --head agentic-lib/deliver-intent-5");
   });
 
+  it("is signed by the account that pushes it, and names no lane that it did not use", () => {
+    expect(transform("deliver-intent", "5").code).toBe(0);
+    const made = branches()["agentic-lib/deliver-intent-5"];
+    expect(git("origin.git", "log", "-1", "--format=%b", made)).toBe("Delivered by `claude -p`. fixes #5");
+    // The world of this test gives git a name of its own, so the name is read from the step.
+    const { run } = stepOf("Commit the change");
+    expect(run).toContain('user.name "github-actions[bot]"');
+    expect(run).toContain('user.email "41898282+github-actions[bot]@users.noreply.github.com"');
+  });
+
   const WORKFLOW_FILES = "mkdir -p .github/workflows && echo 'name: x' > .github/workflows/new.yml";
 
   it("takes a work item that is longer than one argument of a command", () => {
@@ -643,21 +653,21 @@ describe("a delivery whose pull request is open", () => {
   ])("leaves the commit of a person, and on %s ends with %i", (event, code) => {
     delivered();
     // The name in a commit says nothing: this one has the name of the engine.
-    pushed("ann", ...commitOnTop("intention-agentic-lib[bot]"));
+    pushed("ann", ...commitOnTop("github-actions[bot]"));
     leavesIt(event, code);
   });
 
   it("leaves a commit that a person put in the place of the delivery", () => {
     delivered();
     const before = branches()[MADE];
-    const [, made] = commitOnTop("intention-agentic-lib[bot]", branches().main);
+    const [, made] = commitOnTop("github-actions[bot]", branches().main);
     pushed("ann", before, made);
     leavesIt("workflow_dispatch", 1);
   });
 
   it("leaves the commit of a revision, which a review asked for", () => {
     delivered();
-    pushed(ENGINE, ...commitOnTop("intention-agentic-lib[bot]"));
+    pushed(ENGINE, ...commitOnTop("github-actions[bot]"));
     leavesIt("schedule", 0);
   });
 

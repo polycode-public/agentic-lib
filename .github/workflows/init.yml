@@ -2,7 +2,7 @@
 # Copyright (C) 2025-2026 Polycode Limited
 # init.yml — reusable: run `agentic-lib add engine` or `init --purge` against the caller repo
 # and open a draft PR with the result. The remote analogue of on-intent, but for the
-# scaffolding/seed layer (workflows, AGENTS.md, agentic-lib.toml, .mcp.json,
+# scaffolding/seed layer (workflows, AGENTS.md, agentic-lib.toml,
 # package.json tooling, and — on `reset` — the product skeleton).
 name: init
 on:
@@ -135,8 +135,8 @@ jobs:
           if [ -z "$(git status --porcelain)" ]; then
             echo "init produced no changes — nothing to propose."; exit 0
           fi
-          git config user.name "intention-agentic-lib[bot]"
-          git config user.email "intention-agentic-lib[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           BRANCH="agentic-lib/init-${MODE}-${GITHUB_RUN_ID}"
           git checkout -b "${BRANCH}"
           if [ -n "${APP_TOKEN:-}" ]; then

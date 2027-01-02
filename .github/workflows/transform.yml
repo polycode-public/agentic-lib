@@ -1,7 +1,7 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: (AGPL-3.0-only OR MIT)
 # Copyright (C) 2025-2026 Polycode Limited
 #
-# transform.yml — THE reusable dispatch for the intentïon delivery loop.
+# transform.yml — the reusable workflow of the delivery engine of agentic-lib.
 #
 # One trigger -> one headless `claude -p` run -> one draft PR (or nothing).
 # A thin wrapper that selects a provider purely by environment variable, assembles
@@ -225,11 +225,10 @@ jobs:
       TYPE: ${{ inputs.type }}
       MAX_TURNS: ${{ inputs.max_turns }}
       MODEL: ${{ inputs.model }}
-      # Marginalia SEON MCP (this repo's graph memory). Same secrets as summary-export;
-      # unset = the MCP is simply not attached (graceful, see the run step).
+      # A graph server of the repository's own, which MODELS.md describes. With no key, none is attached.
       MARGINALIA_API_KEY: ${{ secrets.MARGINALIA_API_KEY }}
       MARGINALIA_GRAPH_ID: ${{ secrets.MARGINALIA_GRAPH_ID }}
-      MARGINALIA_BASE_URL: ${{ vars.MARGINALIA_BASE_URL || 'https://marginalia.polycode.co.uk' }}
+      MARGINALIA_BASE_URL: ${{ vars.MARGINALIA_BASE_URL }}
     steps:
       # The commit, and not the branch name: a tag can have the name of the branch.
       - name: Checkout caller repo
@@ -295,15 +294,15 @@ jobs:
           # file that is named from the root, with any arguments. A deny rule goes before an allow rule.
           ALLOWED="Edit,Write,Read,Glob,Grep,Bash(npm install),Bash(npm ci),Bash(npm test),Bash(npm run test:unit),Bash(npx vitest run),Bash(node ./*)"
           DENIED="Bash(node *../*)"
-          # Marginalia SEON MCP: attach this repo's code-map/memory graph as read-only
-          # tools ONLY when a graph key is present and the repo ships a .mcp.json.
+          # The graph server of the repository: attach its read-only tools ONLY when
+          # a graph key is present and the repo has a .mcp.json.
           # Graceful — unset key or unreachable server just means the agent runs without
           # it (claude -p continues; the MCP tools are simply unavailable).
           MCP_ARGS=()
           if [ -n "${MARGINALIA_API_KEY:-}" ] && [ -f .mcp.json ]; then
             ALLOWED="${ALLOWED},mcp__marginalia-seon__seon_describe,mcp__marginalia-seon__seon_impact,mcp__marginalia-seon__seon_search"
             MCP_ARGS=(--mcp-config .mcp.json)
-            echo "marginalia-seon MCP attached — graph memory available to the agent"
+            echo "The MCP servers of .mcp.json are attached"
           fi
           # The prompt comes on standard input: Linux takes 128 KB in one argument, and a long review is more.
           ARGS=(-p
@@ -328,7 +327,7 @@ jobs:
           echo "----- claude rc=$rc $subtype -----"; head -c 2000 "${RUNNER_TEMP}/result.json" || true; echo
           # Hitting the turn cap is NOT a hard failure: the model was told to leave the
           # most coherent self-contained slice, which the commit step then opens as a
-          # (partial) PR for the supervisor to follow up. Fail only on other errors.
+          # (partial) PR for a person to follow up. Fail only on other errors.
           if [ "$rc" -ne 0 ] && ! printf '%s' "$subtype" | grep -q 'error_max_turns'; then
             echo "::error::claude -p failed (rc=$rc)"; exit 1
           fi
@@ -366,8 +365,8 @@ jobs:
               echo "::error::The change holds the value of ${name}. Nothing is kept or pushed."; exit 1
             fi
           done
-          git config user.name "intention-agentic-lib[bot]"
-          git config user.email "intention-agentic-lib[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if [ "${TYPE}" = "fix-ci" ]; then
             SUBJECT="fix: make the tests pass"
           elif [ -n "${HEAD_REF}" ]; then
@@ -381,7 +380,7 @@ jobs:
             BODY="Revision of #${WI} by \`claude -p\` (${TYPE})."
           else
             if [[ "${WI}" =~ ^[1-9][0-9]*$ ]]; then TRAILER="fixes #${WI}"; fi
-            BODY="Delivered by \`claude -p\` (Path B, Bedrock). ${TRAILER}"
+            BODY="Delivered by \`claude -p\`. ${TRAILER}"
           fi
           # No hook of the repository runs: a package can set one at its install, and the checks of the pull request judge the change.
           git -c core.hooksPath=/dev/null commit -m "${SUBJECT}" -m "${BODY}"

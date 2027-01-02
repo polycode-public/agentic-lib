@@ -13,5 +13,4 @@ improvement and stop — or do nothing if nothing needs doing.
    files. The workflow commits them and opens the draft PR. If nothing needs doing,
    change no file: then the workflow opens no PR.
 
-Never start large work on a tend pass — that is the supervisor's job to schedule as
-explicit work items.
+Never start large work on a tend pass. A person opens an issue for that.

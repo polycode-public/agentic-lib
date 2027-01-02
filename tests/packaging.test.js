@@ -2,8 +2,9 @@
 // Copyright (C) 2025-2026 Polycode Limited
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
-import { join } from "path";
+import { dirname, join } from "path";
 import { execSync } from "child_process";
+import { partNames } from "../src/sets.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
 const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
@@ -19,6 +20,13 @@ describe("package.json", () => {
 
   it("is dual-licensed AGPL-3.0-only OR MIT", () => {
     expect(pkg.license).toBe("(AGPL-3.0-only OR MIT)");
+  });
+
+  it("says on npm what it is for and where its problems go, and has no module to import", () => {
+    expect(pkg.keywords.length).toBeGreaterThanOrEqual(5);
+    expect(pkg.homepage).toContain("polycode-public/agentic-lib");
+    expect(pkg.bugs.url).toContain("polycode-public/agentic-lib/issues");
+    expect([pkg.exports, pkg.main]).toEqual([undefined, undefined]);
   });
 
   it("is an ESM package on Node >= 24", () => {
@@ -75,6 +83,55 @@ describe("npm pack --dry-run", () => {
         .map(() => path),
     );
     expect(found).toEqual([]);
+  });
+
+  const textOf = (path) => readFileSync(join(ROOT, path), "utf8");
+
+  // npm shows README.md, and a link to a file that is not in the package goes nowhere on the disk of a user.
+  it("has each file that its documents link to", () => {
+    const documents = filePaths.filter((path) => /^(?:README|MODELS|src\/README|parts\/README)\.md$/.test(path));
+    const missing = documents.flatMap((path) =>
+      [...textOf(path).matchAll(/\]\((?!https?:|#)([^)#\s]+)/g)]
+        .map(([, link]) => join(dirname(path), link))
+        .filter((link) => !filePaths.includes(link))
+        .map((link) => `${path}: ${link}`),
+    );
+    expect(documents).toHaveLength(4);
+    expect(missing).toEqual([]);
+    expect(textOf("README.md")).not.toMatch(/(?<!\[)`(?:benchmarks\/|CONCEPT\.md)`/);
+  });
+
+  it("names in MODELS.md the four models of today", () => {
+    const models = textOf("MODELS.md");
+    const ids = new Set(models.match(/claude-(?:fable|opus|sonnet|haiku)-\d[\d-]*/g));
+    expect([...ids].sort()).toEqual(["claude-fable-5-2", "claude-haiku-5-5", "claude-opus-5-6", "claude-sonnet-5-6"]);
+  });
+
+  it("has each part in the table of README.md", () => {
+    const rows = [
+      ...textOf("README.md")
+        .split("## The parts")[1]
+        .split("\n## ")[0]
+        .matchAll(/^\| `([a-z-]+)`/gm),
+    ];
+    expect(rows.map(([, name]) => name)).toEqual(partNames());
+  });
+
+  it("has the licence of the package, or MIT, in each header", () => {
+    const wrong = filePaths.flatMap((path) =>
+      [...textOf(path).matchAll(/^(?:#|\/\/|<!--) SPDX-License-Identifier: (.+?)(?: -->)?$/gm)]
+        .filter(([, licence]) => !["MIT", pkg.license].includes(licence))
+        .map(([, licence]) => `${path}: ${licence}`),
+    );
+    expect(wrong).toEqual([]);
+  });
+
+  it("names in NOTICE each file with public sector information, and the address of its licence", () => {
+    const notice = textOf("NOTICE");
+    const files = filePaths.filter((path) => path !== "NOTICE" && textOf(path).includes("Open Government Licence"));
+    expect(files.length).toBeGreaterThan(0);
+    expect(files.filter((path) => !notice.includes(`\`${path}\``))).toEqual([]);
+    expect(notice).toContain("https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/");
   });
 
   it("does not ship tests or the deleted engine", () => {

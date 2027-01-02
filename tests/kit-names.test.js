@@ -36,6 +36,7 @@ const SHAPES = [
 
 // Each hash is of a name in small letters.
 const NAMES = new Set([
+  "059d79c6a9597f65",
   "035b6aec29dd802f",
   "115a7bec64b9eaec",
   "214ceea0c3d021a2",
@@ -68,14 +69,14 @@ const SHORT_NAMES = new Set([
   "c247e9808f5e81b8",
 ]);
 
-// The holder of the licence, and the public name of this package.
-const ALLOWED = [/^.*Copyright \(C\).*$/gm, /@?polycode-public\/agentic-lib/g];
+// The holder of the licence, the public name of this package, and the settings of the engine.
+const ALLOWED = [/^.*Copyright \(C\).*$/gm, /@?polycode-public\/agentic-lib/g, /\bMARGINALIA_[A-Z_]+/g];
 
 const hash = (text) => createHash("sha256").update(text.toLowerCase()).digest("hex").slice(0, 16);
 
 // Each word, and each run of up to four words that a hyphen, a full stop or a space joins.
 function* runsOf(line) {
-  const words = [...line.matchAll(/[A-Za-z0-9]+/g)];
+  const words = [...line.matchAll(/[\p{L}\p{N}]+/gu)];
   for (const [index, { 0: first, index: start }] of words.entries()) {
     yield [first, start];
     let run = first;
@@ -119,7 +120,7 @@ function problemsIn(text, names = NAMES, shortNames = SHORT_NAMES) {
 }
 
 describe("the names of the estate that the kit comes from", () => {
-  it.each(["kit", "parts"])("are in no file of %s/, and in no path", (folder) => {
+  it.each(["kit", "parts", "seeds", "components", "missions"])("are in no file of %s/, and in no path", (folder) => {
     const ours = Object.keys(tree(join(ROOT, folder))).filter((path) => !`${folder}/${path}`.startsWith(THEIRS));
     const problems = ours.flatMap((path) =>
       problemsIn(
@@ -130,6 +131,17 @@ describe("the names of the estate that the kit comes from", () => {
       ),
     );
     expect(problems).toEqual([]);
+  });
+
+  // `add engine` lays the seeds, and a run reads the components. Both speak to a person who knows agentic-lib alone.
+  it("and the words of its own work are in no seed and in no component", () => {
+    const inside = /\b(?:fleet|supervisor|orchestrator|operator|benchmark)\b/i;
+    const found = ["seeds", "components"].flatMap((folder) =>
+      Object.entries(tree(join(ROOT, folder)))
+        .filter(([, { text }]) => inside.test(text))
+        .map(([path]) => `${folder}/${path}`),
+    );
+    expect(found).toEqual([]);
   });
 
   // Each example is in two halves, so that no scan of this repository takes it for a real one.

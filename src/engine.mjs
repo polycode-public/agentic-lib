@@ -96,17 +96,15 @@ function seedPackageJson() {
   job.changes++;
 }
 
-// A purge writes package.json and .mcp.json as a whole. In a repository with a pin, the values that the kit and the
-// parts merged in them go back, so that `check` still passes.
+// A purge writes package.json as a whole. In a repository with a pin, the values that the kit and the parts merged in it go
+// back, so that `check` still passes.
 function holdClaims() {
-  if (job.dryRun) return;
-  for (const path of ["package.json", ".mcp.json"]) {
-    const laid = readPin(job.target)?.files[path];
-    if (laid?.kind !== "merge") continue;
-    const file = resolve(job.target, path);
-    const { text } = MERGES[laid.by].merge(readFileSync(file, "utf8"), { want: laid.claims, adopt: true, path });
-    writeFileSync(file, text);
-  }
+  const path = "package.json";
+  const laid = readPin(job.target)?.files[path];
+  if (job.dryRun || laid?.kind !== "merge") return;
+  const file = resolve(job.target, path);
+  const { text } = MERGES[laid.by].merge(readFileSync(file, "utf8"), { want: laid.claims, adopt: true, path });
+  writeFileSync(file, text);
 }
 
 function resolveMission(name) {
@@ -164,10 +162,6 @@ export function runEngine({ target, dryRun = false, purge = false, mission = "" 
   } else {
     console.log("  SKIP: agentic-lib.toml already exists");
   }
-  // MCP config (engine-managed — always refreshed so the marginalia-seon graph
-  // tools stay wired for `claude -p` and future inits don't go backwards).
-  copy(resolve(seedsDir, ".mcp.json"), resolve(job.target, ".mcp.json"), ".mcp.json");
-
   // package.json — keep the engine CLI scripts + the standard tooling deps current
   // (so a re-init never goes backwards) without clobbering the repo's identity/product.
   seedPackageJson();

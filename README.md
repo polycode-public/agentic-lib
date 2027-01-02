@@ -94,18 +94,18 @@ A repository works at the highest level whose sign holds. The skill `capabilitie
 
 The part `engine` is a way to build with no session open. One trigger (an issue, a review, a schedule, `INTENT.md`) starts one `claude -p` run in GitHub Actions. The result is one draft pull request, or nothing. The run keeps no state. The reusable workflow is `.github/workflows/transform.yml`, with the types `deliver-intent`, `address-review`, `fix-ci` and `tend`. Provider and model are environment variables: see [`MODELS.md`](MODELS.md).
 
-| Command                   | What it does                                                                                     |
-| ------------------------- | ------------------------------------------------------------------------------------------------ |
-| `add engine`              | Lays the workflows, `AGENTS.md`, `agentic-lib.toml`, `.mcp.json`, `package.json` and `INTENT.md` |
-| `init --mission <name>`   | Lays the engine with this mission as `INTENT.md`                                                 |
-| `init --list-missions`    | Lists the mission library, `missions/`                                                           |
-| `init --purge` or `reset` | Resets the repository to the engine's seeds                                                      |
+| Command                   | What it does                                                                        |
+| ------------------------- | ----------------------------------------------------------------------------------- |
+| `add engine`              | Lays the workflows, `AGENTS.md`, `agentic-lib.toml`, `package.json` and `INTENT.md` |
+| `init --mission <name>`   | Lays the engine with this mission as `INTENT.md`                                    |
+| `init --list-missions`    | Lists the mission library, `missions/`                                              |
+| `init --purge` or `reset` | Resets the repository to the engine's seeds                                         |
 
 **`init --purge` changes GitHub.** It closes the open issues and pull requests, deletes workflow runs, and deletes branches. It keeps `main`, `master`, `template`, `gh-pages`, the current branch and protected branches. It overwrites source and test files. Run it with `--dry-run` first.
 
 **Repositories on version 8 go on as they are.** The workflows that they call are at the tag `v8`, and a release of version 9 does not move it. In version 9, plain `init` lays the kit, and `add engine` lays what `init` laid in version 8. The workflows of `add engine` call this package at the tag `v9`.
 
-`benchmarks/` holds the delivery benchmark on the mission library. [`CONCEPT.md`](CONCEPT.md) says why the package has a kit and an engine.
+[`benchmarks/`](https://github.com/polycode-public/agentic-lib/tree/main/benchmarks) holds the delivery benchmark on the mission library. [`CONCEPT.md`](https://github.com/polycode-public/agentic-lib/blob/main/CONCEPT.md) says why the package has a kit and an engine.
 
 ## Licence
 

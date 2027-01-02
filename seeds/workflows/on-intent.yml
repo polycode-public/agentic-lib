@@ -9,8 +9,7 @@ on:
     # GitHub does not read `paths` for a tag, so this names the branches, all of them.
     branches: ["**"]
     paths: ["INTENT.md"]
-  # workflow_dispatch is how a *hand* drives delivery (human or the benchmark
-  # harness): `gh workflow run on-intent.yml -f work_item=<issue-number>`.
+  # workflow_dispatch is how a *hand* drives delivery: `gh workflow run on-intent.yml -f work_item=<issue-number>`.
   workflow_dispatch:
     inputs:
       work_item:
@@ -42,9 +41,10 @@ jobs:
       type: deliver-intent
       work_item: ${{ inputs.work_item || (github.event.issue && github.event.issue.number) || 'INTENT.md' }}
       max_turns: 30
-      model: haiku # system-under-test; Bedrock lane runs ANTHROPIC_MODEL (Haiku 4.5)
+      model: haiku # the Bedrock lane runs ANTHROPIC_MODEL
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       AWS_OIDC_ROLE: ${{ secrets.AWS_OIDC_ROLE }}
+      # For a graph server of your own, which MODELS.md of agentic-lib describes. Without one, leave them unset.
       MARGINALIA_API_KEY: ${{ secrets.MARGINALIA_API_KEY }}
       MARGINALIA_GRAPH_ID: ${{ secrets.MARGINALIA_GRAPH_ID }}

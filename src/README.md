@@ -43,7 +43,7 @@ The command lays a versioned set of files in a repository, records them, moves t
 
 **The hooks of git.** When the kit or a part has files in `.githooks/`, `init`, `update` and `add` set `core.hooksPath` to that folder. A repository that already has another value keeps it, and the command prints the value.
 
-`init --purge` replaces `package.json` and `.mcp.json` as a whole. In a repository with a pin, it then puts the merged values of the pin back.
+`init --purge` replaces `package.json` as a whole. In a repository with a pin, it then puts the merged values of the pin back.
 
 ## How to add a file to the kit
 

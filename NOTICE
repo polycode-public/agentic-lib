@@ -267,6 +267,15 @@ files, the other files and the ideas in these tables here under MIT.
 | skill `collab-loop` | `mechanical-librarian` | `collab-loop/SKILL.md` | `0c8bc2a` |
 | `kit/.githooks/pre-push` | `mechanical-librarian` | `.githooks/pre-push` | `567f59b` |
 
+## Public sector information of the United Kingdom
+
+`parts/accessibility/files/behaviour/lib/accessibility-statement.js` makes an accessibility statement in the form of the sample of
+GOV.UK, and `parts/accessibility/files/.claude/skills/accessibility/SKILL.md` names the pages that it took its words from. Both contain
+public sector information licensed under the Open Government Licence v3.0.
+
+- Source: https://www.gov.uk/government/publications/sample-accessibility-statement
+- Licence: https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+
 ## Skills with a licence of their own
 
 ### frontend-design

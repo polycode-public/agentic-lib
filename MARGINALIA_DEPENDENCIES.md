@@ -6,9 +6,9 @@ The benchmark splits an `INTENT.md` into issues, and the engine builds them. Who
 
 ## 1. The MCP server is not on npm
 
-`seeds/.mcp.json` starts `@polycode-projects/marginalia-seon` with `npx`, and npm answers 404 for that name (1 January 2027). `transform.yml` attaches the server when the repository has the secret `MARGINALIA_API_KEY` and a `.mcp.json`. The server cannot start there, and the run goes on without it.
+npm answers 404 for `@polycode-projects/marginalia-seon` (1 January 2027), so `add engine` lays no `.mcp.json`. `transform.yml` attaches the servers of a `.mcp.json` when the repository has one and the secret `MARGINALIA_API_KEY`. `MODELS.md` says how.
 
-**Wanted:** the package on npm, or another form of `.mcp.json` that a runner of GitHub can start.
+**Wanted:** the package on npm, or another `.mcp.json` that a runner of GitHub can start.
 
 ## 2. Access for the one who splits the intent
 

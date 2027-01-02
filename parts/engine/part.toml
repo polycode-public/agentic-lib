@@ -28,6 +28,5 @@ person = [
 [from]
 ".github/workflows" = "seeds/workflows"
 "AGENTS.md" = "seeds/AGENTS.md"
-".mcp.json" = "seeds/.mcp.json"
 "agentic-lib.toml" = "seeds/agentic-lib.toml"
 "INTENT.md" = "seeds/INTENT.md"

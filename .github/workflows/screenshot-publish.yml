@@ -83,8 +83,8 @@ jobs:
       - name: Publish SCREENSHOT_INDEX.png → agentic-lib-logs
         run: |
           set -euo pipefail
-          git config user.name "intention-agentic-lib[bot]"
-          git config user.email "intention-agentic-lib[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           publish() {
             if git ls-remote --exit-code --heads origin agentic-lib-logs >/dev/null 2>&1; then
               git fetch --depth 1 origin agentic-lib-logs && git checkout -B agentic-lib-logs origin/agentic-lib-logs
