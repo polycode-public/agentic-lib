@@ -4,7 +4,7 @@
 # The programs read aws_account, aws_profile, aws_region and aws_sso_session of repositories.toml when they run, and no file
 # holds {{aws_account}}. So the part can be added before there is an account, and its skill says how to get one.
 
-summary = "Stacks on AWS in JavaScript CDK, deployed from main with no key, and proved to answer."
+summary = "Stacks on AWS in JavaScript CDK, deployed from main with no key. Each deploy asks each stack whether it answers."
 suits = [
   "an API or a function that runs on the internet",
   "data that a server keeps",

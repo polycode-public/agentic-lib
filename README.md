@@ -1,16 +1,12 @@
 # intentïon `agentic-lib`
 
-**A versioned software factory for Claude Code.** One command lays it in a repository: skills, programs, hooks and a board, as files in git. A pin records each file. A second command moves the repository to a new version. A third one fails when a laid file has changed.
+**A versioned software factory for Claude Code.** You say what must exist, and Claude Code builds it in your repository with a method that is in git. One command lays that method: skills, programs, hooks and a board of tasks. You add parts for what you build, such as a page, a stack on AWS or a package on npm. Each file is recorded, so one command moves the repository to a new version, and another one fails when a laid file has changed.
 
-The one-shot delivery engine (one `claude -p` run for each trigger, in GitHub Actions) is one of its parts.
-
-## The first ten minutes
+## The first use
 
 You need Node.js 24 or later, git and Claude Code. The board and the pull requests also need `gh`, signed in.
 
-`npx` reads the package from npm, where its provenance names the commit that it was built from.
-
-1. Make a repository. When it has a GitHub remote `origin` before step 2, `init` reads its name from it.
+1. Make a repository.
 
    ```sh
    mkdir app && cd app && git init -b main
@@ -22,38 +18,28 @@ You need Node.js 24 or later, git and Claude Code. The board and the pull reques
    npx -y --min-release-age=0 @polycode-public/agentic-lib@9.1.0 init
    ```
 
-3. Read `repositories.toml`. Set `github` and `visibility`, then run `update`.
-
-   ```sh
-   npx -y --min-release-age=0 @polycode-public/agentic-lib@9.1.0 update
-   ```
-
-4. Commit.
-
-   ```sh
-   git add -A && git commit -m "Add the kit"
-   ```
-
-5. Start Claude Code.
+3. Start Claude Code.
 
    ```sh
    claude
    ```
 
-6. Type `/build-intent`, then say what must exist, for whom. It shows the parts that suit, with their cost, asks you once, and builds.
+Then type `/build-intent` and say what must exist, and for whom. It shows the parts that suit, with their cost, asks you once, and builds.
+
+Before the first push to GitHub, set `github` and `visibility` in `repositories.toml`, run `update`, and commit. When the repository has a remote `origin` before step 2, `init` reads `github` from it.
 
 A repository that has files of its own keeps them. When a file of the kit would replace one, `init` stops and names it.
 
 ## The commands
 
-Each is `npx -y --min-release-age=0 @polycode-public/agentic-lib@9.1.0 <command>`.
+Each is `npx -y --min-release-age=0 @polycode-public/agentic-lib@9.1.0 <command>`. `--min-release-age=0` is there because the `.npmrc` of the kit makes npm wait 14 days for a new version.
 
 | Command           | What it does                                                                                                     |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `init`            | Lays the kit in a repository that has no pin                                                                     |
 | `update`          | Moves the repository to the version that runs, and fills a changed fact                                          |
 | `update --here`   | The same, and corrects the owner, the name and the visibility in a copy of a template                            |
-| `check`           | Ends with 1 when a laid file or a merged value differs                                                           |
+| `check`           | Ends with 1 when a laid file or a merged value differs, or when there is no pin                                  |
 | `list`            | Lists the parts, and says which are added                                                                        |
 | `add <part>`      | Lays a part, and each part that it requires                                                                      |
 | `remove <part>`   | Takes a part away: its files and its merged values                                                               |
@@ -68,22 +54,28 @@ Each is `npx -y --min-release-age=0 @polycode-public/agentic-lib@9.1.0 <command>
 
 The kit is what each repository gets. A part is one capability more. [`parts/README.md`](parts/README.md) gives the accounts, the cost and the steps of a person for each.
 
-| Part              | What it gives                                                                                        |
-| ----------------- | ---------------------------------------------------------------------------------------------------- |
-| `accessibility`   | Pages to WCAG 2.2 AA, the checks that only a person can do, and a statement of both                  |
-| `aws`             | Stacks on AWS in JavaScript CDK, deployed from main with no key, and proved to answer                |
-| `behaviour`       | Tests in a browser that follow a person through the pages, on the laptop, in CI and on the live site |
-| `board-page`      | The board as a page on a private GitHub Pages site                                                   |
-| `cloud-workers`   | Claude Code cloud sessions build the tasks of the board                                              |
-| `engine`          | Issues and `INTENT.md` become draft pull requests in GitHub Actions                                  |
-| `estate`          | The checkouts of several repositories stay current                                                   |
-| `github-settings` | The settings of the GitHub repository in one file, with a plan and an apply                          |
-| `npm`             | A package on npm from a tag, with provenance and no token, proved before and after the publication   |
-| `relay`           | A signed, encrypted channel that wakes the coordinator when a cloud worker reports                   |
-| `secrets`         | Where a secret may be, a register of replacement dates, and a scan of each pull request              |
-| `security`        | Read the security alerts, rank the findings, review the code                                         |
-| `security-checks` | Checks in CI: workflows, lint rules, npm audit, licences, personal data, CodeQL                      |
-| `tick`            | One tick at a time does the commands of the board page and moves a set in the cloud                  |
+| Part              | What it gives                                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `accessibility`   | Pages to WCAG 2.2 AA, the checks that only a person can do, and a statement of both                                      |
+| `aws`             | Stacks on AWS in JavaScript CDK, deployed from main with no key. `/onboard` gives the first access from a browser alone  |
+| `behaviour`       | Tests in a browser that follow a person through the pages, on the laptop, in CI and on the live site                     |
+| `board-page`      | The board as a page on a private GitHub Pages site                                                                       |
+| `cloud-workers`   | Claude Code cloud sessions build the tasks of the board                                                                  |
+| `deploy`          | A journey on the live address decides whether a deploy is good. When it fails, the last good version serves again        |
+| `design`          | A page gets a direction first, then its components, a review of its screenshots, and accessibility last                  |
+| `engine`          | Issues and `INTENT.md` become draft pull requests in GitHub Actions                                                      |
+| `estate`          | The checkouts of several repositories stay current                                                                       |
+| `film`            | A film of a journey from its behaviour test, or a film cut from a recording of a screen                                  |
+| `github-settings` | The settings of the GitHub repository in one file, with a plan and an apply                                              |
+| `npm`             | A package on npm from a tag, with provenance and no token, installed and run before and after the publication            |
+| `operation`       | One issue for one cause, which closes when the cause ends, and the measures of delivery                                  |
+| `relay`           | A signed, encrypted channel that wakes the coordinator when a cloud worker reports                                       |
+| `secrets`         | Where a secret may be, a register of replacement dates, and a scan of each pull request                                  |
+| `security`        | Read the security alerts, rank the findings, review the code                                                             |
+| `security-checks` | Checks in CI: workflows, lint rules, npm audit, licences, personal data, CodeQL                                          |
+| `site`            | A site on CloudFront with a private bucket, an API, strict headers, a firewall and a cost alarm, for about 0 USD a month |
+| `tick`            | One tick at a time does the commands of the board page and moves a set in the cloud. `/cloud-supervisor` sets it up      |
+| `youtube`         | The films of YouTube as files. A film is unlisted until a person publishes it                                            |
 
 ## The six levels
 
@@ -100,7 +92,7 @@ A repository works at the highest level whose sign holds. The skill `capabilitie
 
 ## The engine
 
-One trigger (an issue, a review, a schedule, `INTENT.md`) starts one `claude -p` run in GitHub Actions. The result is one draft pull request, or nothing. The run keeps no state. The reusable workflow is `.github/workflows/transform.yml`, with the types `deliver-intent`, `address-review`, `fix-ci` and `tend`. Provider and model are environment variables: see [`MODELS.md`](MODELS.md).
+The part `engine` is a way to build with no session open. One trigger (an issue, a review, a schedule, `INTENT.md`) starts one `claude -p` run in GitHub Actions. The result is one draft pull request, or nothing. The run keeps no state. The reusable workflow is `.github/workflows/transform.yml`, with the types `deliver-intent`, `address-review`, `fix-ci` and `tend`. Provider and model are environment variables: see [`MODELS.md`](MODELS.md).
 
 | Command                   | What it does                                                                                     |
 | ------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -111,7 +103,7 @@ One trigger (an issue, a review, a schedule, `INTENT.md`) starts one `claude -p`
 
 **`init --purge` changes GitHub.** It closes the open issues and pull requests, deletes workflow runs, and deletes branches. It keeps `main`, `master`, `template`, `gh-pages`, the current branch and protected branches. It overwrites source and test files. Run it with `--dry-run` first.
 
-**Repositories on version 8 go on as they are.** The workflows that they call are at the tag `v8`, and a release of version 9 does not move it. In version 9, plain `init` lays the kit; the engine that `init` laid before is `add engine`. The workflows that `add engine` lays call `transform.yml@v9`.
+**Repositories on version 8 go on as they are.** The workflows that they call are at the tag `v8`, and a release of version 9 does not move it. In version 9, plain `init` lays the kit, and `add engine` lays what `init` laid in version 8. The workflows of `add engine` call this package at the tag `v9`.
 
 `benchmarks/` holds the delivery benchmark on the mission library. [`CONCEPT.md`](CONCEPT.md) says why the package has a kit and an engine.
 

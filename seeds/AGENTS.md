@@ -38,5 +38,5 @@ into work items by the supervisor; you execute exactly one, statelessly.
 ## Provenance contract
 
 Every PR carries a closure trailer — `fixes #N` / `Fixes #N` — for the work item it
-resolves; the shared `transform.yml` workflow gates on it. Use conventional-commit
+resolves; the shared `transform.yml` workflow writes it. Use conventional-commit
 prefixes. All work runs under one stable bot identity.

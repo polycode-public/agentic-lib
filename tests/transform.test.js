@@ -440,6 +440,19 @@ describe("a delivery", () => {
     expect(existsSync(at("claude-args"))).toBe(false);
   });
 
+  // No issue has the number 0, and GitHub links "fixes #0" to nothing.
+  it.each([
+    ["tend", "0"],
+    ["deliver-intent", "INTENT.md"],
+  ])("%s of the work item %s has no issue, so its commit and its pull request have no trailer", (type, item) => {
+    expect(transform(type, item).code).toBe(0);
+    const made = branches()[`agentic-lib/${type}-${item}`];
+    expect(git("origin.git", "log", "-1", "--format=%B", made)).not.toMatch(/fixes/i);
+    const calls = readFileSync(at("gh-calls"), "utf8");
+    expect(calls).toContain("pr create --draft");
+    expect(calls).not.toMatch(/fixes/i);
+  });
+
   it("goes to a branch of its own, with a draft pull request and the trailer", () => {
     const before = branches();
     const { code, out } = transform("deliver-intent", "5");

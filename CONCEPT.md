@@ -2,7 +2,7 @@
 
 ## The fixed point
 
-`INTENT.md` says what must exist. Each part of the system works toward it. The product is the code that is the thing that you want. All the rest builds and keeps the product.
+`INTENT.md` says what must exist. Each part of the system works toward it. The product is the code that is the thing that you want. All the rest builds it and keeps it.
 
 ## The host is the interface
 
@@ -18,19 +18,15 @@ The work shows on GitHub: branches for parallel work, pull requests as gates, me
 | Result          | One draft pull request, or nothing                      | Tasks landed, merged and proved                         |
 | Plan and memory | Outside the run, in a supervisor graph or with a person | In `INTENT.md`, `PLAN_*.md` and `NEXT.md`               |
 
-## Why version 9 takes a loop back
+## Why there is a loop beside the engine
 
-Version 8 stopped owning the loop. GitHub Agentic Workflows, the Copilot coding agent and `anthropics/claude-code-action` run an autonomous delivery loop, so version 8 kept the one-shot run, the mission library and the link to a supervisor graph.
-
-Version 9 adds a loop beside the engine. It is not a loop inside a run. It is the operating method of a repository:
+One run of the engine delivers one work item. Somebody must still split the intent, choose the order, merge and prove. The loop of the kit does that. It is the operating method of a repository:
 
 - A person or a schedule starts a session.
 - The state of the loop is in git, so a restart or a compaction loses nothing.
 - Agents work elsewhere, in worktrees or in cloud sessions. The session lands their work with a proof of its content.
 - The words of the person and each decision stay in the plans.
 - One supervisor repository can hold the board of several repositories.
-
-The engine stays as it was, and a repository takes it as the part `engine`.
 
 ## The kit
 
@@ -39,7 +35,7 @@ The loop is text and small programs, so it can be laid in a repository and versi
 ## The engine
 
 - One trigger, one run, one draft pull request or nothing. A new trigger is the next step.
-- A run is done when a draft pull request exists. The agent does not merge and does not set the scope.
+- A run is done when its change is in a draft pull request. The agent does not merge and does not set the scope.
 - A pull request for an issue carries `fixes #N` in its commit.
 - A supervisor graph (marginalia) can hold the intent, split it into issues and remember what closed each one.
 - The mission library (`missions/`) and the benchmark (`benchmarks/`) measure what one run can deliver.

@@ -21,7 +21,7 @@ Pages that people with disabilities can use: checks to WCAG 2.2 AA on each pull 
 
 ## aws
 
-Stacks on AWS in JavaScript CDK, deployed from main with no key, and proved to answer.
+Stacks on AWS in JavaScript CDK, deployed from main with no key. Each deploy asks each stack whether it answers.
 
 - **Suits an intent with:** an API or a function that runs on the internet; data that a server keeps; a form that sends what a person types; work that starts on a schedule or an event with no computer of a person; a system that must cost nothing while nobody uses it.
 - **Skills:** `/aws-account`, `/aws-stack`, `/onboard`.

@@ -1,58 +1,31 @@
-# MODELS.md — the env-var matrix
+# The provider and the model of the engine
 
-agentic-lib 8.x runs the engine via headless `claude -p` (Path B). **Provider
-selection is purely environment variables** — the workflow code never branches on
-provider. The model upgrade is the value of one variable: `opus` → `fable` is just
-that word.
+`transform.yml` runs `claude -p`. Environment variables choose the provider and the model, and the workflow passes them on. There are two lanes, and each run is paid by its tokens. The workflow passes no sign-in of a Claude plan.
 
-There are two lanes. CI runs are **API-key or Bedrock metered** — there is no
-Max-plan / subscription billing on either lane in CI.
+|           | Anthropic lane                                                                      | Bedrock lane                                  |
+| --------- | ----------------------------------------------------------------------------------- | --------------------------------------------- |
+| Switch    | The secret `ANTHROPIC_API_KEY`                                                      | The variable `CLAUDE_CODE_USE_BEDROCK` is `1` |
+| Sign-in   | The key                                                                             | GitHub OIDC and the role of `AWS_OIDC_ROLE`   |
+| Region    | None                                                                                | `AWS_REGION`, or `eu-west-2` without it       |
+| Model     | The input `model` of the workflow. When it is blank, the variable `ANTHROPIC_MODEL` | The variable `ANTHROPIC_MODEL` alone          |
+| Who bills | Anthropic                                                                           | AWS, in the account of the role               |
 
-## Lane selection (which env vars are set)
+The workflows of `seeds/` give `model: haiku`. So on the Anthropic lane, change that line to change the model. On the Bedrock lane the line does nothing.
 
-|           | Anthropic lane                        | Bedrock lane                                                     |
-| --------- | ------------------------------------- | ---------------------------------------------------------------- |
-| Switch    | `ANTHROPIC_API_KEY` present           | `CLAUDE_CODE_USE_BEDROCK=1`                                      |
-| Auth      | the API key                           | GitHub OIDC → AWS role (`aws-actions/configure-aws-credentials`) |
-| Region    | n/a                                   | `AWS_REGION=eu-west-2`                                           |
-| Model var | `--model <id>` (or `ANTHROPIC_MODEL`) | `ANTHROPIC_MODEL=<inference-profile-id>`                         |
-| Billing   | per-token on the key                  | per-token, your AWS account, own daily caps                      |
+## The name of a model
 
-The other providers exist behind the same pattern but are not used here:
-`CLAUDE_CODE_USE_VERTEX=1` (Google Vertex AI) and `CLAUDE_CODE_USE_FOUNDRY=1`
-(Microsoft Foundry).
+- **Anthropic lane:** a short name (`opus`, `sonnet`, `haiku`, `fable`) or the id of a model. A short name takes the version that Claude Code has for it.
+- **Bedrock lane:** the id of an inference profile, such as `eu.anthropic.claude-haiku-4-5-20251001-v1:0`. This lists those of a region:
 
-## Model ids
+  ```sh
+  aws bedrock list-inference-profiles --region eu-west-2 --query 'inferenceProfileSummaries[].inferenceProfileId'
+  ```
 
-`claude -p --model` accepts the short word aliases (`opus`, `sonnet`, `haiku`) on
-the Anthropic lane; the Bedrock lane needs a full **inference-profile id** in
-`ANTHROPIC_MODEL`. Pick by capability/cost — the **fleet default is Haiku 4.5** on
-Bedrock (~$0.10 a simple delivery, ~$0.20–0.24 a substantial one at the 20-turn cap).
+The benchmark measures Claude Haiku 4.5. Its reports in `benchmarks/reports/` give the cost of each run. Another model has another price and another result.
 
-| Tier                               | Anthropic lane (`ANTHROPIC_MODEL` / `--model`) | Bedrock model id              | Bedrock **eu-west-2** inference profile       |
-| ---------------------------------- | ---------------------------------------------- | ----------------------------- | --------------------------------------------- |
-| Most capable                       | `claude-fable-5`                               | `anthropic.claude-fable-5`    | `eu.anthropic.claude-fable-5-*`               |
-| Opus                               | `claude-opus-4-8`                              | `anthropic.claude-opus-4-8`   | `eu.anthropic.claude-opus-4-8-*`              |
-| Sonnet                             | `claude-sonnet-4-6`                            | `anthropic.claude-sonnet-4-6` | `eu.anthropic.claude-sonnet-4-6-*`            |
-| Haiku (fleet default — cheap/fast) | `claude-haiku-4-5`                             | `anthropic.claude-haiku-4-5`  | `eu.anthropic.claude-haiku-4-5-20251001-v1:0` |
+## Example
 
-Notes:
-
-- **Bedrock requires the cross-region inference profile**, not the bare model id,
-  for these models. In `eu-west-2` the profile id carries the **`eu.`** prefix
-  (e.g. `eu.anthropic.claude-haiku-4-5-20251001-v1:0`); some profiles use a
-  **`global.`** prefix instead. The exact version suffix (`-vN:M`) varies — resolve
-  it once per account with:
-  `aws bedrock list-inference-profiles --region eu-west-2` and pin the returned
-  `inferenceProfileId` into `ANTHROPIC_MODEL`.
-- **Bedrock model access** needs the one-time use-case form approved per AWS
-  account before the first invoke.
-- `claude-fable-5` requires 30-day data retention (not available under ZDR) and
-  has a `refusal` stop reason; treat it as the ceiling tier, above Opus pricing.
-
-## Example CI configuration
-
-Bedrock lane (the default), set as repo/org **variables** + OIDC secret:
+The Bedrock lane, as variables and one secret of the repository or the organisation:
 
 ```
 CLAUDE_CODE_USE_BEDROCK = 1
@@ -61,11 +34,8 @@ ANTHROPIC_MODEL         = eu.anthropic.claude-haiku-4-5-20251001-v1:0
 AWS_OIDC_ROLE           = arn:aws:iam::111122223333:role/<the role for GitHub OIDC>   (secret)
 ```
 
-Anthropic lane (the fallback / non-Bedrock path), set as a secret:
+The Anthropic lane, as one secret:
 
 ```
 ANTHROPIC_API_KEY = sk-ant-...
 ```
-
-`transform.yml` reads these and passes `--model` / the env to `claude -p` with no
-code change between lanes.

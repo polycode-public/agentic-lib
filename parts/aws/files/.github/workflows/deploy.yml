@@ -2,8 +2,9 @@
 # Copyright (C) 2026 Polycode Limited
 
 # Deploys each stack of infra/stacks/ from main, then asks each one whether it answers. deploy-stage.yml holds the steps. It is
-# skipped until the repository variable AWS_DEPLOY_ROLE_ARN is there: bin/aws-setup makes it. No job names an `environment:`,
-# because an environment changes the OIDC subject, and the role trusts the subject of main alone.
+# skipped until the repository variable AWS_DEPLOY_ROLE_ARN is there: bin/aws-setup makes it, and with no command line the skill
+# /onboard says how a person makes it in a browser. No job names an `environment:`, because an environment changes the OIDC
+# subject, and the role trusts the subject of main alone.
 #
 # With the repository variable DEPLOY_CI=on, a second set of the stacks, the stage ci, gets each version first. The version goes to
 # prod when it answers there.

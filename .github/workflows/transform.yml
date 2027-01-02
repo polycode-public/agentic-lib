@@ -375,11 +375,12 @@ jobs:
           else
             SUBJECT="feat: deliver intent (${TYPE})"
           fi
+          # INTENT.md is no issue, and the schedule starts tend with the work item 0.
           TRAILER=""
           if [ -n "${HEAD_REF}" ]; then
             BODY="Revision of #${WI} by \`claude -p\` (${TYPE})."
           else
-            if [ "${WI}" != "INTENT.md" ] && [ -n "${WI}" ]; then TRAILER="fixes #${WI}"; fi
+            if [[ "${WI}" =~ ^[1-9][0-9]*$ ]]; then TRAILER="fixes #${WI}"; fi
             BODY="Delivered by \`claude -p\` (Path B, Bedrock). ${TRAILER}"
           fi
           # No hook of the repository runs: a package can set one at its install, and the checks of the pull request judge the change.
@@ -463,7 +464,7 @@ jobs:
             git push origin "${CHANGE}:${REF}" "--force-with-lease=${REF}:${BRANCH_SHA}"
           fi
           TRAILER=""
-          if [ "${WI}" != "INTENT.md" ] && [ -n "${WI}" ]; then TRAILER="fixes #${WI}"; fi
+          if [[ "${WI}" =~ ^[1-9][0-9]*$ ]]; then TRAILER="fixes #${WI}"; fi
           # The owner is in the question, because a fork can have a branch of the same name.
           OPEN=$(gh api "repos/${GITHUB_REPOSITORY}/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:${BRANCH}" --jq '.[0].number // ""')
           if [ -n "${OPEN}" ]; then
