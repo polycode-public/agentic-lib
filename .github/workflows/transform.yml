@@ -242,7 +242,9 @@ jobs:
               | awk -v from="${from}" -v to="${to}" '
                   /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T/ { at = substr($0, 1, 19); sub(/^[^ ]* ?/, "") }
                   at >= from && at <= to' \
-              | { iconv -c -f UTF-8 -t UTF-8 || true; } | sed $'s/\x1b\\[[0-9;]*[A-Za-z]//g' | tr -d '\000-\010\013-\037\177' | tail -c 20000
+              | { iconv -c -f UTF-8 -t UTF-8 || true; } | sed $'s/\x1b\\[[0-9;]*[A-Za-z]//g' | tr -d '\000-\010\013-\037\177' > "${OF_JOB}.step"
+            # From a file: the tail of Ubuntu 26.04 gives more than it is asked for at the end of a pipe.
+            tail -c 20000 "${OF_JOB}.step"
             echo
           done < "${STEPS}.first" > "${LOG}"
           if [ -z "${WAS_READ}" ]; then rm "${LOG}"; none "GitHub gave none. It keeps a log for a time alone."; fi
