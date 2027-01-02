@@ -3,7 +3,7 @@
 # Copyright (C) 2026-2027 Polycode Limited
 #
 # Lets the deploy workflow make the stack of the site, which is in us-east-1. Run bin/aws-setup first. A second run changes nothing
-# that is right. Each write is printed before it runs.
+# that is right. Each write is printed before it runs. A person with a browser alone gets the same from the skill onboard.
 #
 #   bin/site-setup --dry-run    reads, and prints each write in its place
 #   bin/site-setup              does the writes: the CDK bootstrap of us-east-1 when it has none, and the policy infra/iam/site.json on
@@ -30,6 +30,9 @@ own_role "$PROJECT-deploy" "$SUBJECT" || die "the role $PROJECT-deploy is not th
 
 if present aws cloudformation describe-stacks --stack-name CDKToolkit --region us-east-1 --output json; then
   echo "CDK bootstrap in us-east-1: present"
+elif present aws iam get-role --role-name "cdk-hnb659fds-cfn-exec-role-$ACCOUNT-us-east-1" --output json; then
+  # The access stack of the skill onboard has the bootstrap in it.
+  echo "CDK bootstrap in us-east-1: present, in a stack that is not CDKToolkit"
 else
   run "$CDK_CLI" bootstrap "aws://$ACCOUNT/us-east-1"
 fi

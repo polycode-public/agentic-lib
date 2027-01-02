@@ -33,11 +33,17 @@ export function subjectOf(repository, prefix) {
 export function resolve(template, given, { account, region }) {
   const defaults = Object.entries(template.Parameters).map(([name, { Default }]) => [name, Default]);
   const values = { ...Object.fromEntries(defaults), ...given, "AWS::AccountId": account, "AWS::Region": region, "AWS::Partition": "aws" };
+  const nothing = Symbol("no value");
+  const holds = (condition) => !condition || work(template.Conditions[condition]);
   const work = (value) => {
-    if (Array.isArray(value)) return value.map(work);
+    if (Array.isArray(value)) return value.map(work).filter((item) => item !== nothing);
     if (value === null || typeof value !== "object") return value;
     const [[name, inner], ...more] = [...Object.entries(value), []];
     if (more.length === 1) {
+      if (name === "Ref" && inner === "AWS::NoValue") return nothing;
+      if (name === "Condition") return work(template.Conditions[inner]);
+      if (name === "Fn::If") return work(holds(inner[0]) ? inner[1] : inner[2]);
+      if (name === "Fn::And") return inner.every(work);
       if (name === "Ref") return values[inner] ?? `<${inner}>`;
       if (name === "Fn::Sub") return inner.replace(/\$\{([^}]+)\}/g, (_all, key) => values[key] ?? `<${key}>`);
       if (name === "Fn::GetAtt") return `<${inner.join(".")}>`;
@@ -46,11 +52,13 @@ export function resolve(template, given, { account, region }) {
     }
     return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, work(one)]));
   };
-  const holds = (condition) => !condition || work(template.Conditions[condition]);
   return Object.fromEntries(Object.entries(template.Resources).filter(([, { Condition }]) => holds(Condition)).map(([id, resource]) => [id, work(resource)]));
 }
 
 const NAMES = ["RoleName", "BucketName", "RepositoryName", "Name", "PolicyName"];
+// AWS keeps the firewall and the certificate of CloudFront in this region alone, so the stack of the part site is there.
+export const SITE_REGION = "us-east-1";
+
 const AUDIENCE = "token.actions.githubusercontent.com:aud";
 const SUBJECT = "token.actions.githubusercontent.com:sub";
 
@@ -87,7 +95,10 @@ export function accessProblems(template, parameters, { account, region, project,
 
 // The parameters that the link fills in. The address for the budget's mail is not one: the person types it on the page,
 // so that it is in no link and in no file.
-export const parametersOf = ({ project, repository, subject, provider = "make", bootstrap = "make" }) => ({ Project: project, Repository: repository, Subject: subject, GitHubProvider: provider, CdkBootstrap: bootstrap });
+export const parametersOf = ({ project, repository, subject, provider = "make", bootstrap = "make", site = false }) => ({ Project: project, Repository: repository, Subject: subject, GitHubProvider: provider, CdkBootstrap: bootstrap, ...(site && { Site: "yes" }) });
+
+// Those of the second stack, which makes the bootstrap of one more region and nothing else.
+export const bootstrapOf = ({ project, repository, subject }) => ({ Project: project, Repository: repository, Subject: subject, Makes: "bootstrap" });
 
 const consoleOf = (region) => `https://${region}.console.aws.amazon.com/cloudformation/home?region=${region}#/stacks/create`;
 

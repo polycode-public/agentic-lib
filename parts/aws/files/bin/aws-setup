@@ -12,6 +12,9 @@
 #   bin/aws-setup --cloud-workers   also the role <project>-cloud-worker, which reads this repository's stacks and logs, and
 #                                   the variable AWS_CLOUD_WORKER_ROLE_ARN. The part cloud-workers uses it
 #
+# With DEPLOY_STAGE=ci it sets up the account of the stage ci, aws_account_ci, and writes AWS_DEPLOY_ROLE_ARN_CI. A stage such as
+# b-setup is the one of all branches: aws_account_branches and AWS_DEPLOY_ROLE_ARN_BRANCHES.
+#
 # What a push to main can do after this: the role <project>-deploy may only take the roles of the CDK bootstrap. Through
 # them CloudFormation works with the bootstrap's execution role. The bootstrap gives that role AdministratorAccess unless
 # its owner chose other policies, so it can change everything in the account, also what other projects have there. The
@@ -33,6 +36,8 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 aws_facts
+VARIABLE=$(deploy_variable)
+[ "$WORKERS" = 0 ] || [ "$VARIABLE" = AWS_DEPLOY_ROLE_ARN ] || die "the cloud workers read prod, so --cloud-workers takes no DEPLOY_STAGE"
 command -v jq >/dev/null || die "jq is not installed"
 need_cdk
 aws_ready
@@ -87,5 +92,5 @@ role() { # name after the project, which is also its policy file; description; v
   run gh variable set "$3" -R "$REPOSITORY" --body "arn:aws:iam::$ACCOUNT:role/$full"
   echo "role $full: its trust is main of $REPOSITORY, its policy infra/iam/$1.json, its variable $3"
 }
-role deploy "Deploys of $REPOSITORY from main, by the CDK bootstrap roles" AWS_DEPLOY_ROLE_ARN
+role deploy "Deploys of $REPOSITORY from main, by the CDK bootstrap roles" "$VARIABLE"
 [ "$WORKERS" = 0 ] || role cloud-worker "Read-only access of the cloud workers of $REPOSITORY" AWS_CLOUD_WORKER_ROLE_ARN

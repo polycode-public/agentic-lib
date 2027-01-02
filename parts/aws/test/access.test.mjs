@@ -19,7 +19,8 @@ test("the template and its hash are those of the roles and the bootstrap of toda
 
 test("no question of the bootstrap is left open, and each of its roles has its name", () => {
   const { Resources, Parameters } = makeTemplate();
-  const text = JSON.stringify(Resources);
+  // The role has one question of its own: whether the site is there.
+  const text = JSON.stringify({ ...Resources, DeployRole: {} });
   assert.doesNotMatch(text, /Fn::If|AWS::NoValue/);
   const known = [...Object.keys(Parameters), ...Object.keys(Resources)];
   const used = [...text.matchAll(/\$\{(?!AWS::)([A-Za-z]+)[^}]*\}|"Ref":"(?!AWS::)([A-Za-z]+)"/g)].map(([, one, two]) => one ?? two);

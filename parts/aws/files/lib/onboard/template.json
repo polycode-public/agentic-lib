@@ -35,6 +35,24 @@
       "Default": "make",
       "Description": "The bootstrap of the CDK in this region. Choose there when CloudFormation lists the stack CDKToolkit"
     },
+    "Makes": {
+      "Type": "String",
+      "AllowedValues": [
+        "access",
+        "bootstrap"
+      ],
+      "Default": "access",
+      "Description": "access: the role and the rest. bootstrap: only the bootstrap of a second region, for the role of the first stack"
+    },
+    "Site": {
+      "Type": "String",
+      "AllowedValues": [
+        "no",
+        "yes"
+      ],
+      "Default": "no",
+      "Description": "Whether the role may also deploy to us-east-1, where the part site has its stack"
+    },
     "BudgetLimit": {
       "Type": "Number",
       "MinValue": 1,
@@ -49,12 +67,35 @@
     }
   },
   "Conditions": {
-    "MakeProvider": {
+    "MakeAccess": {
       "Fn::Equals": [
         {
-          "Ref": "GitHubProvider"
+          "Ref": "Makes"
         },
-        "make"
+        "access"
+      ]
+    },
+    "MakeProvider": {
+      "Fn::And": [
+        {
+          "Condition": "MakeAccess"
+        },
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "GitHubProvider"
+            },
+            "make"
+          ]
+        }
+      ]
+    },
+    "MakeSite": {
+      "Fn::Equals": [
+        {
+          "Ref": "Site"
+        },
+        "yes"
       ]
     },
     "MakeBootstrap": {
@@ -66,13 +107,20 @@
       ]
     },
     "MakeBudget": {
-      "Fn::Not": [
+      "Fn::And": [
         {
-          "Fn::Equals": [
+          "Condition": "MakeAccess"
+        },
+        {
+          "Fn::Not": [
             {
-              "Ref": "BudgetMail"
-            },
-            ""
+              "Fn::Equals": [
+                {
+                  "Ref": "BudgetMail"
+                },
+                ""
+              ]
+            }
           ]
         }
       ]
@@ -91,6 +139,7 @@
     },
     "DeployRole": {
       "Type": "AWS::IAM::Role",
+      "Condition": "MakeAccess",
       "Properties": {
         "RoleName": {
           "Fn::Sub": "${Project}-deploy"
@@ -168,6 +217,35 @@
                 }
               ]
             }
+          },
+          {
+            "Fn::If": [
+              "MakeSite",
+              {
+                "PolicyName": "site",
+                "PolicyDocument": {
+                  "Version": "2012-10-17",
+                  "Statement": [
+                    {
+                      "Sid": "AssumeTheCdkBootstrapRolesOfTheSite",
+                      "Effect": "Allow",
+                      "Action": "sts:AssumeRole",
+                      "Resource": [
+                        {
+                          "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/cdk-hnb659fds-deploy-role-${AWS::AccountId}-us-east-1"
+                        },
+                        {
+                          "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/cdk-hnb659fds-file-publishing-role-${AWS::AccountId}-us-east-1"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "Ref": "AWS::NoValue"
+              }
+            ]
           }
         ],
         "Tags": [
@@ -884,6 +962,7 @@
   },
   "Outputs": {
     "RoleArn": {
+      "Condition": "MakeAccess",
       "Description": "The value of the repository variable AWS_DEPLOY_ROLE_ARN",
       "Value": {
         "Fn::GetAtt": [

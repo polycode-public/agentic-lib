@@ -26,7 +26,8 @@ const get = (address) => execFileSync("curl", ["-fsS", "--max-time", "20", addre
 const textAt = (path) => (existsSync(join(HERE, path)) ? readFileSync(join(HERE, path), "utf8") : "");
 
 try {
-  const { values } = parseArgs({ options: { provider: { type: "string", default: "make" }, bootstrap: { type: "string", default: "make" } } });
+  const { values } = parseArgs({ options: { "provider": { type: "string", default: "make" }, "bootstrap": { type: "string", default: "make" }, "site-bootstrap": { type: "string", default: "make" }, "add-site": { type: "boolean" } } });
+  if (!["make", "there"].includes(values["site-bootstrap"])) throw new Error("--site-bootstrap is make or there");
   const facts = readRepositories().supervisor;
   const access = readAccess({
     gh,
@@ -37,7 +38,7 @@ try {
     packages: JSON.parse(textAt("package-lock.json") || "{}").packages ?? {},
     template: JSON.parse(templateText()),
     published: published(),
-    choose: values,
+    choose: { provider: values.provider, bootstrap: values.bootstrap, siteBootstrap: values["site-bootstrap"], addSite: values["add-site"] },
   });
   console.log(textOf(access));
   process.exitCode = access.step ? 1 : 0;

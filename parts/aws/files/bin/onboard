@@ -7,6 +7,8 @@
 //   bin/onboard                       one line for each need (met, open or not read), then the next step
 //   bin/onboard --provider there      the AWS account has GitHub's identity provider, so the access stack does not make it
 //   bin/onboard --bootstrap there     the region has the stack CDKToolkit, so the access stack does not make a bootstrap
+//   bin/onboard --site-bootstrap there    the same for us-east-1, when the part site is here and aws_region is another region
+//   bin/onboard --add-site            the step for an access stack that is older than the part site
 //
 // It reads GitHub by REST, and files. It needs no sign-in to AWS, and writes nothing. Run it again after each step.
 // Exit codes. 0: nothing that it can read is open. 1: there is a next step. 2: it cannot say.

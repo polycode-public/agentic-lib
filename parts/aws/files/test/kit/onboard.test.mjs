@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { accessProblems, parametersOf, publicationProblem, published, quickCreateLink, resolve, subjectOf, templateText } from "../../lib/onboard/access.mjs";
+import { accessProblems, bootstrapOf, parametersOf, publicationProblem, published, quickCreateLink, resolve, subjectOf, templateText } from "../../lib/onboard/access.mjs";
 import { needsIn, readAccess, textOf } from "../../lib/onboard/read.mjs";
 import { ACCOUNT, SUBJECT, makeWorld } from "./aws-world.mjs";
 
@@ -41,6 +41,24 @@ test("what is there is not made, and so the stack cannot take it away", () => {
   assert.ok(types().includes("AWS::IAM::OIDCProvider") && types().includes("AWS::S3::Bucket"));
   assert.ok(!types({ GitHubProvider: "there" }).includes("AWS::IAM::OIDCProvider"));
   assert.deepEqual(types({ GitHubProvider: "there", CdkBootstrap: "there" }), ["AWS::IAM::Role"]);
+});
+
+test("the second stack makes the bootstrap of its region for the role of the first, and nothing else", () => {
+  const given = bootstrapOf({ project: "app", repository: "owner/app", subject: SUBJECT });
+  const place = { ...PLACE, region: "us-east-1" };
+  const made = resolve(template, { ...given, BudgetMail: "sam@example.com" }, place);
+  const ids = Object.keys(resources()).filter((id) => !["Provider", "DeployRole"].includes(id));
+  assert.deepEqual(Object.keys(made), ids);
+  assert.equal(made.StagingBucket.Properties.BucketName, `cdk-hnb659fds-assets-${ACCOUNT}-us-east-1`);
+  assert.deepEqual(accessProblems(template, given, { ...OWN, region: "us-east-1" }), []);
+  const open = structuredClone(template);
+  delete open.Resources.DeploymentActionRole.Properties.AssumeRolePolicyDocument.Statement[0].Condition.ArnEquals;
+  assert.match(accessProblems(open, given, { ...OWN, region: "us-east-1" }).join(), /DeploymentActionRole can be used by another role than app-deploy/);
+});
+
+test("the role gets the right to the region of the site only when the site is there", () => {
+  const policies = (more) => resources(more).DeployRole.Properties.Policies.map(({ PolicyName }) => PolicyName);
+  assert.deepEqual([policies(), policies({ Site: "yes" })], [["deploy"], ["deploy", "site"]]);
 });
 
 test("a stack that is removed keeps nothing of its own", () => {
@@ -149,6 +167,43 @@ test("in a cloud session, what GitHub refuses is not read, and the run of the de
   const live = onboard({ ...cloud, [RUNS]: run("success") });
   assert.equal(live.step, undefined);
   assert.ok(live.rows.filter(({ part }) => part === "mail").every(({ state }) => state === "not read"));
+});
+
+const withSite = { catalogue: catalogue.replace("### mail", "### site\n\nA site.\n\n- **Accounts:** an AWS account on the paid plan.\n- **Steps of a person:** run bin/site-setup; switch on the billing alerts of the account; buy the domain.\n\n### mail") };
+const here = { "": { value: repository } };
+const inRegion = (aws_region) => ({ ...withSite, facts: { github: "owner/app", folder: "app", aws_account: ACCOUNT, aws_region } });
+const linksOf = (step) => [...step.matchAll(/https:\/\/([a-z0-9-]+)\.console\.aws\.amazon\.com\/cloudformation\/home\S+review\?(\S+)/g)].map(([, region, query]) => ({ region, ...Object.fromEntries(new URLSearchParams(query)) }));
+
+test("with the site, one link prepares a repository in us-east-1, and a second link the one in another region", () => {
+  assert.match(onboard(here, { ...withSite, facts: { github: "owner/app", folder: "app" } }).step, /`aws_region`: `us-east-1`/);
+  const one = linksOf(onboard(here, inRegion("us-east-1")).step);
+  assert.deepEqual(one.map(({ region, param_Site, param_Makes }) => [region, param_Site, param_Makes]), [["us-east-1", "yes", undefined]]);
+  const two = linksOf(onboard(here, inRegion("eu-west-2")).step);
+  assert.deepEqual(two.map(({ region, param_Site, param_Makes }) => [region, param_Site, param_Makes]), [["eu-west-2", "yes", undefined], ["us-east-1", undefined, "bootstrap"]]);
+  assert.equal(linksOf(onboard(here, { ...inRegion("eu-west-2"), choose: { siteBootstrap: "there" } }).step).length, 1);
+  assert.deepEqual(linksOf(onboard(here).step).map(({ param_Site }) => param_Site), [undefined], "with no site, no right to it");
+});
+
+test("what a site asks of a person has an address each, and is never said to be met unread", () => {
+  const live = { ...here, [VARIABLE]: right, [RUNS]: run("success"), "/actions/workflows/deploy.yml/runs?branch=main&status=success&per_page=1": { value: { workflow_runs: [{ head_sha: "abc" }] } } };
+  const siteRows = (answers) => onboard(answers, inRegion("eu-west-2")).rows.filter(({ part }) => part === "site").map(({ state, text }) => [state, text]);
+  const before = siteRows(live);
+  assert.ok(before.every(([state]) => state === "not read"), JSON.stringify(before));
+  assert.match(before[0][1], /us-east-1.*--add-site/);
+  for (const [index, address] of [[1, "billing/home?#/freetier/upgrade"], [3, "arn:aws:sns:us-east-1:111122223333:app-site-cost"], [4, "Receive CloudWatch Billing Alerts"]]) assert.ok(before[index][1].includes(address), before[index][1]);
+  assert.match(before[2][1], /12 hours/);
+  assert.deepEqual(before.slice(5).map(([, text]) => text.split(".")[0]), ["buy the domain"]);
+  const after = siteRows({ ...live, "/contents/infra/stacks/site.mjs?ref=abc": { value: {} } });
+  assert.deepEqual(after.map(([state]) => state).slice(0, 2), ["met", "not read"]);
+});
+
+test("an access that is older than the site gets its step, and a failed deploy names it", () => {
+  const { step } = onboard(here, { ...inRegion("eu-west-2"), choose: { addSite: true } });
+  assert.match(step, /choose app-access, then \*\*Update\*\*[^]*Set Site to `yes`/);
+  assert.deepEqual(linksOf(step).map(({ region }) => region), ["us-east-1"]);
+  assert.deepEqual(linksOf(onboard(here, { ...inRegion("us-east-1"), choose: { addSite: true } }).step), []);
+  assert.throws(() => onboard(here, { choose: { addSite: true } }), /needs the part site/);
+  assert.match(onboard({ ...here, [VARIABLE]: right, [RUNS]: run("failure") }, withSite).step, /bin\/onboard --add-site/);
 });
 
 test("with no public address, the person uploads the file of the repository and types the parameters", () => {

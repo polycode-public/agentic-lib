@@ -217,7 +217,7 @@ A site on the public internet with an API behind the same address: private files
 - **Accounts:** an AWS account on the paid plan, because the flat-rate plans of CloudFront are not for an account on the AWS Free Tier.
 - **Tools:** the tools of the part deploy.
 - **Cost:** About 0 USD a month on the Free plan of CloudFront: 1 million requests and 100 GB, and no charge above them. With a firewall by use and no plan, about 7 USD a month.
-- **Steps of a person:** run bin/site-setup; confirm the address that gets the mail about the cost; switch on the billing alerts of the account; buy the domain, when the site gets one.
+- **Steps of a person:** make the access for us-east-1 from a link with /onboard, or run bin/site-setup; confirm the address that gets the mail about the cost; switch on the billing alerts of the account; buy the domain, when the site gets one.
 - **Proof:** The live address passes the scan of its headers, refuses a visitor who sends too many requests, and its bucket refuses a direct request.
 
 ## tick

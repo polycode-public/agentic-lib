@@ -21,6 +21,17 @@ aws_facts() {
   [[ $ACCOUNT =~ ^[0-9]{12}$ ]] || die "aws_account in repositories.toml is '$ACCOUNT', and an account has 12 digits"
 }
 
+# The repository variable that holds the deploy role of the stage of DEPLOY_STAGE. The deploy workflows read the same names.
+deploy_variable() {
+  local stage
+  stage=$(node "$AWS_ROOT/infra/bin/names.mjs" stage) || exit 1
+  case $stage in
+    prod) echo AWS_DEPLOY_ROLE_ARN ;;
+    b-*) echo AWS_DEPLOY_ROLE_ARN_BRANCHES ;;
+    *) echo "AWS_DEPLOY_ROLE_ARN_$(echo "$stage" | tr 'a-z-' 'A-Z_')" ;;
+  esac
+}
+
 # The command that signs in: by IAM Identity Center when repositories.toml names its session, else by the console.
 signin_command() {
   if [ -n "$SSO_SESSION" ]; then echo "aws sso login --sso-session $SSO_SESSION"; else echo "aws login --profile $AWS_PROFILE"; fi

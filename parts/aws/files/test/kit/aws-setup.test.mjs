@@ -68,6 +68,21 @@ test("the setup trusts main of this repository alone, and gives the bootstrap's 
   assert.doesNotMatch(JSON.stringify(read().roles), /__[A-Z]+__/);
 });
 
+test("each stage writes its own variable, and the one of prod stays", (t) => {
+  const { run, read } = world(t, { facts: 'aws_account_ci = "123456789012"\naws_account_branches = "123456789012"\n', caller: "123456789012", variables: { AWS_DEPLOY_ROLE_ARN: "prod" } });
+  for (const [stage, name] of [["ci", "AWS_DEPLOY_ROLE_ARN_CI"], ["b-setup", "AWS_DEPLOY_ROLE_ARN_BRANCHES"]]) {
+    const { status, text } = run("aws-setup", { DEPLOY_STAGE: stage });
+    assert.equal(status, 0, text);
+    assert.equal(read().variables[name], "arn:aws:iam::123456789012:role/app-deploy");
+  }
+  assert.equal(read().variables.AWS_DEPLOY_ROLE_ARN, "prod");
+  const workers = run("aws-setup", "--cloud-workers", { DEPLOY_STAGE: "ci" });
+  assert.deepEqual([workers.status, workers.writes], [1, []], workers.text);
+  const gone = run("aws-remove", "--confirm", "owner/app", { DEPLOY_STAGE: "ci" });
+  assert.equal(gone.status, 0, gone.text);
+  assert.deepEqual(read().variables, { AWS_DEPLOY_ROLE_ARN: "prod" }, "the variable of the branches names a role of the same account");
+});
+
 test("the setup stops with no write: another account, no sign-in, a role of another repository, a read that fails", (t) => {
   for (const [given, expected] of [
     [{ caller: "123456789012" }, /is account 123456789012, and repositories\.toml names 111122223333/],
@@ -144,6 +159,20 @@ test("the removal asks for the role of the part operation to go first", (t) => {
   assert.ok("app-deploy" in read().roles);
 });
 
+test("the removal names each bucket that holds files before its first write, and empties none", (t) => {
+  const buckets = { "app-hello": [{ name: "empty" }, { name: "stays", files: true, keeps: true }], "app-edge": [{ name: "edge", files: true }], "other": [{ name: "others", files: true }] };
+  const { run, read } = world(t, { ...full(), buckets });
+  const dry = run("aws-remove", "--dry-run");
+  assert.equal(dry.status, 0, dry.text);
+  assert.match(dry.text, /before this can run:\n {2}the bucket edge of the stack app-edge holds files\. First run: aws s3 rm s3:\/\/edge --recursive --region us-east-1/);
+  const stopped = run("aws-remove", "--confirm", "owner/app");
+  assert.equal(stopped.status, 1);
+  assert.match(stopped.text, /nothing was changed/);
+  assert.doesNotMatch(stopped.text, /bucket (empty|stays|others)/);
+  assert.deepEqual(stopped.writes, []);
+  assert.ok("AWS_DEPLOY_ROLE_ARN" in read().variables);
+});
+
 test("with no deploy role, the removal keeps the last good versions and names them", (t) => {
   const { run, read } = world(t, { ...full(), roles: {} });
   const { status, text } = run("aws-remove", "--confirm", "owner/app");
@@ -154,7 +183,9 @@ test("with no deploy role, the removal keeps the last good versions and names th
 
 test("the removal stops with no write: no confirmation, another name, a deploy in progress", (t) => {
   const { run } = world(t, full());
-  assert.equal(run("aws-remove").status, 2);
+  const wrong = run("aws-remove");
+  assert.equal(wrong.status, 2);
+  assert.match(wrong.text, /^bin\/aws-remove --dry-run .*\nbin\/aws-remove --confirm .*\n$/);
   assert.match(run("aws-remove", "--confirm", "owner/other").text, /this repository is owner\/app, not owner\/other/);
   const { status, text, writes } = world(t, { ...full(), runs: [{ status: "in_progress", html_url: "https://run" }] }).run("aws-remove", "--confirm", "owner/app");
   assert.equal(status, 1);

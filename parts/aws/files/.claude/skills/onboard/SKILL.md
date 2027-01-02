@@ -40,12 +40,21 @@ After the first look at the account, choose the options and run the program agai
 | The account has | Option |
 |---|---|
 | The identity provider `token.actions.githubusercontent.com` | `--provider there` |
-| The stack `CDKToolkit` in the region | `--bootstrap there` |
+| The stack `CDKToolkit` in the region of `aws_region` | `--bootstrap there` |
+| The stack `CDKToolkit` in `us-east-1`, with the part `site` and another `aws_region` | `--site-bootstrap there` |
 
 | The stack ends with | Do this |
 |---|---|
 | `already exists` for the provider, or a name with `cdk-hnb659fds` | Delete the stack that failed, and use the option of the table above |
 | `already exists` for `<project>-deploy` | Another repository has a folder of that name, or `bin/aws-setup` made the role. Ask the person. Do not delete it |
+
+## With the part site
+
+The stack of the site is in `us-east-1` in each repository. So the fewest steps come from `aws_region = "us-east-1"`: one stack prepares all. The files are served from each place of CloudFront, so a visitor sees no difference. Ask the person one question first: must data of this system stay in another region? Only then take that region. The step then has a second link, which makes the bootstrap of `us-east-1` and nothing else.
+
+`bin/onboard --add-site` gives the step for an access stack that is older than the part `site`. Use it too when a deploy says that a role or the bootstrap of `us-east-1` is refused or not there.
+
+The lines of `site` also name the paid plan, the mail about the cost and the billing alerts, each with its page. No read of GitHub shows them, so ask the person about each one.
 
 ## Take the access away
 
@@ -55,5 +64,5 @@ Each of these deletes something, so each waits for the person's yes.
 2. With the part `deploy`, delete each parameter `/<project>/<stage>/last-good`. In the console: Systems Manager, **Parameter Store**. On a command line, `bin/aws-remove` deletes them with the stacks.
 3. In S3, open the bucket `cdk-hnb659fds-assets-<account>-<region>` and choose **Empty**. AWS does not delete a bucket that has files. Leave this out when `CdkBootstrap` was `there`.
 4. When another repository came to use the identity provider that this stack made, stop: the provider goes with the stack. IAM, **Roles**, shows each role that trusts it.
-5. Delete the stack `<project>-access`. It takes all that it made. A provider and a bootstrap that were `there` stay.
+5. Delete the stack `<project>-access`, and the one of that name in `us-east-1` when there are two: empty its bucket first too. It takes all that it made. A provider and a bootstrap that were `there` stay.
 6. Delete the variable `AWS_DEPLOY_ROLE_ARN` in the settings of the repository.

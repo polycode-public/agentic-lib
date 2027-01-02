@@ -194,6 +194,42 @@ test("the setup adds us-east-1 to the deploy role alone, and writes nothing in a
   assert.equal(account.run("site-setup", "--dryrun").status, 2);
 });
 
+test("the stacks of /onboard give what bin/aws-setup and bin/site-setup give together, in one region and in two", async (t) => {
+  const world = await makeSite(t);
+  const at = (path) => import(pathToFileURL(join(world.root, path)));
+  const [{ makeWorld, ACCOUNT, SUBJECT }, { bootstrapOf, parametersOf, resolve, templateText }] = await Promise.all([at("test/kit/aws-world.mjs"), at("lib/onboard/access.mjs")]);
+  const template = JSON.parse(templateText());
+  const own = { project: "app", repository: "owner/app", subject: SUBJECT };
+  for (const region of ["us-east-1", "eu-west-2"]) {
+    const account = makeWorld({ facts: `aws_region = "${region}"\n` });
+    t.after(account.remove);
+    for (const program of ["aws-setup", "site-setup"]) assert.equal(account.run(program).status, 0);
+    const { roles, bootstrap } = account.read();
+
+    const made = [[region, parametersOf({ ...own, site: true })], ...(region === "us-east-1" ? [] : [["us-east-1", bootstrapOf(own)]])].map(([place, given]) => resolve(template, given, { account: ACCOUNT, region: place }));
+    const { RoleName, AssumeRolePolicyDocument, Policies, Tags } = made[0].DeployRole.Properties;
+    const role = { tags: Object.fromEntries(Tags.map(({ Key, Value }) => [Key, Value])), trust: AssumeRolePolicyDocument, policies: Object.fromEntries(Policies.map(({ PolicyName, PolicyDocument }) => [PolicyName, PolicyDocument])) };
+    assert.deepEqual({ [RoleName]: role }, roles, region);
+    assert.deepEqual(made.map(({ CdkBootstrapVersion, DeploymentActionRole }) => CdkBootstrapVersion && DeploymentActionRole.Properties.RoleName.split(`${ACCOUNT}-`)[1]), bootstrap, region);
+  }
+});
+
+test("bin/site-setup makes no second bootstrap after /onboard, and bin/aws-remove names the command that empties the site", async (t) => {
+  const world = await makeSite(t);
+  const { makeWorld, stackOf, ACCOUNT } = await import(pathToFileURL(join(world.root, "test/kit/aws-world.mjs")));
+  const stacks = [stackOf("app-site", { repository: "owner/app" }, { region: "us-east-1" })];
+  const account = makeWorld({ stacks, buckets: { "app-site": [{ name: "app-site-files", files: true }] } });
+  t.after(account.remove);
+  assert.equal(account.run("aws-setup").status, 0);
+  const { roles } = account.read();
+  const more = makeWorld({ bootstrap: ["eu-west-2"], roles: { ...roles, [`cdk-hnb659fds-cfn-exec-role-${ACCOUNT}-us-east-1`]: { tags: {}, trust: {}, policies: {} } } });
+  t.after(more.remove);
+  const done = more.run("site-setup");
+  assert.equal(done.status, 0, done.text);
+  assert.deepEqual(done.writes, ["aws iam put-role-policy"]);
+  assert.match(account.run("aws-remove", "--dry-run").text, /First run: bin\/site empty --confirm app-site-files\n/);
+});
+
 test("the drift names what somebody changed by hand, in both regions, and the local site answers as the live one", async (t) => {
   const world = await makeSite(t);
   const programs = join(world.base, "drift");

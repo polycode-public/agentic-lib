@@ -17,7 +17,7 @@ set -euo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/../lib/aws.sh"
 cd "$AWS_ROOT"
 
-usage() { sed -n '9,10p' "$0" | sed 's/^# *//' >&2; exit 2; }
+usage() { sed -n '10,11p' "$0" | sed 's/^# *//' >&2; exit 2; }
 CONFIRMED=
 case ${1:-} in
   --dry-run) [ $# = 1 ] || usage; DRY=1 ;;
@@ -53,8 +53,15 @@ for name in deploy cloud-worker; do
   if own_role "$PROJECT-$name" "$SUBJECT"; then ROLES="$ROLES $PROJECT-$name"; fi
 done
 VARIABLES=
-for name in AWS_DEPLOY_ROLE_ARN AWS_CLOUD_WORKER_ROLE_ARN; do
-  if present gh api "repos/$REPOSITORY/actions/variables/$name"; then VARIABLES="$VARIABLES $name"; fi
+OWN=$(deploy_variable)
+[ "$OWN" != AWS_DEPLOY_ROLE_ARN ] || OWN="$OWN AWS_CLOUD_WORKER_ROLE_ARN"
+for name in AWS_DEPLOY_ROLE_ARN AWS_DEPLOY_ROLE_ARN_CI AWS_DEPLOY_ROLE_ARN_BRANCHES AWS_CLOUD_WORKER_ROLE_ARN; do
+  present gh api "repos/$REPOSITORY/actions/variables/$name" || continue
+  # A variable of another stage goes only when its role is in this account.
+  case " $OWN " in
+    *" $name "*) VARIABLES="$VARIABLES $name" ;;
+    *) if [ "$(jq -r .value <<<"$FOUND")" = "arn:aws:iam::$ACCOUNT:role/$PROJECT-deploy" ]; then VARIABLES="$VARIABLES $name"; fi ;;
+  esac
 done
 lasts=$(aws ssm get-parameters-by-path --region "$REGION" --path "/$PROJECT" --recursive --query 'Parameters[].Name' --output json) || die "cannot read the parameters of $REGION"
 PARAMETERS=$(jq -r '.[] | select(test("^/[^/]+/[^/]+/last-good$"))' <<<"$lasts")
@@ -81,6 +88,30 @@ for region in $(jq -r '.Regions[].RegionName' <<<"$regions" | sort); do
     .Stacks[] | select(.ParentId | not) | select(.StackName | startswith($start)) | select(any(.Tags[]?; .Key == "repository" and .Value == $repository) | not)
     | "kept: the stack \(.StackName) in \($region). Its name starts with \($start) and it has no tag of this repository"' <<<"$stacks"
 done
+
+# CloudFormation deletes no bucket that holds files. So each one is named before the first write, with the command that empties it.
+HELD=
+while read -r region name id; do
+  resources=$(aws cloudformation list-stack-resources --region "$region" --stack-name "$id" --output json) || die "cannot read the resources of $name"
+  buckets=$(jq -r '.StackResourceSummaries[] | select(.ResourceType == "AWS::S3::Bucket" and (.ResourceStatus | startswith("DELETE") | not)) | "\(.LogicalResourceId) \(.PhysicalResourceId)"' <<<"$resources")
+  [ -n "$buckets" ] || continue
+  template=$(aws cloudformation get-template --region "$region" --stack-name "$id" --output json) || die "cannot read the template of $name"
+  while read -r logical bucket; do
+    # A bucket that the stack keeps does not stop it.
+    policy=$(jq -r --arg id "$logical" '(.TemplateBody | objects | .Resources[$id].DeletionPolicy) // "Delete"' <<<"$template")
+    [ "${policy:-Delete}" = Delete ] || continue
+    present aws s3api list-object-versions --region "$region" --bucket "$bucket" --max-items 1 --output json || continue
+    jq -e '((.Versions // []) + (.DeleteMarkers // [])) | length > 0' <<<"${FOUND:-null}" >/dev/null || continue
+    if [ "$region" = us-east-1 ] && [ -x bin/site ] && [ "${name##*-}" = site ]; then empty="bin/site empty --confirm $bucket"
+    else empty="aws s3 rm s3://$bucket --recursive --region $region (or Empty in the S3 console, when the bucket keeps versions)"; fi
+    HELD="$HELD
+  the bucket $bucket of the stack $name holds files. First run: $empty"
+  done <<<"$buckets"
+done <"$WORK/stacks"
+if [ -n "$HELD" ]; then
+  [ "$DRY" = 1 ] || die "nothing was changed, because CloudFormation deletes no bucket that holds files. This program deletes none either:$HELD"
+  echo "before this can run:$HELD"
+fi
 
 for variable in $VARIABLES; do run gh variable delete "$variable" -R "$REPOSITORY"; done
 

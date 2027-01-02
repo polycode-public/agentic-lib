@@ -37,10 +37,15 @@ export function makeWorld({ facts = "", ...given } = {}) {
     read,
     remove: () => rmSync(root, { recursive: true, force: true }),
     // Runs a program of the repository: { status, text, writes }. The writes are those of this run.
-    run(program, ...args) {
+    // An object at the end gives more of the environment.
+    run(program, ...given) {
+      const more = typeof given.at(-1) === "object" ? given.at(-1) : {};
+      const args = given.filter((word) => word !== more);
       const before = read().calls.length;
       const env = { ...process.env, AWS_WORLD: file, PATH: `${programs}${delimiter}${process.env.PATH}` };
       delete env.AWS_PROFILE;
+      delete env.DEPLOY_STAGE;
+      Object.assign(env, more);
       const { status, stdout, stderr } = spawnSync(join(repository, "bin", program), args, { cwd: root, encoding: "utf8", env });
       const writes = read().calls.slice(before).filter(({ write }) => write).map(({ call }) => call);
       return { status, text: `${stdout}${stderr}`, writes };
@@ -81,6 +86,7 @@ function answer(program, words, world) {
     change();
     return { write: true };
   };
+  const bucketsOf = () => (world.stacks.some(({ StackId }) => StackId === option("--stack-name")) && world.buckets?.[option("--stack-name").split("/")[1]]) || [];
   const document = () => JSON.parse(readFileSync(option("--policy-document").replace("file://", ""), "utf8"));
   const call = program === "aws" ? `aws ${words[0]} ${words[1]}` : program === "cdk" ? `cdk ${words[0]}` : `gh ${words[0]}`;
 
@@ -108,7 +114,7 @@ function answer(program, words, world) {
     "aws ec2 describe-regions": () => json({ Regions: REGIONS.map((RegionName) => ({ RegionName })) }),
     "aws cloudformation describe-stacks": () => {
       const named = words.includes("--stack-name") ? option("--stack-name") : null;
-      if (named === "CDKToolkit") return world.bootstrap ? json({ Stacks: [{}] }) : absent("Stack with id CDKToolkit does not exist");
+      if (named === "CDKToolkit") return world.bootstrap === true || (world.bootstrap || []).includes(option("--region")) ? json({ Stacks: [{}] }) : absent("Stack with id CDKToolkit does not exist");
       if (named) {
         const found = inRegion().find(({ StackName, StackId }) => StackName === named || StackId === named);
         // A stack that is at work is ready at the next question. One whose change set never ran stays as it is.
@@ -126,7 +132,10 @@ function answer(program, words, world) {
       world.stacks = world.stacks.filter((other) => other !== stack);
       return { out: "" };
     },
-    "aws cloudformation list-stack-resources": () => json({ StackResourceSummaries: [{ ResourceStatus: "DELETE_SKIPPED", ResourceType: "AWS::S3::Bucket", PhysicalResourceId: "a-bucket" }, { ResourceStatus: "DELETE_COMPLETE" }] }),
+    // `buckets` holds those of a stack: { <stack>: [{ name, files, keeps }] }.
+    "aws cloudformation list-stack-resources": () => json({ StackResourceSummaries: [...bucketsOf().map(({ name }) => ({ ResourceStatus: "CREATE_COMPLETE", ResourceType: "AWS::S3::Bucket", LogicalResourceId: `Of${name}`, PhysicalResourceId: name })), { ResourceStatus: "DELETE_SKIPPED", ResourceType: "AWS::S3::Bucket", PhysicalResourceId: "a-bucket" }, { ResourceStatus: "DELETE_COMPLETE" }] }),
+    "aws cloudformation get-template": () => json({ TemplateBody: { Resources: Object.fromEntries(bucketsOf().map(({ name, keeps }) => [`Of${name}`, { Type: "AWS::S3::Bucket", DeletionPolicy: keeps ? "Retain" : "Delete" }])) } }),
+    "aws s3api list-object-versions": () => json(Object.values(world.buckets).flat().find(({ name }) => name === option("--bucket")).files ? { Versions: [{ Key: "index.html" }] } : {}),
     // `refused` holds the regions in which the deploy role may take no role of the bootstrap.
     "aws sts assume-role": () => (world.refused?.some((region) => option("--role-arn").endsWith(`-${region}`)) ? absent("An error occurred (AccessDenied)") : json({ Credentials: { AccessKeyId: "role", SecretAccessKey: option("--role-arn"), SessionToken: "token" } })),
     "aws ssm get-parameter": () => {
@@ -153,7 +162,8 @@ function answer(program, words, world) {
       }
       return { write: true };
     },
-    "cdk bootstrap": () => save(() => (world.bootstrap = true)),
+    // `bootstrap` is true for each region, or the list of those that have one.
+    "cdk bootstrap": () => save(() => (world.bootstrap = [...(world.bootstrap || []), words[1].split("/").at(-1)])),
     "gh api": () => {
       const path = words[1];
       if (path.startsWith("repos/owner/app/branches")) return { out: world.branches.join("\n") };
@@ -161,7 +171,7 @@ function answer(program, words, world) {
       if (path.includes("/workflows/deploy.yml/runs")) return world.runs ? json({ workflow_runs: world.runs }) : absent("gh: Not Found (HTTP 404)");
       const variable = path.match(/^repos\/owner\/app\/actions\/variables\/(\w+)$/)?.[1];
       if (!variable) return absent(`unknown path ${path}`);
-      return variable in world.variables ? json({ name: variable }) : absent("gh: Not Found (HTTP 404)");
+      return variable in world.variables ? json({ name: variable, value: world.variables[variable] }) : absent("gh: Not Found (HTTP 404)");
     },
     "gh variable": () => save(() => (words[1] === "set" ? (world.variables[words[2]] = option("--body")) : delete world.variables[words[2]])),
   };

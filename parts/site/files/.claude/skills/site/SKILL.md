@@ -13,11 +13,11 @@ description: Put a site with an API on the public internet, safe and cheap (Clou
 ## The first time
 
 1. The account must be on the paid plan of AWS. The flat-rate plans of CloudFront are not for an account on the AWS Free Tier. With such an account, set `plan: null` and read "The cost" first.
-2. Run `bin/site-setup --dry-run`, give the person the output, and after the yes run `bin/site-setup`. The stack is in `us-east-1`, because AWS keeps the firewall and the certificate of CloudFront there alone.
+2. The stack is in `us-east-1`, because AWS keeps the firewall and the certificate of CloudFront there alone. **With a browser alone,** use the skill `onboard`: its link also prepares that region. When the access is older than this part, use `bin/onboard --add-site`. **With a command line,** run `bin/site-setup --dry-run`, give the person the output, and after the yes run `bin/site-setup`.
 3. In `deploy/settings.mjs`, set `address: { stack: "site", output: "Url" }`. In `behaviour/settings.js`, set `command: "bin/site serve"`.
 4. Put the files in `site/public/`. It needs `index.html` and `404.html`. Delete the example `hello` with the skill `aws-stack`.
 5. Merge. The address is the output `Url` of the stack `<project>-site`. The first deploy takes some minutes.
-6. The person gets the mail about the cost. Give them this command, because their address goes in no file of git, and ask them to confirm the mail that comes:
+6. The person gets the mail about the cost. Their address goes in no file of git. In a browser, `bin/onboard` gives the pages and the topic. On a command line, give them this command. In both, ask them to confirm the mail that comes:
 
    ```bash
    aws sns subscribe --profile <aws_profile> --region us-east-1 --topic-arn arn:aws:sns:us-east-1:<aws_account>:<project>-site-cost --protocol email --notification-endpoint <address>
@@ -89,11 +89,11 @@ The first address goes on working. Ask who holds the domain, then set `domain` i
 
 - **Backups.** Set `backups: true`, and give each table the tag: `Tags.of(table).add("backup", "daily")`. It copies each day in the region of `aws_region`, keeps a copy for 35 days, and restores the newest copy of each table on the first day of a month. Copies and restores cost by size. Read the drill with `aws backup list-restore-jobs --profile <aws_profile> --region <aws_region>`. A drill says that a copy can be restored. Once a quarter, restore one by hand and read the rows with the person. The files of the site are in git and need no backup.
 - **Drift.** `bin/site drift` names each resource that somebody changed by hand. It needs the person's sign-in, because the deploy role cannot read each kind of resource. To put it right, run `deploy.yml` by hand.
-- **Several accounts.** A stage can have its own account, so a fault in ci cannot reach prod. Set `aws_account_ci` in `repositories.toml`, beside `aws_account`. With the profile of the ci account, run `AWS_PROFILE=<profile> DEPLOY_STAGE=ci bin/aws-setup`, then the same with `bin/site-setup`. `bin/aws-setup` writes the role in `AWS_DEPLOY_ROLE_ARN`, so copy that value to the variable `AWS_DEPLOY_ROLE_ARN_CI`. Then run `bin/aws-setup` with no stage to put the role of prod back. For branches, the names are `aws_account_branches` and `AWS_DEPLOY_ROLE_ARN_BRANCHES`, with a stage such as `b-setup`.
+- **Several accounts.** A stage can have its own account, so a fault in ci cannot reach prod. Set `aws_account_ci` in `repositories.toml`, beside `aws_account`. With the profile of the ci account, run `AWS_PROFILE=<profile> DEPLOY_STAGE=ci bin/aws-setup`, then the same with `bin/site-setup`. It writes the variable `AWS_DEPLOY_ROLE_ARN_CI`, and the one of prod stays. For branches, the names are `aws_account_branches` and `AWS_DEPLOY_ROLE_ARN_BRANCHES`, with a stage such as `b-setup`.
 
 ## Take it away
 
-CloudFormation does not delete a bucket that holds files. After the yes:
+CloudFormation does not delete a bucket that holds files. `bin/aws-remove` names each such bucket and stops. After the yes:
 
 ```bash
 bin/site empty --confirm <Bucket>
