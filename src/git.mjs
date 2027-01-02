@@ -7,6 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { Refusal } from "./refusal.mjs";
 
 export const HOOKS = ".githooks";
 
@@ -21,6 +22,14 @@ function git(target, ...args) {
     maxBuffer: 2 ** 28,
   });
   return status === 0 ? stdout.trim() : undefined;
+}
+
+// A command that lays files needs the root of a git repository: git keeps what it lays, and runs its hooks.
+export function requireGit(target) {
+  if (spawnSync("git", ["--version"]).error)
+    throw new Refusal("git is not installed, or not on the PATH. Install it, then run the command again.");
+  if (!existsSync(join(target, ".git")))
+    throw new Refusal(`${target} is not the root of a git repository. Run git init there, or go to the root.`);
 }
 
 // The owner and the name of the remote `origin`, as "owner/name": the last two steps of its path. So a host, a port and the

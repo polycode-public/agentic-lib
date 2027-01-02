@@ -4,15 +4,16 @@
 // Moves a target from what its pin says to what the running package lays. `init`, `update`, `add` and `remove` are this
 // one step with other lists of parts. The whole plan is made first, and a refusal writes nothing.
 
-import { applyWrites, readState } from "./disk.mjs";
+import { applyWrites, readState, sha256 } from "./disk.mjs";
 import { desiredFiles } from "./desired.mjs";
 import { FACTS_FILE } from "./facts.mjs";
 import { useHooks } from "./git.mjs";
 import { MERGES } from "./merge/index.mjs";
-import { VERSION } from "./package.mjs";
+import { adoptCommand, VERSION } from "./package.mjs";
 import { withRequired } from "./parts.mjs";
 import { PIN_FILE, pinBytes } from "./pin.mjs";
 import { Refusal } from "./refusal.mjs";
+import { KIT } from "./sets.mjs";
 
 const plural = (number, word) => `${number} ${word}${number === 1 ? "" : "s"}`;
 
@@ -29,8 +30,11 @@ class Plan {
   blocked = [];
   own = [];
   changed = [];
+  kept = [];
 
-  constructor({ target, pin, adopt }) {
+  constructor({ target, pin, adopt, again }) {
+    this.again = again;
+    this.sets = pin ? [KIT, ...pin.parts] : [];
     this.target = target;
     this.before = new Map(Object.entries(pin?.files ?? {}));
     this.adopt = adopt;
@@ -48,9 +52,34 @@ class Plan {
     const old = this.before.get(path);
     // The set is the one that has the file now: the set that laid it can have gone, and another part can name it too.
     if (old?.kind === "once") this.files.set(path, { ...old, set: want.set });
-    if (!want.bytes) return;
+    if (!want.bytes) {
+      // The set is new here, and the repository had the file first.
+      if (!old && !this.sets.includes(want.set)) this.kept.push(path);
+      return;
+    }
     this.writes.push({ path, action: "add", bytes: want.bytes, executable: want.executable });
     this.files.set(path, recordOf(want));
+  }
+
+  // `text` is given for a file that the person asked for by name.
+  lay(want, text) {
+    if (want.kind === "once" && !text) {
+      this.once(want);
+      return;
+    }
+    const disk = this.read(want.path);
+    if (disk.blocked) return;
+    if (text) this.given(want, text, disk);
+    else this[want.kind](want, disk);
+  }
+
+  // A text that the person asked for by name, for a file that is theirs once it is laid.
+  given({ path, set }, bytes, disk) {
+    const hash = sha256(bytes);
+    this.files.set(path, { kind: "once", set, sha256: hash });
+    if (disk.sha256 === hash) return;
+    if (!disk.absent && !this.adopt && this.before.get(path)?.sha256 !== disk.sha256) this.own.push(path);
+    else this.writes.push({ path, action: disk.absent ? "add" : "replace", bytes });
   }
 
   whole(want, disk) {
@@ -137,27 +166,29 @@ class Plan {
     }
     if (this.own.length > 0)
       throw new Refusal(
-        "Nothing is written: the kit did not lay these. Move them, or give --adopt to replace them.",
-        this.own,
+        "Nothing is written: these are yours, because the kit did not lay them. Move them, or replace them by --adopt.",
+        [...this.own, ...(this.again ? [`To replace them, run: ${adoptCommand(this.target, this.again)}`] : [])],
       );
   }
 }
 
 // Gives the writes, in order, the new pin's files, and the parts with those that they require. With `dryRun` it writes
 // nothing. `factsText` is a new text of the facts.
-export function change({ target, pin, parts: asked, adopt = false, dryRun = false, factsText }) {
+export function change({
+  target,
+  pin,
+  parts: asked,
+  adopt = false,
+  dryRun = false,
+  factsText,
+  given = new Map(),
+  again,
+}) {
   const parts = withRequired(asked);
   const { desired, missingFacts, facts } = desiredFiles({ target, parts, pin, factsText });
-  const plan = new Plan({ target, pin, adopt });
+  const plan = new Plan({ target, pin, adopt, again });
   plan.facts(factsText);
-  for (const want of desired.values()) {
-    if (want.kind === "once") {
-      plan.once(want);
-      continue;
-    }
-    const disk = plan.read(want.path);
-    if (!disk.blocked) plan[want.kind](want, disk);
-  }
+  for (const want of desired.values()) plan.lay(want, given.get(want.path));
   const partsThatGo = (pin?.parts ?? []).filter((name) => !parts.includes(name));
   for (const [path, old] of plan.before) {
     if (desired.has(path)) continue;
@@ -170,14 +201,22 @@ export function change({ target, pin, parts: asked, adopt = false, dryRun = fals
   if (!disk.bytes?.equals(bytes))
     plan.writes.push({ path: PIN_FILE, action: disk.absent ? "add" : "replace", bytes, executable: false });
   if (!dryRun) applyWrites(target, plan.writes);
-  return { writes: plan.writes, files: plan.files, parts, facts, hooks: useHooks(target, plan.files, dryRun) };
+  return {
+    writes: plan.writes,
+    kept: plan.kept,
+    files: plan.files,
+    parts,
+    facts,
+    hooks: useHooks(target, plan.files, dryRun),
+  };
 }
 
-export function printChange({ writes, files, hooks }, { dryRun, before }) {
+export function printChange({ writes, kept, files, hooks }, { dryRun, before }) {
   for (const { action, path, note } of writes) {
     const detail = note ? ` (${note})` : "";
     console.log(`${dryRun ? "would " : ""}${action} ${path}${detail}`);
   }
+  for (const path of kept) console.log(`keep ${path}: it was here first, so the text of the kit is not in it`);
   if (hooks) console.log(hooks);
   const step = before && before !== VERSION ? `${before} to ${VERSION}` : VERSION;
   console.log(

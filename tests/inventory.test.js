@@ -6,7 +6,7 @@ import { chmodSync, existsSync } from "fs";
 import { join } from "path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { describe as describeFile } from "../src/headers.mjs";
-import { newFolder, newPackage, read, removeFolders, ROOT, run, tree, write } from "./kit-world.js";
+import { newFolder, newPackage, newRepository, read, removeFolders, ROOT, run, tree, write } from "./kit-world.js";
 
 const INDEX = ".agentic-lib/INDEX.md";
 
@@ -76,7 +76,7 @@ describe("index", () => {
     lib = newPackage();
   });
   beforeEach(() => {
-    repo = newFolder();
+    repo = newRepository();
     spawnSync("git", ["init", "-q", repo]);
     write(repo, {
       ".gitignore": "ignored/\n",

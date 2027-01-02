@@ -3,9 +3,11 @@
 
 import { change, printChange } from "../change.mjs";
 import { listMissions, runEngine } from "../engine.mjs";
+import { requireGit } from "../git.mjs";
 import { ADOPT, DRY_RUN, readOptions } from "../options.mjs";
 import { PIN_FILE, readPin } from "../pin.mjs";
 import { Refusal } from "../refusal.mjs";
+import { addParts } from "./add.mjs";
 
 export const help = [
   ["init", "Lay the kit in a repository that has none"],
@@ -23,10 +25,13 @@ export function run(args) {
     "list-missions": { type: "boolean" },
   });
   if (engine["list-missions"]) return listMissions();
-  if (engine.purge || engine.mission)
-    return runEngine({ target, dryRun, purge: engine.purge, mission: engine.mission });
+  const { purge, mission } = engine;
+  // A repository with a pin has the engine as a part, and the pin records what the mission lays.
+  if (mission && !purge && readPin(target)) return addParts({ target, names: ["engine"], mission, adopt, dryRun });
+  if (purge || mission) return runEngine({ target, dryRun, purge, mission, adopt });
+  requireGit(target);
   if (readPin(target)) throw new Refusal(`${PIN_FILE} exists: the kit is laid here. Run update.`);
-  const result = change({ target, parts: [], adopt, dryRun });
+  const result = change({ target, parts: [], adopt, dryRun, again: "init" });
   printChange(result, { dryRun });
   if (result.facts.get("github")?.startsWith("local/")) {
     console.log(`repositories.toml: the repository has no remote "origin". Correct "github", then run update.`);

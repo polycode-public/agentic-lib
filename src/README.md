@@ -17,25 +17,34 @@ The command lays a versioned set of files in a repository, records them, moves t
 
 ## The commands
 
-| Command                                                                  | What it does                                                                                                                |
-| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `init`                                                                   | Lays the kit in a repository that has no pin                                                                                |
-| `update`                                                                 | Moves the repository from the pinned version to the version that runs. It also lays a new value of a fact                   |
-| `update --here`                                                          | The same, and first corrects `folder`, `github` and `visibility` from `origin` and GitHub ("A copy of a template")          |
-| `check`                                                                  | Compares the repository with its pin and with the package                                                                   |
-| `list`                                                                   | Prints one line for each part: its name, "added" or "-", its summary and what it requires                                   |
-| `add <part>...`                                                          | Lays each part, and each part that it requires. It needs a pin at the version that runs                                     |
-| `remove <part>...`                                                       | Takes each part away. It stops, with the names, when a part that stays requires one of them                                 |
-| `remove-examples`                                                        | Takes away the example files of the parts here. It leaves each one that the repository changed, and names it                |
-| `index`                                                                  | Writes `.agentic-lib/INDEX.md`. `--check` ends with 1 when it is there and behind, or when a thing has no description       |
-| `add engine`                                                             | Lays the engine. In a repository with a pin it is a part. With no pin it lays the seeds as version 8 did, and writes no pin |
-| `init --purge`, `reset`, `init --mission <name>`, `init --list-missions` | The engine's, as in version 8                                                                                               |
+| Command                                                                  | What it does                                                                                                                                               |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `init`                                                                   | Lays the kit in a repository that has no pin                                                                                                               |
+| `update`                                                                 | Moves the repository from the pinned version to the version that runs. It also lays a new value of a fact. To an older version it goes with `--back` alone |
+| `update --here`                                                          | The same, and first corrects `folder`, `github` and `visibility` from `origin` and GitHub ("A copy of a template")                                         |
+| `check`                                                                  | Compares the repository with its pin and with the package                                                                                                  |
+| `list`                                                                   | Prints one line for each part: its name, "added" or "-", its summary and what it requires                                                                  |
+| `add <part>...`                                                          | Lays each part, and each part that it requires. It needs a pin at the version that runs                                                                    |
+| `remove <part>...`                                                       | Takes each part away. It stops, with the names, when a part that stays requires one of them                                                                |
+| `remove-examples`                                                        | Takes away the example files of the parts here. It leaves each one that the repository changed, and names it                                               |
+| `index`                                                                  | Writes `.agentic-lib/INDEX.md`. `--check` ends with 1 when it is there and behind, or when a thing has no description                                      |
+| `add engine`                                                             | Lays the engine. In a repository with a pin it is a part. With no pin it lays the seeds as version 8 did, and writes no pin                                |
+| `init --purge`, `reset`, `init --mission <name>`, `init --list-missions` | The engine's, as in version 8                                                                                                                              |
 
 - `--target <dir>` names the repository. The default is the current folder.
 - `--dry-run` prints each write and writes nothing (`init`, `update`, `add`, `remove`, `remove-examples`, `index`).
-- `--adopt` (`init`, `update`, `add`) replaces files and values that the command did not lay. It does not replace a kit file that the repository changed: `update` stops there with and without it.
+- `--adopt` (`init`, `reset`, `update`, `add`) replaces files and values that the command did not lay. It does not replace a kit file that the repository changed: `update` stops there with and without it.
 
 **Exit codes.** 0: done. 1: the command refused, or the check failed. 2: wrong usage.
+
+**No command replaces or deletes a file that a person wrote, but with `--adopt`.** A file is not theirs when it has the text that the command lays, when the pin shows it as laid and unchanged, or when it is an intent of `missions/` or `seeds/`. A file that git holds with no change is theirs: git shows that it can come back, and not who wrote it. Before the first write the command names each file and prints the one command that goes on. `tests/own-files.test.js` runs each command that writes.
+
+- `init` and `add` also say which `once` file was there first, because the text of the kit is then not in it.
+- `update --here` changes three values in `repositories.toml`, as its name asks, and keeps each other character.
+- The engine with no pin cannot know whether an old workflow is its own. So `add engine` stops there, and `init.yml` gives `--adopt`, because its result is a draft pull request.
+- `init --mission <name>` in a repository with a pin is `add engine --mission <name>`. The pin then records the mission.
+
+**What a command needs.** Node.js at the version of `engines` in `package.json`. `init`, `add` and `update` also need git and the root of a git repository. Each of these stops with one line.
 
 **A refusal writes nothing.** The command makes the whole plan first. It writes the pin last, and a second run completes one that was stopped part-way.
 
@@ -109,19 +118,19 @@ A fragment is the kit's or a part's file at a path of `[merge]`. The fragments o
 
 A part has the same mechanism. `part.toml` has the keys `once`, `verbatim`, `[rename]` and `[merge]` of `kit.toml`, and these:
 
-| Key              | Required | What it is                                                                                                  |
-| ---------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
-| `summary`        | yes      | What the part gives, in one sentence                                                                        |
-| `suits`          | yes      | A list of the signs in an intent that the part suits. Each one completes "an intent with ..."               |
-| `proof`          | yes      | How a person sees that the part works, in one sentence                                                      |
-| `requires`       | no       | A list of the parts that `add` lays with this one                                                           |
-| `examples`       | no       | A list of the files that `remove-examples` takes away. Each one is also in `once`                           |
-| `needs.cost`     | yes      | The cost for a month in words, with its unit, or `None.`                                                    |
-| `needs.accounts` | no       | A list of the accounts that a person must have                                                              |
-| `needs.secrets`  | no       | A list of texts in the form `NAME: what it is for`. It never holds a value                                  |
-| `needs.tools`    | no       | A list of the tools that must be on the machine                                                             |
-| `needs.person`   | no       | A list of the steps that only a person can do                                                               |
-| `[from]`         | no       | `"path in the repository" = "path in this package"`, for a file or a folder whose master is not in `files/` |
+| Key              | Required | What it is                                                                                                             |
+| ---------------- | -------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `summary`        | yes      | What the part gives, in one sentence                                                                                   |
+| `suits`          | yes      | A list of the signs in an intent that the part suits. Each one completes "an intent with ..."                          |
+| `proof`          | yes      | How a person sees that the part works, in one sentence                                                                 |
+| `requires`       | no       | A list of the parts that `add` lays with this one                                                                      |
+| `examples`       | no       | A list of the files that `remove-examples` takes away. Each one is also in `once`                                      |
+| `needs.cost`     | yes      | The cost for a month in words, with its unit, or `None.`                                                               |
+| `needs.accounts` | no       | A list of the accounts that a person must have                                                                         |
+| `needs.secrets`  | no       | A list of texts in the form `NAME: what it is for`. It never holds a value                                             |
+| `needs.tools`    | no       | A list of the tools that must be on the machine. `add` prints an `npm install ...` in it, up to a comma or a semicolon |
+| `needs.person`   | no       | A list of the steps that only a person can do                                                                          |
+| `[from]`         | no       | `"path in the repository" = "path in this package"`, for a file or a folder whose master is not in `files/`            |
 
 The skills of a part are not a key: the catalogue finds them in its `.claude/skills/`. An unknown key and a value of the wrong type stop the command. `npm test` names each part that has no value for a required key.
 

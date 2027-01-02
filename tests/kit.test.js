@@ -11,6 +11,7 @@ import {
   KIT,
   newFolder,
   newPackage,
+  newRepository,
   read,
   readJson,
   removeFolders,
@@ -28,7 +29,7 @@ beforeAll(() => {
   lib = newPackage();
 });
 beforeEach(() => {
-  repo = newFolder();
+  repo = newRepository();
 });
 afterAll(removeFolders);
 
@@ -199,9 +200,8 @@ describe("the hooks of git", () => {
   });
 
   it("do not change a repository that holds the target", () => {
-    git("init", "-q");
     mkdirSync(join(repo, "inside"));
-    expect(run(hooked, "init", "--target", join(repo, "inside")).code).toBe(0);
+    expectRefusal(() => run(hooked, "init", "--target", join(repo, "inside")), "is not the root of a git repository");
     expect(git("config", "--local", "core.hooksPath")).toBe("");
   });
 });
@@ -434,9 +434,11 @@ describe("update", () => {
     expectRefusal(() => update(newer({})), 'package.json: engines.node is ">=25", and the kit has ">=24.0.0"');
   });
 
-  it("moves back to an older version", () => {
+  it("moves back to an older version with --back alone", () => {
     run(newer({}), "init", "--target", repo);
-    expect(update().out).toContain("9.1.0 to 9.0.0");
+    expectRefusal(update, "pins 9.1.0, and this command is 9.0.0, which is older", "give --back");
+    expectRefusal(() => run(lib, "add", "extra", "--target", repo), "which is older. Run 9.1.0.");
+    expect(update(lib, "--back").out).toContain("9.1.0 to 9.0.0");
     expect(check().code).toBe(0);
   });
 
@@ -486,7 +488,7 @@ describe("add engine", () => {
 
   it("lays the seeds in a repository with no kit, and keeps no pin", () => {
     write(repo, { "package.json": { name: "mine", scripts: { test: "mine" } }, "AGENTS.md": "old\n" });
-    expect(add().code).toBe(0);
+    expect(add("--adopt").code).toBe(0);
     expect(existsSync(join(repo, ".github/workflows/on-intent.yml"))).toBe(true);
     expect(read(repo, "AGENTS.md")).toBe(read(lib, "seeds/AGENTS.md"));
     expect(existsSync(join(repo, "agentic-lib.toml"))).toBe(true);
@@ -535,6 +537,8 @@ describe("add engine", () => {
       write(repo, { "tests/unit/a.test.js": test });
       return spawnSync("npm", ["test"], { cwd: repo, encoding: "utf8" }).status;
     };
+    // A repository that has no unit test yet. Its first push must be green.
+    expect(spawnSync("npm", ["test"], { cwd: repo, encoding: "utf8" }).status).toBe(0);
     expect(npmTest(1)).toBe(0);
     expect(npmTest(2)).not.toBe(0);
     expect(readJson(repo, "package.json").scripts["test:kit"]).toBe("node --test");

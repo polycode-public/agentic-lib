@@ -8,7 +8,7 @@ import { cpSync, mkdirSync } from "fs";
 import { join } from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { partNames } from "../src/sets.mjs";
-import { newFolder, newPackage, readJson, removeFolders, ROOT, run, tree, write } from "./kit-world.js";
+import { newFolder, newPackage, newRepository, readJson, removeFolders, ROOT, run, tree, write } from "./kit-world.js";
 
 const PARTS = partNames();
 const filesUnder = (folder) => Object.keys(tree(folder)).filter((path) => !path.endsWith(".DS_Store"));
@@ -38,6 +38,7 @@ describe("the package with the fixture kit", () => {
     laid = [source, from].map((folder) => {
       const repo = join(newFolder(), "same-name");
       mkdirSync(repo);
+      spawnSync("git", ["init", "-q", repo]);
       expect(run(folder, "init", "--target", repo).code).toBe(0);
       expect(run(folder, "add", "extra", "--target", repo).code).toBe(0);
       expect(run(from, "check", "--target", repo).code).toBe(0);
@@ -84,7 +85,7 @@ describe("this package", () => {
     ["the packed tarball", () => from],
   ])("from %s", (_name, folder) => {
     it.each(PARTS)("adds and removes the part %s, and the tree is the same as before", (name) => {
-      const repo = newFolder();
+      const repo = newRepository();
       write(repo, OWN);
       const step = (...args) => {
         const { code, out } = run(folder(), ...args, "--target", repo);
@@ -102,7 +103,7 @@ describe("this package", () => {
   });
 
   it("lays the kit in an empty repository, then each part, and check passes", () => {
-    const repo = newFolder();
+    const repo = newRepository();
     expect(run(from, "init", "--target", repo).out).not.toContain("Defect");
     expect(run(from, "check", "--target", repo).code).toBe(0);
     for (const name of PARTS) {

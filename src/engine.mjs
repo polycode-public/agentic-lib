@@ -4,16 +4,30 @@
 // The delivery engine as a part: `add engine` lays its seeds in a consumer repository, and `init --purge` resets the
 // repository to them. Delivery itself happens in CI, in the reusable .github/workflows/transform.yml.
 
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { execSync } from "node:child_process";
+import { applyWrites, readState } from "./disk.mjs";
+import { requireGit } from "./git.mjs";
 import { MERGES } from "./merge/index.mjs";
-import { ROOT } from "./package.mjs";
+import { adoptCommand, ROOT } from "./package.mjs";
 import { readPin } from "./pin.mjs";
 import { Refusal } from "./refusal.mjs";
 
 const seedsDir = resolve(ROOT, "seeds");
 const missionsDir = resolve(ROOT, "missions");
+
+// The product that a purge lays: the path in the repository, and its seed in seeds/src-tests/.
+const SKELETON = {
+  "src/lib/main.js": "main.js",
+  "src/web/lib.js": "web-lib.js",
+  "src/web/index.html": "web-index.html",
+  "tests/unit/main.test.js": "main.test.js",
+  "tests/unit/web.test.js": "web.test.js",
+  "tests/behaviour/homepage.test.js": "homepage.test.js",
+};
+// An example that the engine delivered on top of the skeleton. A purge takes it away, so that the reset is green.
+const DELIVERED = ["tests/unit/fizzbuzz.test.js"];
 
 // One process does one job: its target, its options and the count of its changes.
 let job;
@@ -32,184 +46,165 @@ export function listMissions() {
   console.log("\nUsage: init --purge --mission <name>\n");
 }
 
-function copy(src, dst, label) {
-  if (!existsSync(src)) {
-    console.log(`  SKIP: ${label} (source missing)`);
-    return;
-  }
-  if (!job.dryRun) {
-    mkdirSync(dirname(dst), { recursive: true });
-    copyFileSync(src, dst);
-  }
-  console.log(`  COPY: ${label}`);
-  job.changes++;
-}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// On purge, the seed skeleton only overwrites the files it owns. Any example the
-// engine previously delivered on top (e.g. the fizz-buzz smoke test) is removed so
-// the reset is a clean, green template — never a mix of seed + stale delivery.
-function removeDeliveredExtras() {
-  const extras = ["tests/unit/fizzbuzz.test.js"];
-  for (const rel of extras) {
-    const p = resolve(job.target, rel);
-    if (!existsSync(p)) continue;
-    if (!job.dryRun) unlinkSync(p);
-    console.log(`  REMOVE: ${rel}`);
-    job.changes++;
-  }
-}
+// A file that the engine lays: its path, its new bytes and the label of its line.
+const seed = (source, path, label = path) => ({ path, label, bytes: readFileSync(join(seedsDir, source)) });
 
-// Keep package.json's engine-managed surface current: the standard scripts (incl.
-// the `init`/`reset`/`missions`/`engine:version` CLI shortcuts) + the tooling
-// devDependencies + engines. The repo's identity and any product deps are preserved.
-// On a fresh repo (or --purge) the seed is written wholesale.
-function seedPackageJson() {
-  const seedPath = resolve(seedsDir, "package.json");
-  if (!existsSync(seedPath)) {
-    console.log("  SKIP: package.json (seed missing)");
-    return;
-  }
-  const seed = JSON.parse(readFileSync(seedPath, "utf8"));
-  const dst = resolve(job.target, "package.json");
-
-  if (!existsSync(dst) || job.purge) {
-    if (!job.dryRun) writeFileSync(dst, JSON.stringify(seed, null, 2) + "\n");
-    console.log(`  ${existsSync(dst) ? "RESET" : "WRITE"}: package.json (seed)`);
-    job.changes++;
-    return;
-  }
-
-  const cur = JSON.parse(readFileSync(dst, "utf8"));
-  const merged = {
-    ...cur,
-    type: seed.type ?? cur.type,
-    scripts: { ...cur.scripts, ...seed.scripts },
-    devDependencies: { ...cur.devDependencies, ...seed.devDependencies },
-    engines: seed.engines ?? cur.engines,
-  };
-  if (JSON.stringify(merged) === JSON.stringify(cur)) {
-    console.log("  SKIP: package.json already current");
-    return;
-  }
-  if (!job.dryRun) writeFileSync(dst, JSON.stringify(merged, null, 2) + "\n");
-  console.log("  MERGE: package.json (scripts + devDependencies + engines)");
-  job.changes++;
-}
-
-// A purge writes package.json as a whole. In a repository with a pin, the values that the kit and the parts merged in it go
-// back, so that `check` still passes.
-function holdClaims() {
+// The engine's share of package.json: the scripts, the tools and the version of Node. The identity of the repository and
+// its other values stay. With no file, and in a purge, the seed is the whole file. `own` names each value of the person that
+// the seed has another one for.
+function packageJson({ target, purge, pin }) {
   const path = "package.json";
-  const laid = readPin(job.target)?.files[path];
-  if (job.dryRun || laid?.kind !== "merge") return;
-  const file = resolve(job.target, path);
-  const { text } = MERGES[laid.by].merge(readFileSync(file, "utf8"), { want: laid.claims, adopt: true, path });
-  writeFileSync(file, text);
-}
-
-function resolveMission(name) {
-  const available = readdirSync(missionsDir)
-    .filter((f) => f.endsWith(".md"))
-    .map((f) => f.replace(/\.md$/, ""));
-  if (name === "random") {
-    const pick = available[Math.floor(Math.random() * available.length)];
-    console.log(`  RANDOM: selected mission "${pick}"`);
-    return pick;
+  const text = readFileSync(join(seedsDir, path), "utf8");
+  const disk = readState(target, path);
+  if (!disk.bytes || purge) {
+    // In a repository with a pin, the values that the kit and the parts merged go back, so that `check` still passes.
+    const laid = pin?.files[path];
+    const held =
+      laid?.kind === "merge" ? MERGES[laid.by].merge(text, { want: laid.claims, adopt: true, path }).text : text;
+    return { path, label: `${path} (seed)`, bytes: Buffer.from(held) };
   }
-  if (!available.includes(name)) {
-    throw new Refusal(`ERROR: unknown mission "${name}".`, [`Available: ${available.join(", ")}`]);
+  const wanted = JSON.parse(text);
+  let now;
+  try {
+    now = JSON.parse(disk.bytes.toString("utf8"));
+  } catch (error) {
+    throw new Refusal(`${path} is not valid JSON: ${error.message}`);
   }
-  return name;
+  const own = [];
+  const merged = { ...now };
+  for (const key of ["scripts", "devDependencies", "engines"]) {
+    merged[key] = { ...now[key], ...wanted[key] };
+    for (const [name, value] of Object.entries(wanted[key]))
+      if (now[key]?.[name] !== undefined && now[key][name] !== value)
+        own.push(
+          `${path}: ${key}.${name} is ${JSON.stringify(now[key][name])}, and the engine has ${JSON.stringify(value)}`,
+        );
+  }
+  merged.type = wanted.type;
+  if (now.type !== undefined && now.type !== wanted.type)
+    own.push(`${path}: type is ${JSON.stringify(now.type)}, and the engine has ${JSON.stringify(wanted.type)}`);
+  if (same(merged, now)) return { path, label: path, skip: "already current" };
+  const label = `${path} (scripts + devDependencies + engines)`;
+  return { path, label, own, bytes: Buffer.from(`${JSON.stringify(merged, null, 2)}\n`) };
 }
 
-// Lays the mission as INTENT.md, and nothing else.
-export function layMission({ target, dryRun = false, mission }) {
-  job = { target, dryRun, purge: false, changes: 0 };
-  copyMission(mission);
+const missionNames = () =>
+  readdirSync(missionsDir)
+    .filter((file) => file.endsWith(".md"))
+    .map((file) => file.slice(0, -3));
+
+// The mission of a name, with its text. "random" picks one.
+export function readMission(asked) {
+  const names = missionNames();
+  const name = asked === "random" ? names[Math.floor(Math.random() * names.length)] : asked;
+  if (!names.includes(name)) throw new Refusal(`There is no mission "${name}". The missions are: ${names.join(", ")}.`);
+  return { name, bytes: readFileSync(join(missionsDir, `${name}.md`)) };
 }
 
-function copyMission(name) {
-  const mission = resolveMission(name);
-  copy(resolve(missionsDir, `${mission}.md`), resolve(job.target, "INTENT.md"), `INTENT.md (mission: ${mission})`);
+// Every file that the job lays, in the sections of its report. Nothing is written here.
+function planOf({ target, purge, mission, pin }) {
+  const isThere = (path) => !readState(target, path).absent;
+  // The repository's own from the first day on: laid when it is absent, and by a purge.
+  const once = (path, label) =>
+    purge || !isThere(path) ? seed(path, path, label) : { path, label: path, skip: "already exists" };
+  const sections = [
+    [
+      "Workflows",
+      readdirSync(join(seedsDir, "workflows")).map((file) =>
+        seed(`workflows/${file}`, `.github/workflows/${file}`, `workflows/${file}`),
+      ),
+    ],
+    ["Guidance", [seed("AGENTS.md", "AGENTS.md")]],
+    ["Config", [once("agentic-lib.toml"), packageJson({ target, purge, pin })]],
+    [
+      "Intent",
+      [
+        mission
+          ? { path: "INTENT.md", label: `INTENT.md (mission: ${mission.name})`, bytes: mission.bytes }
+          : once("INTENT.md", "INTENT.md (default)"),
+      ],
+    ],
+  ];
+  if (purge)
+    sections.push([
+      "Purge: reset source + tests to seed",
+      [
+        ...Object.entries(SKELETON).map(([path, source]) => seed(`src-tests/${source}`, path)),
+        ...DELIVERED.filter(isThere).map((path) => ({ path, label: path, remove: true })),
+      ],
+    ]);
+  return sections;
+}
+
+// What the person wrote, and the job would replace. A file is not theirs when it has the new text, when the pin shows it as
+// laid and unchanged, or when it is an intent of this package. git shows that a file can come back, and not who wrote it.
+function ownOf({ target, pin, steps }) {
+  const intents = () => [seed("INTENT.md").bytes, ...missionNames().map((name) => readMission(name).bytes)];
+  return steps.flatMap(({ path, bytes, own, skip }) => {
+    if (skip) return [];
+    const disk = readState(target, path);
+    if (disk.blocked) throw new Refusal("Nothing is written: a path is not free.", [`${path}: ${disk.blocked}`]);
+    if (own) return own;
+    if (disk.absent || (bytes && disk.bytes.equals(bytes))) return [];
+    const laid = pin?.files[path];
+    if (laid?.kind === "merge") {
+      const { claims, found, by, created } = laid;
+      const rest = MERGES[by].merge(disk.bytes.toString("utf8"), { want: [], base: claims, found, path });
+      return created && rest.empty ? [] : [path];
+    }
+    if (laid?.sha256 === disk.sha256) return [];
+    if (path === "INTENT.md" && intents().some((text) => text.equals(disk.bytes))) return [];
+    return [path];
+  });
+}
+
+// The command of a job, as a person types it.
+function commandOf({ purge, mission }) {
+  const words = [
+    purge && "init --purge",
+    !purge && (mission ? "init" : "add engine"),
+    mission && `--mission ${mission.name}`,
+  ];
+  return words.filter(Boolean).join(" ");
+}
+
+function lay({ path, label, bytes, skip, remove }) {
+  if (skip) {
+    console.log(`  SKIP: ${label} ${skip}`);
+    return;
+  }
+  if (!job.dryRun) applyWrites(job.target, [{ path, action: remove ? "delete" : "write", bytes }]);
+  console.log(`  ${remove ? "REMOVE" : "COPY"}: ${label}`);
+  job.changes++;
 }
 
 // Lays the seeds of the engine. With `purge` it also resets the product to the seed skeleton and cleans the GitHub side.
-export function runEngine({ target, dryRun = false, purge = false, mission = "" }) {
+// The whole plan is made first, and a refusal writes nothing.
+export function runEngine({ target, dryRun = false, purge = false, mission: asked = "", adopt = false }) {
+  requireGit(target);
+  const pin = readPin(target);
+  const mission = asked ? readMission(asked) : undefined;
+  const sections = planOf({ target, purge, mission, pin });
+  const own = ownOf({ target, pin, steps: sections.flatMap(([, steps]) => steps) });
+  if (own.length > 0 && !adopt)
+    throw new Refusal("Nothing is written: these are yours, and the command would replace them.", [
+      ...own,
+      `Move them. Or to replace them, run: ${adoptCommand(target, commandOf({ purge, mission }))}`,
+    ]);
+
   job = { target, dryRun, purge, changes: 0 };
   console.log("\n=== @polycode-public/agentic-lib engine ===");
   console.log(`Target:  ${target}`);
   console.log(`Purge:   ${purge}`);
-  console.log(`Mode:    ${job.dryRun ? "DRY RUN" : "LIVE"}\n`);
-
-  // Consumer workflows (always refreshed — mastered here).
-  console.log("--- Workflows ---");
-  const wfDir = resolve(seedsDir, "workflows");
-  if (existsSync(wfDir)) {
-    for (const f of readdirSync(wfDir)) {
-      copy(resolve(wfDir, f), resolve(job.target, ".github/workflows", f), `workflows/${f}`);
-    }
+  console.log(`Mode:    ${dryRun ? "DRY RUN" : "LIVE"}`);
+  for (const [title, steps] of sections) {
+    console.log(`\n--- ${title} ---`);
+    steps.forEach(lay);
   }
-
-  // Guidance (always refreshed — assembled from components/).
-  console.log("\n--- Guidance ---");
-  copy(resolve(seedsDir, "AGENTS.md"), resolve(job.target, "AGENTS.md"), "AGENTS.md");
-
-  // Config (only create if absent, unless purging).
-  console.log("\n--- Config ---");
-  const tomlTarget = resolve(job.target, "agentic-lib.toml");
-  if (purge || !existsSync(tomlTarget)) {
-    copy(resolve(seedsDir, "agentic-lib.toml"), tomlTarget, "agentic-lib.toml");
-  } else {
-    console.log("  SKIP: agentic-lib.toml already exists");
-  }
-  // package.json — keep the engine CLI scripts + the standard tooling deps current
-  // (so a re-init never goes backwards) without clobbering the repo's identity/product.
-  seedPackageJson();
-
-  // Intent.
-  console.log("\n--- Intent ---");
-  const intentTarget = resolve(job.target, "INTENT.md");
-  if (mission) {
-    copyMission(mission);
-  } else if (purge || !existsSync(intentTarget)) {
-    copy(resolve(seedsDir, "INTENT.md"), intentTarget, "INTENT.md (default)");
-  } else {
-    console.log("  SKIP: INTENT.md already exists");
-  }
-
-  // Purge: reset the product source/tests to the clean seed skeleton (library +
-  // browser demo + behaviour test, all on the package identity — no delivered
-  // example) and clean the GitHub repo.
-  if (purge) {
-    console.log("\n--- Purge: reset source + tests to seed ---");
-    copy(resolve(seedsDir, "src-tests/main.js"), resolve(job.target, "src/lib/main.js"), "src/lib/main.js");
-    copy(resolve(seedsDir, "src-tests/web-lib.js"), resolve(job.target, "src/web/lib.js"), "src/web/lib.js");
-    copy(
-      resolve(seedsDir, "src-tests/web-index.html"),
-      resolve(job.target, "src/web/index.html"),
-      "src/web/index.html",
-    );
-    copy(
-      resolve(seedsDir, "src-tests/main.test.js"),
-      resolve(job.target, "tests/unit/main.test.js"),
-      "tests/unit/main.test.js",
-    );
-    copy(
-      resolve(seedsDir, "src-tests/web.test.js"),
-      resolve(job.target, "tests/unit/web.test.js"),
-      "tests/unit/web.test.js",
-    );
-    copy(
-      resolve(seedsDir, "src-tests/homepage.test.js"),
-      resolve(job.target, "tests/behaviour/homepage.test.js"),
-      "tests/behaviour/homepage.test.js",
-    );
-    removeDeliveredExtras();
-    holdClaims();
-    initPurgeGitHub();
-  }
-
-  console.log(`\n${job.changes} change(s)${job.dryRun ? " (dry run)" : ""}`);
+  if (purge) initPurgeGitHub();
+  console.log(`\n${job.changes} change(s)${dryRun ? " (dry run)" : ""}`);
 }
 
 // ─── GitHub clean-slate (purge only) ──────────────────────────────────

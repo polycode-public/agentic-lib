@@ -35,6 +35,7 @@ describe("bin/agentic-lib.js", () => {
     let dir;
     beforeAll(() => {
       dir = mkdtempSync(join(tmpdir(), "agentic-lib-init-"));
+      execFileSync("git", ["init", "-q", dir]);
       // no git remote → GitHub purge is skipped gracefully
       run(["init", "--purge", "--mission", "8-kyu-remember-hello-world", "--target", dir]);
     });

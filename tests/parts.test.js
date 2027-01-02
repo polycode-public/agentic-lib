@@ -10,7 +10,18 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CATALOGUE_FILE, packageCatalogue } from "../src/catalogue.mjs";
 import { Filler } from "../src/facts.mjs";
 import { partNames, readKit, readPart } from "../src/sets.mjs";
-import { newFolder, newPackage, read, readJson, removeFolders, ROOT, run, tree, write } from "./kit-world.js";
+import {
+  newFolder,
+  newPackage,
+  newRepository,
+  read,
+  readJson,
+  removeFolders,
+  ROOT,
+  run,
+  tree,
+  write,
+} from "./kit-world.js";
 
 const PIN = ".agentic-lib/kit.json";
 
@@ -93,7 +104,7 @@ describe("a part that requires another", () => {
     lib = newPackage({ parts: PARTS });
   });
   beforeEach(() => {
-    repo = newFolder();
+    repo = newRepository();
     at("init");
   });
 
@@ -168,7 +179,7 @@ describe("a part that requires another", () => {
       "files/shared.toml": "a = 1\n",
     });
     const from = newPackage({ parts: { one: once("one"), two: once("two") } });
-    repo = newFolder();
+    repo = newRepository();
     const step = (...args) => expect(run(from, ...args, "--target", repo).code).toBe(0);
     step("init");
     const before = tree(repo);
@@ -304,7 +315,7 @@ describe("remove-examples", () => {
     lib = newPackage({ parts: { shop } });
   });
   beforeEach(() => {
-    repo = newFolder();
+    repo = newRepository();
     at("init");
     at("add", "shop");
   });
@@ -347,7 +358,7 @@ describe("remove-examples", () => {
       .filter((file) => !existsSync(join(here, file)));
 
   it("leaves the smoke journey of the part deploy whole when it takes the journey contact", () => {
-    const here = newFolder();
+    const here = newRepository();
     for (const args of [["init"], ["add", "deploy"]]) run(ROOT, ...args, "--target", here);
     const { lines } = run(ROOT, "remove-examples", "--target", here);
     expect(lines).toContain("delete behaviour/steps/contact.js");
@@ -359,7 +370,7 @@ describe("remove-examples", () => {
 
   // films/contact.js imports the steps of the part behaviour, so neither example can go without the other.
   it("takes the example film with the steps that it uses, and no file left imports one that went", () => {
-    const here = newFolder();
+    const here = newRepository();
     for (const args of [["init"], ["add", "film"]]) run(ROOT, ...args, "--target", here);
     const steps = "behaviour/steps/contact.js";
     expect(read(here, "films/contact.js")).toContain(`from "../${steps}"`);
@@ -373,7 +384,7 @@ describe("remove-examples", () => {
 
   // The stack of the part site reads these files, so the person writes over them and no command takes them away.
   it("leaves the first pages and the API of the part site, and bin/deploy makes its stack", () => {
-    const here = newFolder();
+    const here = newRepository();
     for (const args of [["init"], ["add", "site"]]) run(ROOT, ...args, "--target", here);
     run(ROOT, "remove-examples", "--target", here);
     for (const path of ["site/public/index.html", "site/public/404.html", "infra/functions/site-api/index.mjs"])
@@ -391,7 +402,7 @@ describe("remove-examples", () => {
 
   it("leaves the parts aws and behaviour whole: check and the test of the stacks pass in a clone", () => {
     const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args]);
-    const here = newFolder();
+    const here = newRepository();
     git("init", "-q", here);
     for (const args of [["init"], ["add", "aws", "behaviour"]]) run(ROOT, ...args, "--target", here);
     const { lines } = run(ROOT, "remove-examples", "--target", here);
@@ -425,7 +436,7 @@ describe("a defect in a manifest", () => {
     ["a part that does not exist", 'requires = ["nope"]\n', 'There is no part "nope"'],
   ])("stops the command at %s", (_name, text, cause) => {
     const lib = newPackage({ parts: { bad: { "part.toml": text } } });
-    const repo = newFolder();
+    const repo = newRepository();
     run(newPackage(), "init", "--target", repo);
     const { code, out } = run(lib, "add", "bad", "--target", repo);
     expect(code).toBe(1);

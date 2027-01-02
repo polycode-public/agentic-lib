@@ -11,7 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { originOf } from "../src/git.mjs";
 import { NAMED_BY_FOLDER } from "../src/here.mjs";
 import { originOf as originInKit } from "../kit/lib/repositories.mjs";
-import { newFolder, newPackage, read, readJson, removeFolders, ROOT, tree, write } from "./kit-world.js";
+import { newFolder, newPackage, newRepository, read, readJson, removeFolders, ROOT, tree, write } from "./kit-world.js";
 
 const PARTS = Object.fromEntries(
   Object.keys(NAMED_BY_FOLDER).map((name) => [name, { "part.toml": `summary = "${name}"\n` }]),
@@ -40,7 +40,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   programs = newFolder();
-  repo = newFolder();
+  repo = newRepository();
   writeFileSync(
     join(programs, "gh"),
     `#!/bin/sh\necho "$*" >> ${programs}/calls\n[ -f ${programs}/answer ] && cat ${programs}/answer\n`,

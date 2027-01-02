@@ -207,6 +207,8 @@ describe("init.yml — the reusable seed refresh", () => {
     const { run } = doc.jobs.init.steps.find(({ name }) => name === "Run agentic-lib init");
     expect(run).toContain("ARGS=(add engine)");
     expect(run).toContain('[ "${MODE}" = "reset" ] && ARGS=(init --purge)');
+    // Its result is a pull request, where a person sees each file that changes.
+    expect(run).toContain("ARGS+=(--adopt)");
   });
 });
 

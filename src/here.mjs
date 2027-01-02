@@ -63,7 +63,10 @@ export function factsHere(target, { parts, folder = false }) {
   const old = state.bytes.toString("utf8");
   const before = parseFacts(old);
   const origin = originOf(target);
-  if (!origin) throw new Refusal(`The repository has no remote "origin" that gives an owner and a name.`);
+  if (!origin)
+    throw new Refusal(
+      `The repository has no remote "origin" that gives an owner and a name. Add it with git remote add origin <address>, then run the command again.`,
+    );
 
   const { name, visibility } = askGitHub(origin);
   const github = name ?? origin;

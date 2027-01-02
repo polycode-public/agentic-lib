@@ -71,7 +71,7 @@ reset)  # reset a repo to a clean mission-seed baseline on main, WITHOUT touchin
   echo "  cloning $slug ..."
   git clone --depth 1 "git@github.com:${slug}.git" "$work" >/dev/null 2>&1 || die "clone failed (SSH)"
   echo "  init --purge ${mission:+--mission $mission} (local CLI) ..."
-  node "$ALIB/bin/agentic-lib.js" init --purge ${mission:+--mission "$mission"} --target "$work" \
+  node "$ALIB/bin/agentic-lib.js" init --purge --adopt ${mission:+--mission "$mission"} --target "$work" \
     || die "init failed"
   git -C "$work" add -A -- . ':!.github/workflows' ':!.github'
   if git -C "$work" diff --cached --quiet; then

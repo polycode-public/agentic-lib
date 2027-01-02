@@ -9,7 +9,7 @@ on:
   workflow_call:
     inputs:
       mode:
-        description: "init (add engine: refresh scaffolding, non-destructive) | reset (init --purge: reset product + clean the GitHub repo)"
+        description: "init (add engine: refresh scaffolding; the draft PR shows each file it replaces) | reset (init --purge: reset product + clean the GitHub repo)"
         type: string
         default: "init"
       mission:
@@ -80,6 +80,8 @@ jobs:
           set -euo pipefail
           ARGS=(add engine)
           [ "${MODE}" = "reset" ] && ARGS=(init --purge)
+          # The result is a draft pull request, so a person sees each file that is replaced.
+          ARGS+=(--adopt)
           [ -n "${MISSION}" ] && ARGS+=(--mission "${MISSION}")
           [ "${DRY_RUN}" = "true" ] && ARGS+=(--dry-run)
           echo "Running: agentic-lib ${ARGS[*]} (seed ref: ${REF})"

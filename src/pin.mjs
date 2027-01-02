@@ -42,10 +42,24 @@ export function requirePin(target) {
   return pin;
 }
 
+// Whether version `a` comes before `b`. A version with a suffix, such as 9.1.0-rc.1, comes before the one without it.
+export function isOlder(a, b) {
+  const [left, right] = [a, b].map((version) => {
+    const [numbers, suffix] = version.split(/-(.*)/);
+    return { numbers, suffix: suffix ?? "~" };
+  });
+  const order = (one, two) => one.localeCompare(two, "en", { numeric: true });
+  return (order(left.numbers, right.numbers) || (left.suffix < right.suffix ? -1 : 1)) < 0 && a !== b;
+}
+
 // `add` and `remove` change the parts and nothing else, so the kit must already be at the version that runs.
 export function requireCurrentPin(target) {
   const pin = readPin(target);
   if (!pin) throw new Refusal(`${PIN_FILE} is missing: the kit is not laid here. Run init first.`);
+  if (isOlder(VERSION, pin.version))
+    throw new Refusal(
+      `${PIN_FILE} pins ${pin.version}, and this command is ${VERSION}, which is older. Run ${pin.version}.`,
+    );
   if (pin.version !== VERSION)
     throw new Refusal(`${PIN_FILE} pins ${pin.version}, and this command is ${VERSION}. Run update first.`);
   return pin;
