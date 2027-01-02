@@ -236,6 +236,23 @@ describe("the hooks of git", () => {
     expect(localPath()).toBe("");
   });
 
+  // `rev-parse --path-format` came with git 2.31. An older one prints the option itself as its first line, and ends with 0.
+  it("stop init at a hook in .git/hooks with a git before 2.31 too", () => {
+    git("init", "-q");
+    hookOf("pre-commit");
+    const old = newFolder();
+    const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+    const text = `#!/bin/bash\nwords=()\nfor word; do\n  case "$word" in --path-format*) echo "$word" ;; *) words+=("$word") ;; esac\ndone\nexec ${real} "\${words[@]}"\n`;
+    writeFileSync(join(old, "git"), text, { mode: 0o755 });
+    const { PATH } = process.env;
+    try {
+      process.env.PATH = `${old}:${PATH}`;
+      expectRefusal(() => run(hooked, "init", "--target", repo), "these hooks are in .git/hooks: pre-commit");
+    } finally {
+      process.env.PATH = PATH;
+    }
+  });
+
   it("do not change a repository that holds the target", () => {
     mkdirSync(join(repo, "inside"));
     expectRefusal(() => run(hooked, "init", "--target", join(repo, "inside")), "is not the root of a git repository");

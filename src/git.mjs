@@ -6,7 +6,7 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { quoted } from "./package.mjs";
 import { Refusal } from "./refusal.mjs";
 
@@ -74,7 +74,8 @@ function ownHooks(target) {
       back: isHere ? ["core.hooksPath", now] : ["--unset", "core.hooksPath"],
     };
   }
-  const folder = join(git(target, "rev-parse", "--path-format=absolute", "--git-common-dir"), "hooks");
+  // The answer is a path from the target, or an absolute one in a worktree.
+  const folder = resolve(target, git(target, "rev-parse", "--git-common-dir"), "hooks");
   const names = existsSync(folder) ? readdirSync(folder).filter((name) => !name.endsWith(".sample")) : [];
   if (names.length === 0) return undefined;
   return {

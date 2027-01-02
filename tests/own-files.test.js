@@ -62,7 +62,15 @@ afterAll(removeFolders);
 // `ahead`, which has the commits that one branch has more than another, as "<sha>...<sha>": <number>.
 function fakeGh(hub) {
   const folder = newFolder("gh-");
-  const answers = { issues: [], pulls: [], branches: [], runs: [], ahead: {}, ...hub };
+  const answers = {
+    repository: { default_branch: "main" },
+    issues: [],
+    pulls: [],
+    branches: [],
+    runs: [],
+    ahead: {},
+    ...hub,
+  };
   write(folder, { hub: answers });
   write(folder, {
     gh: `#!${process.execPath}
@@ -71,12 +79,17 @@ const hub = JSON.parse(fs.readFileSync(${JSON.stringify(join(folder, "hub"))}, "
 const words = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(join(folder, "calls"))}, JSON.stringify(words) + "\\n");
 const path = (words[1] ?? "").split("?")[0].split("/").slice(3);
+if (path.length === 0) path.push("repository");
 const say = (value) => console.log(JSON.stringify(value));
 if (words.includes("-X") || words[0] !== "api") process.exit(0);
+if (hub.empty === path[0]) process.exit(0);
 if (hub.down === path[0]) { console.error("HTTP 502"); process.exit(1); }
 if (path[0] === "compare") say({ ahead_by: hub.ahead[path[1]] ?? 0 });
 else if (path[0] === "actions") say({ workflow_runs: hub.runs });
-else say(hub[path[0]]);
+else if (path[0] === "git") {
+  const name = decodeURIComponent(path.slice(3).join("/"));
+  say({ object: { sha: hub.moved?.[name] ?? hub.branches.find((one) => one.name === name).commit.sha } });
+} else say(hub[path[0]]);
 `,
   });
   chmodSync(join(folder, "gh"), 0o755);
@@ -649,7 +662,10 @@ describe("init --purge on GitHub", () => {
     pulls: [{ number: 3, head: { ref: "feature/one" } }],
     runs: [
       { id: 7, status: "completed" },
-      { id: 8, status: "in_progress" },
+      ...["in_progress", "queued", "waiting", "pending", "requested"].map((status, index) => ({
+        id: 8 + index,
+        status,
+      })),
     ],
     branches: ["main", "feature/one", "merged", "safe"].map((name) => ({
       name,
@@ -706,12 +722,14 @@ describe("init --purge on GitHub", () => {
       "git/refs/heads/feature/one",
       "git/refs/heads/merged",
     ]);
+    // After its first change it asks for the commit of each branch that goes, and for nothing else.
     const firstChange = calls().findIndex((words) => words.includes("-X"));
-    expect(
-      calls()
-        .slice(firstChange)
-        .every((words) => words.includes("-X")),
-    ).toBe(true);
+    const reads = calls()
+      .slice(firstChange)
+      .filter((words) => !words.includes("-X"));
+    expect(reads.map((words) => words[1])).toEqual(
+      ["feature/one", "merged"].map((name) => `repos/owner/app/git/ref/heads/${name}`),
+    );
   });
 
   // init.yml runs on the branch that it starts from, and its draft pull request goes to that one.
@@ -744,21 +762,84 @@ describe("init --purge on GitHub", () => {
     "https://user:word@github.com/owner/site.example.git",
     "git@github.com:owner/site.example.git",
     "ssh://git@github.com:22/owner/site.example.git/",
+    "ssh://git@ssh.github.com:443/owner/site.example.git",
+    "github.com:owner/site.example",
   ])("changes the repository of origin, and none whose name is a part of it: %s", (origin) => {
     const { code, out, calls } = purge(origin, HUB, "--adopt");
     expect(code, out).toBe(0);
     const words = calls().flat();
     expect(words).toContain("repos/owner/site.example/issues?state=open&per_page=100");
+    // With GH_HOST, or a sign-in at another host alone, gh asks the repository of the same name there.
+    for (const call of calls().filter(([first]) => first === "api"))
+      expect(call.slice(-2)).toEqual(["--hostname", "github.com"]);
     expect(words.filter((word) => /owner\/site/.test(word) && !/owner\/site\.example(?:\/|$)/.test(word))).toEqual([]);
   });
 
-  it.each(["https://gitlab.com/owner/app.git", "https://example.com/github.com/owner/app"])(
-    "changes nothing when origin is another host: %s",
-    (origin) => {
-      const { out } = purge(origin, HUB);
-      expect(out).toContain("SKIP: no GitHub origin remote detected");
-    },
-  );
+  it.each([
+    "https://gitlab.com/owner/app.git",
+    "https://example.com/github.com/owner/app",
+    "https://github.com@example.com/owner/app",
+    "https://github.com.example.com/owner/app",
+    "git@example.com:github.com/owner/app.git",
+    "file://github.com/owner/app",
+    "github.com/owner/app",
+  ])("changes nothing when origin is another host, or a folder: %s", (origin) => {
+    const { out } = purge(origin, HUB);
+    expect(out).toContain("SKIP: no GitHub origin remote detected");
+  });
+
+  it("keeps the default branch of any name, and each branch when GitHub does not name the default one", () => {
+    const hub = { ...HUB, repository: { default_branch: "merged" } };
+    const { out, changes } = purge(GITHUB, hub, "--adopt");
+    expect(out).toContain("\n  delete 1 branch:\n    feature/one at");
+    expect(changes().filter((words) => words[1].includes("/git/refs/heads/merged"))).toEqual([]);
+    for (const wrong of [{ down: "repository" }, { repository: {} }]) {
+      const unread = purge(GITHUB, { ...HUB, ...wrong }, "--adopt");
+      expect(unread.out).toMatch(/WARN: The default branch was not read, so the branches stay: \S/);
+      expect(unread.changes().filter((words) => words[1].includes("/git/refs"))).toEqual([]);
+    }
+  });
+
+  // GitHub closes the pull request of a branch that is deleted. So a purge that does not know each one deletes no branch.
+  it("keeps the branches when it does not know each open pull request", () => {
+    const page = Array.from({ length: 100 }, (_, index) => ({ number: 200 + index, head: { ref: "else" } }));
+    for (const [more, cause] of [
+      [{ down: "pulls" }, "The pull requests were not read, so they stay: HTTP 502"],
+      [{ pulls: page }, "The branches stay, because there can be more than 100 open pull requests"],
+    ]) {
+      const { out, changes } = purge(GITHUB, { ...HUB, ...more }, "--adopt");
+      expect(out).toContain(`WARN: ${cause}`);
+      expect(out).toContain("The branches stay, because ");
+      expect(out).not.toContain("delete 2 branches");
+      expect(changes().filter((words) => words[1].includes("/git/refs"))).toEqual([]);
+    }
+  });
+
+  it("keeps a branch that got a commit after the list, and one whose commit is not read", () => {
+    const moved = purge(GITHUB, { ...HUB, moved: { merged: "sha-new" } }, "--adopt");
+    expect(moved.out).toContain("WARN: branch merged stays: it was at sha-merged, and it is at sha-new now");
+    const refs = ({ changes }) => changes().flatMap(([, path]) => (path.includes("/git/refs") ? [path] : []));
+    expect(refs(moved)).toEqual(["repos/owner/app/git/refs/heads/feature/one"]);
+    const unread = purge(GITHUB, { ...HUB, down: "git" }, "--adopt");
+    expect(unread.out).toContain("WARN: branch merged stays: HTTP 502");
+    expect(refs(unread)).toEqual([]);
+  });
+
+  it("takes an answer that is no list as a list that was not read", () => {
+    for (const wrong of [
+      { empty: "pulls" },
+      { pulls: { message: "else" } },
+      { branches: null },
+      { empty: "actions" },
+      { issues: {} },
+    ]) {
+      const { code, out, changes } = purge(GITHUB, { ...HUB, ...wrong }, "--adopt");
+      expect(code, out).toBe(0);
+      expect(out).toMatch(/WARN: The .* were not read, so they stay: GitHub gave no list/);
+      if (wrong.empty === "pulls" || wrong.pulls)
+        expect(changes().filter((words) => words[1].includes("/git/refs"))).toEqual([]);
+    }
+  });
 
   it("takes the name of a branch as a name, and never as a line of a shell", () => {
     const branches = ["x;touch${IFS}PWNED", "main"].map((name) => ({ name, commit: { sha: name.slice(0, 1) } }));
