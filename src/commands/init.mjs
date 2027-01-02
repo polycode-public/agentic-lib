@@ -31,7 +31,7 @@ export function run(args) {
   if (purge || mission) return runEngine({ target, dryRun, purge, mission, adopt });
   requireGit(target);
   if (readPin(target)) throw new Refusal(`${PIN_FILE} exists: the kit is laid here. Run update.`);
-  const result = change({ target, parts: [], adopt, dryRun, again: "init" });
+  const result = change({ target, parts: [], adopt, dryRun, again: "init", asksForHooks: true });
   printChange(result, { dryRun });
   if (result.facts.get("github")?.startsWith("local/")) {
     console.log(`repositories.toml: the repository has no remote "origin". Correct "github", then run update.`);

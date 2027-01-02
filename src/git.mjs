@@ -5,8 +5,9 @@
 // inside another repository must not read or change that one.
 
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync } from "node:fs";
+import { join, relative } from "node:path";
+import { quoted } from "./package.mjs";
 import { Refusal } from "./refusal.mjs";
 
 export const HOOKS = ".githooks";
@@ -24,6 +25,10 @@ export function git(target, ...args) {
   });
   return status === 0 ? stdout.trim() : undefined;
 }
+
+// A command of git for the target, as the person types it.
+export const gitCommand = (target, ...words) =>
+  ["git", ...(target === process.cwd() ? [] : ["-C", target]), ...words].map(quoted).join(" ");
 
 // A command that lays files needs the root of a git repository: git keeps what it lays, and runs its hooks.
 export function requireGit(target) {
@@ -57,17 +62,43 @@ export function filesOf(target) {
 // Whether git holds a path of the target.
 export const isTracked = (target, path) => Boolean(git(target, "ls-files", "--", path));
 
-// Points git at the hooks that the kit laid. The setting is not in git, so each clone needs it. A repository that has
-// hooks in another folder keeps them. Gives the line to print, if there is one.
-export function useHooks(target, files, dryRun) {
-  const laid = [...files.keys()].some((path) => path.startsWith(`${HOOKS}/`));
-  if (!laid || !existsSync(join(target, ".git"))) return undefined;
+// The hooks of the person that run now, and that stop when git reads those of the kit: { line, back }, or undefined. `line` names
+// them, and `back` is the words of git that make them run again. An example of git, which ends with .sample, is no hook.
+function ownHooks(target) {
   const now = git(target, "config", "--get", "core.hooksPath");
   if (now === HOOKS) return undefined;
-  if (now) return `git reads its hooks from ${now}, so the hooks in ${HOOKS} do not run`;
-  if (dryRun) return `would set core.hooksPath to ${HOOKS}`;
-  const done = git(target, "config", "core.hooksPath", HOOKS) !== undefined;
-  return done
-    ? `set core.hooksPath to ${HOOKS}`
-    : `git did not take core.hooksPath, so the hooks in ${HOOKS} do not run`;
+  if (now) {
+    const isHere = git(target, "config", "--local", "--get", "core.hooksPath") !== undefined;
+    return {
+      line: `git reads its hooks from ${now}`,
+      back: isHere ? ["core.hooksPath", now] : ["--unset", "core.hooksPath"],
+    };
+  }
+  const folder = join(git(target, "rev-parse", "--path-format=absolute", "--git-common-dir"), "hooks");
+  const names = existsSync(folder) ? readdirSync(folder).filter((name) => !name.endsWith(".sample")) : [];
+  if (names.length === 0) return undefined;
+  return {
+    line: `these hooks are in ${relative(target, folder)}: ${names.sort().join(", ")}`,
+    back: ["--unset", "core.hooksPath"],
+  };
 }
+
+// What `init` and `add` do with the hooks that the kit laid. Git must read them from the folder HOOKS, and the setting is not in git, so
+// each clone needs it. With hooks of the person, `own` names them, and only `adopt` takes their place. Each other command gives no
+// `asks` and leaves them. Gives { own, set, lines }, and changes nothing.
+export function planHooks(target, files, { adopt, asks, dryRun }) {
+  const isLaid = [...files.keys()].some((path) => path.startsWith(`${HOOKS}/`));
+  if (!isLaid || !existsSync(join(target, ".git"))) return { lines: [] };
+  if (git(target, "config", "--get", "core.hooksPath") === HOOKS) return { lines: [] };
+  const own = ownHooks(target);
+  if (own && !asks) return { lines: [`${own.line}, so the hooks in ${HOOKS} do not run`] };
+  if (own && !adopt) return { own: `${own.line}, and they would stop, because git reads one folder`, lines: [] };
+  const lines = own ? [`yours: ${own.line}. To run them again: ${gitCommand(target, "config", ...own.back)}`] : [];
+  return { set: true, lines: [...lines, ...(dryRun ? [`would set core.hooksPath to ${HOOKS}`] : [])] };
+}
+
+// Points git at the hooks of the kit. Gives the line to print.
+export const setHooks = (target) =>
+  git(target, "config", "core.hooksPath", HOOKS) === undefined
+    ? `git did not take core.hooksPath, so the hooks in ${HOOKS} do not run`
+    : `set core.hooksPath to ${HOOKS}`;

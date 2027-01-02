@@ -192,11 +192,48 @@ describe("the hooks of git", () => {
     expect(update(hooked).out).not.toContain("hooksPath");
   });
 
-  it("stay in the folder that the repository chose", () => {
+  const localPath = () => git("config", "--local", "core.hooksPath");
+  const shell = (line) => spawnSync("sh", ["-c", line], { cwd: repo, encoding: "utf8" });
+  const back = (out) => /^yours: .* To run them again: (git .*)$/m.exec(out)[1];
+  const hookOf = (name) => {
+    write(repo, { [`.git/hooks/${name}`]: "#!/bin/sh\necho MINE\n" });
+    chmodSync(join(repo, ".git/hooks", name), 0o755);
+  };
+
+  it("stop init and add at another folder that the repository chose, and --adopt says how to get it back", () => {
     git("init", "-q");
-    git("config", "core.hooksPath", ".husky");
-    expect(run(hooked, "init", "--target", repo).out).toContain("git reads its hooks from .husky");
-    expect(git("config", "--local", "core.hooksPath")).toBe(".husky");
+    git("config", "core.hooksPath", ".my hooks");
+    expectRefusal(() => run(hooked, "init", "--target", repo), "git reads its hooks from .my hooks");
+    expect(localPath()).toBe(".my hooks");
+    const { code, out } = run(hooked, "init", "--adopt", "--target", repo);
+    expect(code, out).toBe(0);
+    expect(localPath()).toBe(".githooks");
+    shell(back(out));
+    expect(localPath()).toBe(".my hooks");
+    expectRefusal(() => run(hooked, "add", "extra", "--target", repo), "git reads its hooks from .my hooks");
+    expect(update(hooked).out).toContain("git reads its hooks from .my hooks, so the hooks in .githooks do not run");
+    expect(localPath()).toBe(".my hooks");
+  });
+
+  it("stop init at a hook in .git/hooks, and not at an example of git", () => {
+    git("init", "-q");
+    hookOf("pre-push.sample");
+    hookOf("pre-commit");
+    expectRefusal(
+      () => run(hooked, "init", "--target", repo),
+      "these hooks are in .git/hooks: pre-commit, and they would stop",
+    );
+    expect(localPath()).toBe("");
+    const { out } = run(hooked, "init", "--adopt", "--target", repo);
+    expect(localPath()).toBe(".githooks");
+    shell(back(out));
+    const commit = ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--allow-empty", "-m", "x"];
+    expect(spawnSync("git", ["-C", repo, ...commit], { encoding: "utf8" }).stderr).toContain("MINE");
+    // A command that does not ask leaves them, and says that those of the kit do not run.
+    expect(update(hooked).out).toContain(
+      "these hooks are in .git/hooks: pre-commit, so the hooks in .githooks do not run",
+    );
+    expect(localPath()).toBe("");
   });
 
   it("do not change a repository that holds the target", () => {

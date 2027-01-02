@@ -39,6 +39,8 @@ The command lays a versioned set of files in a repository, records them, moves t
 
 **No command replaces or deletes a file that a person wrote, but with `--adopt`.** A file is not theirs when it has the text that the command lays, when the pin shows it as laid and unchanged, or when it is an intent of `missions/` or `seeds/`. A file that git holds with no change is theirs: git shows that it can come back, and not who wrote it. Before the first write the command names each file and prints the one command that goes on. `tests/own-files.test.js` runs each command that writes.
 
+- Where `package.json` has no `type`, its `"type": "module"` stops each `.js` file with `require()` or `module.exports`. So with such a file of the person, in no folder with a `package.json` of its own, the absent type is theirs, and the command names the file.
+- `init --purge` and `reset` also change GitHub, so they stop there too: see the README.
 - `init` and `add` also say which `once` file was there first, because the text of the kit is then not in it.
 - `update --here` changes three values in `repositories.toml`, as its name asks, and keeps each other character.
 - The engine with no pin cannot know whether an old workflow is its own. So `add engine` stops there, and `init.yml` gives `--adopt`, because its result is a draft pull request.
@@ -50,7 +52,7 @@ The command lays a versioned set of files in a repository, records them, moves t
 
 **After a refusal of `update`**, the person moves the change to a file of their own, deletes the changed file and runs `update` again. A missing file, key or line is laid again.
 
-**The hooks of git.** When the kit or a part has files in `.githooks/`, `init`, `update` and `add` set `core.hooksPath` to that folder. A repository that already has another value keeps it, and the command prints the value.
+**The hooks of git.** When the kit or a part has files in `.githooks/`, `init` and `add` set `core.hooksPath` to that folder. git reads one folder, so a hook of the person in `.git/hooks`, and another value of `core.hooksPath`, would stop. `init` and `add` name them and stop, as for a file of the person, and `--adopt` goes on and prints the command that makes them run again. `update` and `remove` leave such a hook or value, and say that those of the kit do not run.
 
 `init --purge` replaces `package.json` as a whole. In a repository with a pin, it then puts the merged values of the pin back.
 

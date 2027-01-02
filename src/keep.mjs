@@ -8,7 +8,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readState } from "./disk.mjs";
-import { git, holdsText } from "./git.mjs";
+import { git, gitCommand, holdsText } from "./git.mjs";
 import { quoted } from "./package.mjs";
 
 // The first free name of a copy, so that a later command does not replace it.
@@ -21,12 +21,13 @@ function placeFor(folder, path) {
 
 // `own` is [{ path, line }]. Keeps each file that git does not have, and gives the lines to print. `line` says more of a value.
 export function keepOwn(target, own, { dryRun }) {
-  const from = target === process.cwd() ? "" : ` -C ${quoted(target)}`;
   return [...new Set(own.map(({ path }) => path))].flatMap((path) => {
     const { bytes } = readState(target, path);
     const lines = own.filter((one) => one.path === path && one.line).map(({ line }) => `yours: ${line}`);
+    // With no file there is a value alone, such as a type that package.json would get.
+    if (!bytes) return lines;
     if (holdsText(target, path, bytes))
-      return [...lines, `yours: to get ${path} back: git${from} checkout HEAD -- ${quoted(path)}`];
+      return [...lines, `yours: to get ${path} back: ${gitCommand(target, "checkout", "HEAD", "--", path)}`];
     const folder = join(git(target, "rev-parse", "--path-format=absolute", "--git-common-dir"), "agentic-lib/replaced");
     const copy = placeFor(folder, path);
     if (!dryRun) {

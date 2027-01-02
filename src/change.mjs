@@ -7,13 +7,14 @@
 import { applyWrites, readState, sha256 } from "./disk.mjs";
 import { desiredFiles } from "./desired.mjs";
 import { FACTS_FILE } from "./facts.mjs";
-import { useHooks } from "./git.mjs";
+import { planHooks, setHooks } from "./git.mjs";
 import { keepOwn } from "./keep.mjs";
 import { MERGES } from "./merge/index.mjs";
 import { adoptCommand, VERSION } from "./package.mjs";
 import { withRequired } from "./parts.mjs";
 import { PIN_FILE, pinBytes } from "./pin.mjs";
 import { Refusal } from "./refusal.mjs";
+import { stoppedByModules } from "./module-type.mjs";
 import { KIT } from "./sets.mjs";
 
 const plural = (number, word) => `${number} ${word}${number === 1 ? "" : "s"}`;
@@ -106,6 +107,13 @@ class Plan {
     else this.own.push(path);
   }
 
+  // The line that names the person's files that stop when package.json gets the type "module" from the claims, if there is one.
+  stoppedByType(claims, before = [], text = "{}") {
+    const isType = ({ key, value }) => key.join() === "type" && value === "module";
+    const isNew = claims.some(isType) && !before.some(isType) && !Object.hasOwn(JSON.parse(text), "type");
+    return isNew ? stoppedByModules(this.target, Object.fromEntries(this.before)) : undefined;
+  }
+
   merge(want, disk) {
     const { path, by, claims, sets } = want;
     const old = this.before.get(path);
@@ -122,6 +130,9 @@ class Plan {
     this.own.push(...result.own.map((line) => `${path}: ${line}`));
     this.adopted.push(...(result.replaced ?? []).map((line) => ({ path, line: `${path}: ${line}` })));
     this.changed.push(...result.changed.map((line) => `${path}: ${line}`));
+    const stopped = path === "package.json" && this.stoppedByType(claims, base.claims, text);
+    if (stopped && this.adopt) this.adopted.push({ path, line: stopped });
+    else if (stopped) this.own.push(stopped);
     const created = base.created ?? text === undefined;
     this.files.set(path, {
       kind: "merge",
@@ -184,7 +195,7 @@ class Plan {
 }
 
 // Gives the writes, in order, the new pin's files, and the parts with those that they require. With `dryRun` it writes
-// nothing. `factsText` is a new text of the facts.
+// nothing. `factsText` is a new text of the facts. With `asksForHooks`, hooks of the person stop it as their files do.
 export function change({
   target,
   pin,
@@ -194,6 +205,7 @@ export function change({
   factsText,
   given = new Map(),
   again,
+  asksForHooks = false,
 }) {
   const parts = withRequired(asked);
   const { desired, missingFacts, facts } = desiredFiles({ target, parts, pin, factsText });
@@ -206,6 +218,8 @@ export function change({
     const disk = plan.read(path);
     if (!disk.blocked) plan.gone(path, old, disk, partsThatGo.includes(old.set));
   }
+  const hooks = planHooks(target, plan.files, { adopt, asks: asksForHooks, dryRun });
+  if (hooks.own) plan.own.push(hooks.own);
   plan.refuse(missingFacts);
   const bytes = pinBytes({ version: VERSION, parts, files: plan.files });
   const disk = readState(target, PIN_FILE);
@@ -220,7 +234,7 @@ export function change({
     files: plan.files,
     parts,
     facts,
-    hooks: useHooks(target, plan.files, dryRun),
+    hooks: [...hooks.lines, ...(hooks.set && !dryRun ? [setHooks(target)] : [])],
   };
 }
 
@@ -231,7 +245,7 @@ export function printChange({ writes, kept, copies, files, hooks }, { dryRun, be
   }
   for (const path of kept) console.log(`keep ${path}: it was here first, so the text of the kit is not in it`);
   for (const line of copies) console.log(line);
-  if (hooks) console.log(hooks);
+  for (const line of hooks) console.log(line);
   const step = before && before !== VERSION ? `${before} to ${VERSION}` : VERSION;
   console.log(
     `agentic-lib ${step}: ${plural(files.size, "file")}, ${plural(writes.length, "write")}${dryRun ? " (dry run, nothing is written)" : ""}`,

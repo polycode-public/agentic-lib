@@ -40,7 +40,16 @@ export function addParts({ target, names, mission: asked, adopt, dryRun }) {
   const mission = asked ? readMission(asked) : undefined;
   const given = new Map(mission ? [["INTENT.md", mission.bytes]] : []);
   const again = ["add", ...names, ...(mission ? ["--mission", mission.name] : [])].join(" ");
-  const result = change({ target, pin, parts: [...pin.parts, ...names], adopt, dryRun, given, again });
+  const result = change({
+    target,
+    pin,
+    parts: [...pin.parts, ...names],
+    adopt,
+    dryRun,
+    given,
+    again,
+    asksForHooks: true,
+  });
   printChange(result, { dryRun });
   const added = result.parts.filter((name) => !pin.parts.includes(name));
   const required = added.filter((name) => !names.includes(name));

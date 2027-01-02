@@ -58,11 +58,26 @@ beforeEach(() => {
 });
 afterAll(removeFolders);
 
-// A `gh` that writes each call in a file, one word on a line, and answers a list of branches.
-function fakeGh(answer) {
+// A `gh` that writes each call in a file, and answers the reads of a repository from `hub`: issues, pulls, branches, runs, and
+// `ahead`, which has the commits that one branch has more than another, as "<sha>...<sha>": <number>.
+function fakeGh(hub) {
   const folder = newFolder("gh-");
+  const answers = { issues: [], pulls: [], branches: [], runs: [], ahead: {}, ...hub };
+  write(folder, { hub: answers });
   write(folder, {
-    gh: `#!${process.execPath}\nconst fs = require("fs");\nconst words = process.argv.slice(2);\nfs.appendFileSync(${JSON.stringify(join(folder, "calls"))}, JSON.stringify(words) + "\\n");\nif (words[1]?.includes("/branches")) console.log(${JSON.stringify(JSON.stringify(answer))});\n`,
+    gh: `#!${process.execPath}
+const fs = require("fs");
+const hub = JSON.parse(fs.readFileSync(${JSON.stringify(join(folder, "hub"))}, "utf8"));
+const words = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(join(folder, "calls"))}, JSON.stringify(words) + "\\n");
+const path = (words[1] ?? "").split("?")[0].split("/").slice(3);
+const say = (value) => console.log(JSON.stringify(value));
+if (words.includes("-X") || words[0] !== "api") process.exit(0);
+if (hub.down === path[0]) { console.error("HTTP 502"); process.exit(1); }
+if (path[0] === "compare") say({ ahead_by: hub.ahead[path[1]] ?? 0 });
+else if (path[0] === "actions") say({ workflow_runs: hub.runs });
+else say(hub[path[0]]);
+`,
   });
   chmodSync(join(folder, "gh"), 0o755);
   const calls = () =>
@@ -427,6 +442,87 @@ describe("applyWrites", () => {
   });
 });
 
+describe("index", () => {
+  const INDEX = ".agentic-lib/INDEX.md";
+  it("writes over its own file, and not over one of the person", () => {
+    command("init");
+    for (let count = 1; count <= 2; count++) expect(command("index").code).toBe(0);
+    write(repo, { [INDEX]: read(repo, INDEX).replaceAll("\n", "\r\n") });
+    expect(command("index").code).toBe(0);
+    for (const text of [MINE, "", "# What this repository has\n\nMy own list.\n"]) {
+      write(repo, { [INDEX]: text });
+      for (const words of [["index"], ["index", "--check"]]) {
+        const { code, out } = command(...words);
+        expect(code, out).toBe(1);
+        expect(out).toContain(`${INDEX} is yours`);
+      }
+      expect(read(repo, INDEX)).toBe(text);
+    }
+  });
+});
+
+describe("a file of the person that is no module", () => {
+  const SAYS = /package\.json has no type, .* they use require\(\) or module\.exports: /;
+  const COMMANDS = [
+    ["the kit and then the part", [["init"], ["add", "engine"]]],
+    ["the engine alone", [["add", "engine"]]],
+  ];
+  const last = (commands, ...more) => {
+    for (const words of commands.slice(0, -1)) expect(command(...words).code).toBe(0);
+    return command(...commands.at(-1), ...more);
+  };
+
+  it.each(COMMANDS)("stops %s, which would make each .js file a module, and --adopt goes on", (_name, commands) => {
+    write(repo, {
+      "package.json": { name: "mine" },
+      "old/a.js": 'const fs = require("fs");\n',
+      "b.js": "module.exports = 1;\n",
+    });
+    const { code, out } = last(commands);
+    expect(code, out).toBe(1);
+    expect(out).toMatch(SAYS);
+    expect(out).toContain(": b.js, old/a.js. Give them");
+    expect(readJson(repo, "package.json").type).toBeUndefined();
+    const adopted = command("add", "engine", "--adopt");
+    expect(adopted.code, adopted.out).toBe(0);
+    expect(adopted.out).toMatch(new RegExp(`^yours: ${SAYS.source}`, "m"));
+    expect(readJson(repo, "package.json").type).toBe("module");
+    expect(command("add", "engine").code).toBe(0);
+  });
+
+  it("stops also where there is no package.json", () => {
+    write(repo, { "a.js": 'require("fs");\n' });
+    for (const words of [
+      ["add", "engine"],
+      ["init", "--purge"],
+    ])
+      expect(command(...words).out).toMatch(SAYS);
+    expect(Object.keys(tree(repo))).toEqual(["a.js"]);
+    expect(command("add", "engine", "--adopt").code).toBe(0);
+  });
+
+  it.each([
+    ["has a type", { "package.json": { type: "commonjs" }, "a.js": 'require("fs");\n' }, /type is "commonjs"/],
+    ["is a .cjs file", { "a.cjs": 'require("fs");\n' }],
+    [
+      "makes a require of its own in a module",
+      {
+        "a.js":
+          'import { createRequire } from "module";\nconst require = createRequire(import.meta.url);\nrequire("fs");\n',
+      },
+    ],
+    ["has the word in a comment or a text", { "a.js": '// require("x")\nconsole.log("require(\'x\')");\n' }],
+    ["has a package.json nearer", { "lib/package.json": {}, "lib/a.js": 'require("fs");\n' }],
+    ["is in a folder that git ignores", { ".gitignore": "out/\n", "out/a.js": 'require("fs");\n' }],
+  ])("has no such line when it %s", (_name, files, says) => {
+    write(repo, files);
+    const { code, out } = command("add", "engine");
+    expect(out).not.toMatch(SAYS);
+    expect(code, out).toBe(says ? 1 : 0);
+    if (says) expect(out).toMatch(says);
+  });
+});
+
 describe("a package.json of the person", () => {
   const own = '{\r\n\t"name": "mine",\r\n\t"version": "1.0.0"\r\n}';
   it.each([["init"], ["add engine"]])("keeps its indent, its line ends and its last line with %s", (words) => {
@@ -546,19 +642,101 @@ describe("--adopt", () => {
   });
 });
 
-// A purge deletes branches and runs, and closes issues. So it must be sure of the repository.
+// A purge deletes branches and runs, and closes issues. So it must be sure of the repository, and the person must know before.
 describe("init --purge on GitHub", () => {
-  const purge = (origin, branches = []) => {
-    spawnSync("git", ["-C", repo, "remote", "add", "origin", origin]);
-    const { PATH, calls } = fakeGh(branches);
-    const args = [join(lib, "bin/agentic-lib.js"), "init", "--purge", "--target", repo];
-    const { status, stdout, stderr } = spawnSync(process.execPath, args, {
-      cwd: repo,
-      encoding: "utf8",
-      env: { ...process.env, PATH },
-    });
-    return { code: status, out: stdout + stderr, calls };
+  const HUB = {
+    issues: [{ number: 1 }, { number: 2 }, { number: 3, pull_request: {} }],
+    pulls: [{ number: 3, head: { ref: "feature/one" } }],
+    runs: [
+      { id: 7, status: "completed" },
+      { id: 8, status: "in_progress" },
+    ],
+    branches: ["main", "feature/one", "merged", "safe"].map((name) => ({
+      name,
+      protected: name === "safe",
+      commit: { sha: `sha-${name.replace("/", "-")}` },
+    })),
+    ahead: { "sha-main...sha-feature-one": 2, "sha-safe...sha-feature-one": 2, "sha-main...sha-merged": 0 },
   };
+  const purge = (origin, hub, ...more) => {
+    spawnSync("git", ["-C", repo, "remote", "add", "origin", origin]);
+    const { PATH, calls } = fakeGh(hub);
+    const args = [join(lib, "bin/agentic-lib.js"), "init", "--purge", "--target", repo, ...more];
+    const env = { ...process.env, PATH };
+    const { status, stdout, stderr } = spawnSync(process.execPath, args, { cwd: repo, encoding: "utf8", env });
+    const changes = () => calls().filter((words) => words.some((word) => ["DELETE", "PATCH", "close"].includes(word)));
+    return { code: status, out: stdout + stderr, calls, changes };
+  };
+  const GITHUB = "https://github.com/owner/app";
+  const SAYS = [
+    "  close 2 issues",
+    "  close 1 pull request",
+    "  delete 1 workflow run",
+    "  delete 2 branches:",
+    "    feature/one at sha-feature-one, with commits that no branch that stays has",
+    "    merged at sha-merged",
+  ];
+
+  it.each([[[]], [["--dry-run"]]])(
+    "changes nothing here and there with no --adopt, and says all of it (%j)",
+    (more) => {
+      write(repo, { "AGENTS.md": MINE });
+      const { code, out, changes } = purge(GITHUB, HUB, ...more);
+      expect(code, out).toBe(1);
+      expect(changes()).toEqual([]);
+      expect(tree(repo)).toEqual({ "AGENTS.md": { text: MINE, executable: false } });
+      const lines = out.trim().split("\n");
+      expect(lines[0]).toBe("Nothing is changed, here and on GitHub: the command would change owner/app on GitHub.");
+      expect(lines.slice(1, 7)).toEqual(SAYS);
+      expect(lines[7]).toBe("  yours, here: AGENTS.md");
+      expect(lines[8]).toMatch(/^ {2}To do all of it, run: .* init --purge --adopt$/);
+    },
+  );
+
+  it("says the same with --adopt before its first change, and then does that and nothing more", () => {
+    const { code, out, calls, changes } = purge(GITHUB, HUB, "--adopt");
+    expect(code, out).toBe(0);
+    expect(out).toContain(`On GitHub, in owner/app:\n${SAYS.join("\n")}\n`);
+    expect(out.indexOf("delete 2 branches")).toBeLessThan(out.indexOf("COPY:"));
+    expect(changes().map((words) => words[1].split("/").slice(3).join("/"))).toEqual([
+      "issues/1",
+      "issues/2",
+      "pulls/3",
+      "actions/runs/7",
+      "git/refs/heads/feature/one",
+      "git/refs/heads/merged",
+    ]);
+    const firstChange = calls().findIndex((words) => words.includes("-X"));
+    expect(
+      calls()
+        .slice(firstChange)
+        .every((words) => words.includes("-X")),
+    ).toBe(true);
+  });
+
+  // init.yml runs on the branch that it starts from, and its draft pull request goes to that one.
+  it("keeps the branch that is checked out, also when a pull request comes from it", () => {
+    spawnSync("git", ["-C", repo, "symbolic-ref", "HEAD", "refs/heads/feature/one"]);
+    const { code, out, calls, changes } = purge(GITHUB, HUB, "--adopt");
+    expect(code, out).toBe(0);
+    expect(calls().flat()).not.toContain("--delete-branch");
+    expect(changes().filter((words) => words[1].includes("feature"))).toEqual([]);
+    expect(changes().some((words) => words[1].endsWith("pulls/3"))).toBe(true);
+  });
+
+  it("needs no --adopt where there is nothing on GitHub", () => {
+    const { code, out } = purge(GITHUB, {});
+    expect(code, out).toBe(0);
+    expect(out).toContain("Nothing to close or to delete");
+  });
+
+  it("leaves what GitHub does not give, and says so", () => {
+    const { out, changes } = purge(GITHUB, { ...HUB, down: "branches" }, "--adopt");
+    expect(out).toContain("The branches were not read, so they stay: HTTP 502");
+    expect(changes().filter((words) => words[1].includes("/git/refs"))).toEqual([]);
+    const compared = purge(GITHUB, { ...HUB, down: "compare" });
+    expect(compared.out).toContain("    merged at sha-merged. Its commits were not compared: HTTP 502");
+  });
 
   it.each([
     "https://github.com/owner/site.example.git",
@@ -567,7 +745,7 @@ describe("init --purge on GitHub", () => {
     "git@github.com:owner/site.example.git",
     "ssh://git@github.com:22/owner/site.example.git/",
   ])("changes the repository of origin, and none whose name is a part of it: %s", (origin) => {
-    const { code, out, calls } = purge(origin);
+    const { code, out, calls } = purge(origin, HUB, "--adopt");
     expect(code, out).toBe(0);
     const words = calls().flat();
     expect(words).toContain("repos/owner/site.example/issues?state=open&per_page=100");
@@ -577,23 +755,16 @@ describe("init --purge on GitHub", () => {
   it.each(["https://gitlab.com/owner/app.git", "https://example.com/github.com/owner/app"])(
     "changes nothing when origin is another host: %s",
     (origin) => {
-      const { out } = purge(origin);
+      const { out } = purge(origin, HUB);
       expect(out).toContain("SKIP: no GitHub origin remote detected");
     },
   );
 
   it("takes the name of a branch as a name, and never as a line of a shell", () => {
-    const { calls } = purge("https://github.com/owner/app", [
-      { name: "x;touch${IFS}PWNED" },
-      { name: "feature/one" },
-      { name: "main" },
-    ]);
+    const branches = ["x;touch${IFS}PWNED", "main"].map((name) => ({ name, commit: { sha: name.slice(0, 1) } }));
+    const { changes } = purge(GITHUB, { branches }, "--adopt");
     expect(existsSync(join(repo, "PWNED"))).toBe(false);
-    const deleted = calls().filter((words) => words.includes("DELETE"));
-    expect(deleted.map((words) => words[1])).toEqual([
-      "repos/owner/app/git/refs/heads/x%3Btouch%24%7BIFS%7DPWNED",
-      "repos/owner/app/git/refs/heads/feature/one",
-    ]);
+    expect(changes().map((words) => words[1])).toEqual(["repos/owner/app/git/refs/heads/x%3Btouch%24%7BIFS%7DPWNED"]);
   });
 });
 

@@ -6,12 +6,13 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
 import { applyWrites, readState } from "./disk.mjs";
-import { git, requireGit } from "./git.mjs";
+import { requireGit } from "./git.mjs";
+import { cleanGitHub, readGitHub } from "./github.mjs";
 import { keepOwn } from "./keep.mjs";
 import { MERGES } from "./merge/index.mjs";
 import { isObject, parse, textOf } from "./merge/keys.mjs";
+import { stoppedByModules } from "./module-type.mjs";
 import { adoptCommand, ROOT } from "./package.mjs";
 import { readPin } from "./pin.mjs";
 import { Refusal } from "./refusal.mjs";
@@ -60,6 +61,22 @@ function requireObjects(now, path) {
   if (wrong) throw new Refusal(`${path}: ${wrong} is ${JSON.stringify(now[wrong])}, and it must be an object.`);
 }
 
+// package.json with the values of the engine, and a line for each value of the person that differs from one of them.
+function mergeShared(now, wanted) {
+  const merged = { ...now, type: wanted.type };
+  const own = [];
+  const differs = (name, mine, theirs) => {
+    if (mine !== undefined && mine !== theirs)
+      own.push(`package.json: ${name} is ${JSON.stringify(mine)}, and the engine has ${JSON.stringify(theirs)}`);
+  };
+  for (const key of SHARED) {
+    merged[key] = { ...now[key], ...wanted[key] };
+    for (const [name, value] of Object.entries(wanted[key])) differs(`${key}.${name}`, now[key]?.[name], value);
+  }
+  differs("type", now.type, wanted.type);
+  return { merged, own };
+}
+
 // The engine's share of package.json: the scripts, the tools and the version of Node. The identity of the repository and
 // its other values stay. With no file, and in a purge, the seed is the whole file. `own` names each value of the person that
 // the seed has another one for.
@@ -72,25 +89,16 @@ function packageJson({ target, purge, pin }) {
     const laid = pin?.files[path];
     const held =
       laid?.kind === "merge" ? MERGES[laid.by].merge(text, { want: laid.claims, adopt: true, path }).text : text;
-    return { path, label: `${path} (seed)`, bytes: Buffer.from(held) };
+    const stopped = disk.absent && stoppedByModules(target, pin?.files);
+    return { path, label: `${path} (seed)`, bytes: Buffer.from(held), ...(stopped && { own: [stopped] }) };
   }
   const wanted = JSON.parse(text);
   const before = disk.bytes.toString("utf8");
   const now = parse(before, path);
   requireObjects(now, path);
-  const own = [];
-  const merged = { ...now };
-  for (const key of SHARED) {
-    merged[key] = { ...now[key], ...wanted[key] };
-    for (const [name, value] of Object.entries(wanted[key]))
-      if (now[key]?.[name] !== undefined && now[key][name] !== value)
-        own.push(
-          `${path}: ${key}.${name} is ${JSON.stringify(now[key][name])}, and the engine has ${JSON.stringify(value)}`,
-        );
-  }
-  merged.type = wanted.type;
-  if (now.type !== undefined && now.type !== wanted.type)
-    own.push(`${path}: type is ${JSON.stringify(now.type)}, and the engine has ${JSON.stringify(wanted.type)}`);
+  const { merged, own } = mergeShared(now, wanted);
+  const stopped = now.type === undefined && stoppedByModules(target, pin?.files);
+  if (stopped) own.push(stopped);
   if (same(merged, now)) return { path, label: path, skip: "already current" };
   const label = `${path} (scripts + devDependencies + engines)`;
   return { path, label, own, bytes: Buffer.from(textOf(merged, before)) };
@@ -193,10 +201,19 @@ export function runEngine({ target, dryRun = false, purge = false, mission: aske
   const mission = asked ? readMission(asked) : undefined;
   const sections = planOf({ target, purge, mission, pin });
   const own = ownOf({ target, pin, steps: sections.flatMap(([, steps]) => steps) });
+  const there = purge ? readGitHub(target) : undefined;
+  const again = adoptCommand(target, commandOf({ purge, mission }));
+  if (there?.says.length > 0 && !adopt)
+    throw new Refusal(`Nothing is changed, here and on GitHub: the command would change ${there.slug} on GitHub.`, [
+      ...there.says,
+      ...there.warnings,
+      ...own.map(({ path, line }) => `yours, here: ${line ?? path}`),
+      `To do all of it, run: ${again}`,
+    ]);
   if (own.length > 0 && !adopt)
     throw new Refusal("Nothing is written: these are yours, and the command would replace them.", [
       ...own.map(({ path, line }) => line ?? path),
-      `Move them. Or to replace them, run: ${adoptCommand(target, commandOf({ purge, mission }))}`,
+      `Move them. Or to replace them, run: ${again}`,
     ]);
 
   job = { target, dryRun, purge, changes: 0 };
@@ -204,6 +221,7 @@ export function runEngine({ target, dryRun = false, purge = false, mission: aske
   console.log(`Target:  ${target}`);
   console.log(`Purge:   ${purge}`);
   console.log(`Mode:    ${dryRun ? "DRY RUN" : "LIVE"}`);
+  if (there?.says.length > 0) console.log([`\nOn GitHub, in ${there.slug}:`, ...there.says].join("\n  "));
   const writes = sections.flatMap(([, steps]) => steps).filter(({ skip }) => !skip);
   const copies = keepOwn(target, own, { dryRun });
   if (!dryRun)
@@ -216,153 +234,9 @@ export function runEngine({ target, dryRun = false, purge = false, mission: aske
     steps.forEach(say);
   }
   for (const line of copies) console.log(line);
-  if (purge) initPurgeGitHub();
+  if (there) {
+    console.log("\n--- Purge: GitHub clean slate (issues, PRs, runs, branches) ---");
+    job.changes += cleanGitHub(there, { dryRun });
+  }
   console.log(`\n${job.changes} change(s)${dryRun ? " (dry run)" : ""}`);
-}
-
-// ─── GitHub clean-slate (purge only) ──────────────────────────────────
-
-// gh with its words as they are, and no shell: the name of a branch is the text of whoever pushed it.
-function gh(...args) {
-  const { status, stdout, stderr, error } = spawnSync("gh", args, {
-    cwd: job.target,
-    encoding: "utf8",
-    timeout: 30000,
-  });
-  if (status !== 0) throw new Error(error?.message ?? (stderr.trim() || `gh ended with ${status}`));
-  return stdout;
-}
-
-// "owner/name" when the remote `origin` is on github.com. A purge deletes what is there, so the whole name counts: a name can have
-// full stops, and a part of it can be another repository.
-function detectRepoSlug() {
-  const url = git(job.target, "remote", "get-url", "origin") ?? "";
-  const start = /^(?:[a-z+]+:\/\/)?(?:[^@/]+@)?(?:www\.|ssh\.)?github\.com(?::\d+)?[:/]/i.exec(url)?.[0];
-  const path = start ? url.slice(start.length).replace(/^\//, "") : "";
-  return /^([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(path)?.[1] ?? "";
-}
-
-function tryGh(action, label) {
-  if (job.dryRun) return true;
-  try {
-    action();
-    return true;
-  } catch (e) {
-    console.log(`  WARN: ${label}: ${e.message}`);
-    return false;
-  }
-}
-
-function purgeIssues(slug) {
-  try {
-    const open = JSON.parse(gh("api", `repos/${slug}/issues?state=open&per_page=100`) || "[]").filter(
-      (i) => !i.pull_request,
-    );
-    for (const issue of open) {
-      console.log(`  CLOSE: issue #${issue.number}`);
-      const ok = tryGh(
-        () =>
-          gh(
-            "api",
-            `repos/${slug}/issues/${issue.number}`,
-            ..."-X PATCH -f state=closed -f state_reason=not_planned".split(" "),
-          ),
-        `issue #${issue.number}`,
-      );
-      if (ok && !job.dryRun) job.changes++;
-    }
-    if (open.length === 0) console.log("  No open issues");
-  } catch (e) {
-    console.log(`  WARN: issue cleanup: ${e.message}`);
-  }
-}
-
-function purgePullRequests(slug) {
-  try {
-    const prs = JSON.parse(
-      gh("pr", "list", "--repo", slug, ..."--state open --json number,headRefName --limit 100".split(" ")) || "[]",
-    );
-    for (const pr of prs) {
-      console.log(`  CLOSE: PR #${pr.number} (${pr.headRefName})`);
-      const ok = tryGh(
-        () => gh("pr", "close", String(pr.number), "--repo", slug, "--delete-branch"),
-        `PR #${pr.number}`,
-      );
-      if (ok && !job.dryRun) job.changes++;
-    }
-    if (prs.length === 0) console.log("  No open PRs");
-  } catch (e) {
-    console.log(`  WARN: PR cleanup: ${e.message}`);
-  }
-}
-
-function purgeWorkflowRuns(slug) {
-  try {
-    const runs =
-      JSON.parse(gh("api", `repos/${slug}/actions/runs?per_page=100`) || '{"workflow_runs":[]}').workflow_runs || [];
-    let deleted = 0;
-    for (const run of runs) {
-      if (run.status === "in_progress" || run.status === "queued") continue;
-      if (
-        job.dryRun ||
-        tryGh(() => gh("api", `repos/${slug}/actions/runs/${run.id}`, "-X", "DELETE"), `run ${run.id}`)
-      ) {
-        deleted++;
-      }
-    }
-    console.log(deleted > 0 ? `  DELETE: ${deleted} workflow run(s)` : "  No workflow runs to delete");
-    job.changes += deleted;
-  } catch (e) {
-    console.log(`  WARN: run cleanup: ${e.message}`);
-  }
-}
-
-function purgeBranches(slug) {
-  try {
-    const branches = JSON.parse(gh("api", `repos/${slug}/branches?per_page=100`) || "[]");
-    // With no commit yet, HEAD still names the branch.
-    const current = git(job.target, "symbolic-ref", "--short", "HEAD");
-    const keep = new Set(["main", "master", "template", "gh-pages", current]);
-    let deleted = 0;
-    for (const b of branches) {
-      if (keep.has(b.name) || b.protected) continue;
-      console.log(`  DELETE: branch ${b.name}`);
-      if (
-        job.dryRun ||
-        tryGh(
-          () =>
-            gh(
-              "api",
-              `repos/${slug}/git/refs/heads/${b.name.split("/").map(encodeURIComponent).join("/")}`,
-              "-X",
-              "DELETE",
-            ),
-          `branch ${b.name}`,
-        )
-      ) {
-        deleted++;
-      }
-    }
-    if (deleted === 0) console.log("  No stale branches");
-    job.changes += deleted;
-  } catch (e) {
-    console.log(`  WARN: branch cleanup: ${e.message}`);
-  }
-}
-
-function initPurgeGitHub() {
-  console.log("\n--- Purge: GitHub clean slate (issues, PRs, runs, branches) ---");
-  const slug = detectRepoSlug();
-  if (!slug) {
-    console.log("  SKIP: no GitHub origin remote detected");
-    return;
-  }
-  if (spawnSync("gh", ["--version"]).error) {
-    console.log("  SKIP: gh CLI not found");
-    return;
-  }
-  purgeIssues(slug);
-  purgePullRequests(slug);
-  purgeWorkflowRuns(slug);
-  purgeBranches(slug);
 }
